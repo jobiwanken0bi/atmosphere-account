@@ -13,6 +13,7 @@ import {
   normalizeAllowedReleaseShas,
   normalizeExpectedReleaseSha,
 } from "./release-sha-expectation.ts";
+import { signingKeysFingerprint } from "./smoke-signing-keys.ts";
 
 interface Options {
   siteOrigin: string;
@@ -540,18 +541,7 @@ async function smokeJwks(origin: string): Promise<void> {
   const { response, body } = await fetchJson(url);
   assertStatus(response, url);
   assertContentType(response, url, "json");
-  const keys = assertArray(body.keys, `${url} keys`);
-  if (keys.length === 0) {
-    throw new Error(`${url} must include at least one key`);
-  }
-  const key = keys[0];
-  if (!key || typeof key !== "object" || Array.isArray(key)) {
-    throw new Error(`${url} first key must be an object`);
-  }
-  const record = key as Record<string, unknown>;
-  assertString(record.kid, `${url} first key kid`);
-  assertEquals(record.kty, "EC", `${url} first key kty`);
-  assertEquals(record.crv, "P-256", `${url} first key crv`);
+  await signingKeysFingerprint(body);
   console.log(`[smoke:public-shell] ok jwks ${url}`);
 }
 

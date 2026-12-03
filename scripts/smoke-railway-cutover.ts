@@ -2,6 +2,7 @@ import {
   extractHtmlAssetPaths,
   extractJsImports,
 } from "./smoke-picker-assets.ts";
+import { signingKeysFingerprint } from "./smoke-signing-keys.ts";
 
 // Explicit origins prevent this rehearsal from silently exercising production.
 function option(name: string): string {
@@ -109,9 +110,7 @@ async function main() {
       `${origin}: OAuth metadata escapes the staging origin`,
     );
     const jwks = await json(origin, "/oauth/jwks.json");
-    assert(jwks.keys?.length === 1, `${origin}: expected one signing key`);
-    assert(!("d" in jwks.keys[0]), `${origin}: JWKS exposes a private key`);
-    const fingerprint = JSON.stringify(jwks);
+    const fingerprint = await signingKeysFingerprint(jwks);
     if (jwksFingerprint) {
       assert(fingerprint === jwksFingerprint, "Site and login keys differ");
     }
