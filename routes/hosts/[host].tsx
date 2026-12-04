@@ -41,6 +41,11 @@ import { getResolvedAppLinksForHost } from "../../lib/app-directory.ts";
 import type { ResolvedDirectoryAppLink } from "../../lib/app-directory.ts";
 import { getMessages, type Messages } from "../../i18n/mod.ts";
 import {
+  getPdsMooverVerifiedOrigins,
+  hasPdsMooverVerification,
+  PDS_MOOVER_DIRECTORY,
+} from "../../lib/pds-moover-verification.ts";
+import {
   HOST_MANAGEMENT_CAPABILITIES,
   oauthSigninUrl,
 } from "../../lib/oauth-action.ts";
@@ -66,7 +71,7 @@ export const handler = define.handlers({
       ? hostPageMeta.canonicalUrl
       : new URL(ctx.url.pathname, publicOrigin).href;
     if (hostPageMeta) ctx.state.pageMeta = hostPageMeta;
-    const [pdsDescription, linkedApps] = host
+    const [pdsDescription, linkedApps, pdsMooverVerified] = host
       ? await Promise.all([
         host.serviceEndpoint
           ? fetchPdsServerDescription(host.serviceEndpoint).catch((err) => {
@@ -78,8 +83,11 @@ export const handler = define.handlers({
           console.warn("[host] linked app lookup failed:", err);
           return [];
         }),
+        getPdsMooverVerifiedOrigins().then((origins) =>
+          hasPdsMooverVerification(host, origins)
+        ),
       ])
-      : [null, []];
+      : [null, [], false];
     const verifiedOwnerDid = host && claim
       ? await verifiedAccountHostOwnerDid(host, claim).catch(() => null)
       : null;
@@ -91,6 +99,7 @@ export const handler = define.handlers({
           ? pdsServerDescriptionForAccountHost(host.host, pdsDescription)
           : null}
         linkedApps={linkedApps}
+        pdsMooverVerified={pdsMooverVerified}
         directoryCopy={getMessages(ctx.state.locale).hostsDirectory}
         claimed={ctx.url.searchParams.get("claimed") === "1"}
         managed={ctx.url.searchParams.get("managed") === "1"}
@@ -112,6 +121,7 @@ function HostDetailPage(
     claim,
     pdsDescription,
     linkedApps,
+    pdsMooverVerified,
     directoryCopy,
     claimed,
     managed,
@@ -124,6 +134,7 @@ function HostDetailPage(
     claim: AccountHostClaim | null;
     pdsDescription: PdsServerDescription | null;
     linkedApps: ResolvedDirectoryAppLink[];
+    pdsMooverVerified: boolean;
     directoryCopy: Messages["hostsDirectory"];
     claimed: boolean;
     managed: boolean;
@@ -282,6 +293,16 @@ function HostDetailPage(
                     <span class="profile-card-category">
                       {signupSummary.label}
                     </span>
+                    {pdsMooverVerified && (
+                      <a
+                        class="profile-card-category host-card-moover-review"
+                        href={PDS_MOOVER_DIRECTORY}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        {directoryCopy.pdsMooverVerified}
+                      </a>
+                    )}
                     {hostHasCurrentConformance(host) && (
                       <span class="profile-card-category host-card-conformance">
                         {directoryCopy.compatibilityChecked}

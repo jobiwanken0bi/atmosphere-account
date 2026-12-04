@@ -24,6 +24,10 @@ import { hostDetailHref } from "../lib/host-directory-navigation.ts";
 import { getMessages } from "../i18n/mod.ts";
 import ContextualSignInLink from "../islands/ContextualSignInLink.tsx";
 import {
+  getPdsMooverVerifiedOrigins,
+  hasPdsMooverVerification,
+} from "../lib/pds-moover-verification.ts";
+import {
   HOST_MANAGEMENT_CAPABILITIES,
   oauthSigninUrl,
 } from "../lib/oauth-action.ts";
@@ -38,11 +42,14 @@ export default define.page(async function HostsPage(ctx) {
   const input = readDirectoryInput(ctx.url.searchParams);
   const appliedFilterCount = activeFilterCount(input);
   let loadFailed = false;
-  const result = await loadHostsResult(input).catch((err) => {
-    console.warn("[hosts] appview host list failed:", err);
-    loadFailed = true;
-    return emptyHostResult(input);
-  });
+  const [result, reviewedOrigins] = await Promise.all([
+    loadHostsResult(input).catch((err) => {
+      console.warn("[hosts] appview host list failed:", err);
+      loadFailed = true;
+      return emptyHostResult(input);
+    }),
+    getPdsMooverVerifiedOrigins(),
+  ]);
   const { hosts: visibleHosts } = result;
   const pageCount = Math.max(1, Math.ceil(result.total / result.pageSize));
   const directoryReturnTo = hostDirectoryHref(input, result.page);
@@ -239,6 +246,10 @@ export default define.page(async function HostsPage(ctx) {
                       linkedApps={result.linkedApps?.[host.host] ?? []}
                       copy={copy}
                       returnTo={directoryReturnTo}
+                      pdsMooverVerified={hasPdsMooverVerification(
+                        host,
+                        reviewedOrigins,
+                      )}
                     />
                   ))}
                 </div>
@@ -427,11 +438,12 @@ function detectedHostClaimSigninHref(): string {
 type HostsDirectoryCopy = ReturnType<typeof getMessages>["hostsDirectory"];
 
 function HostCard(
-  { host, linkedApps, copy, returnTo }: {
+  { host, linkedApps, copy, returnTo, pdsMooverVerified }: {
     host: AccountHost;
     linkedApps: NonNullable<AccountHostDirectoryResult["linkedApps"]>[string];
     copy: HostsDirectoryCopy;
     returnTo: string;
+    pdsMooverVerified: boolean;
   },
 ) {
   const friendly = hostFriendlyProfile(host);
@@ -501,6 +513,11 @@ function HostCard(
         <div class="host-card-tags" aria-label={copy.factsLabel}>
           <span>{friendly.location}</span>
           <span>{friendly.signupLabel}</span>
+          {pdsMooverVerified && (
+            <span class="host-card-moover-review">
+              {copy.pdsMooverVerified}
+            </span>
+          )}
           {hostHasCurrentConformance(host) && (
             <span class="host-card-conformance">
               {copy.compatibilityChecked}
