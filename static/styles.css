@@ -12790,21 +12790,27 @@ body {
 
 @container (max-width: 35rem) {
   .signin-host-option {
-    padding-inline-end: 0.15rem;
+    grid-template-columns: minmax(0, 1fr);
+    padding-inline-end: 0;
   }
 
   .signin-host-row {
-    grid-template-columns: 2.5rem minmax(0, 1fr) 1rem;
+    grid-area: 1 / 1;
+    grid-template-columns: 2.5rem minmax(0, 1fr) 1rem 2.75rem;
+    grid-template-rows: minmax(2.5rem, auto) auto;
     grid-template-areas:
-      "mark identity action"
-      "mark details action";
+      "mark identity action ."
+      ". details details details";
     column-gap: 0.55rem;
-    row-gap: 0.35rem;
-    padding: 0.65rem 0.25rem 0.65rem 0.65rem;
+    row-gap: 0.2rem;
+    padding: 0.65rem;
   }
 
-  .signin-host-row .signin-host-mark {
+  .signin-host-info-button {
+    grid-area: 1 / 1;
     align-self: start;
+    justify-self: end;
+    margin: 0.5rem 0.65rem 0 0;
   }
 }
 

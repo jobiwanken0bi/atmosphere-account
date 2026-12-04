@@ -583,7 +583,7 @@ function CreateAccountHostChooser(
             type="search"
             value={query}
             onInput={(event) => setQuery(event.currentTarget.value)}
-            placeholder="Search name, domain, description, or location…"
+            placeholder="Search account hosts…"
             autocomplete="off"
           />
         </label>
