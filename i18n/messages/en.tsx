@@ -281,6 +281,7 @@ const en = {
     availabilityLabel: "Host availability",
     temporarilyUnavailable: "Temporarily unavailable",
     compatibilityChecked: "Compatibility checked",
+    pdsMooverVerified: "Verified by PDS MOOver",
     view: "View",
     missingHostTitle: "Don’t see your PDS?",
     missingHostCopy:

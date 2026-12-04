@@ -255,6 +255,7 @@ Deno.test("host information has a separate control from starting signup", () => 
     description:
       "A detailed description shown only after opening host details.",
     location: "Europe",
+    pdsMooverVerified: true,
   };
   const html = renderToString(h(SignInForm, {
     rich: true,
@@ -272,8 +273,9 @@ Deno.test("host information has a separate control from starting signup", () => 
   assertEquals(signupLink.includes("<button"), false);
   assertStringIncludes(html, 'aria-label="About Example Host"');
   assertStringIncludes(html, 'aria-haspopup="dialog"');
-  assertStringIncludes(html, "Open signup");
-  assertStringIncludes(html, "Europe");
+  assertStringIncludes(signupLink, "Open signup");
+  assertStringIncludes(signupLink, "Europe");
+  assertStringIncludes(signupLink, "Verified by PDS MOOver");
   assertEquals(html.includes(host.description), false);
   assertEquals(html.includes('role="dialog"'), false);
 });

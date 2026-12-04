@@ -18,6 +18,10 @@ import {
   type LoginApp,
   resolveVerifiedPreferredAccountHost,
 } from "./atmosphere-login.ts";
+import {
+  getPdsMooverVerifiedOrigins,
+  hasPdsMooverVerification,
+} from "./pds-moover-verification.ts";
 
 export const HOST_CAPABILITY_OAUTH_ACCOUNT_CREATION =
   "account.atmosphere.host.defs#capabilityOAuthAccountCreation";
@@ -38,6 +42,7 @@ export interface CreateAccountHostOption {
   statusLabel: string;
   recommended: boolean;
   recommendationLabel: string | null;
+  pdsMooverVerified?: boolean;
 }
 
 interface ListCreateAccountHostOptions {
@@ -65,11 +70,12 @@ export async function listCreateAccountHostOptions(
   if (signupStatuses.length === 0) return [];
 
   const query = options.query?.trim() ?? "";
-  const [result, preferred] = await Promise.all([
+  const [result, preferred, reviewedOrigins] = await Promise.all([
     loadDirectoryCandidates(query),
     options.app
       ? resolveVerifiedPreferredAccountHost(options.app).catch(() => null)
       : Promise.resolve(null),
+    getPdsMooverVerifiedOrigins(),
   ]);
 
   const preferredMatches = preferred &&
@@ -118,6 +124,7 @@ export async function listCreateAccountHostOptions(
         recommendationLabel: recommended && options.app
           ? `Recommended by ${options.app.appName}`
           : null,
+        pdsMooverVerified: hasPdsMooverVerification(host, reviewedOrigins),
       } satisfies CreateAccountHostOption,
     ];
   });

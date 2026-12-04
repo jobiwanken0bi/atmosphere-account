@@ -583,7 +583,7 @@ function CreateAccountHostChooser(
             type="search"
             value={query}
             onInput={(event) => setQuery(event.currentTarget.value)}
-            placeholder="Search name, domain, description, or location…"
+            placeholder="Search account hosts…"
             autocomplete="off"
           />
         </label>
@@ -684,6 +684,27 @@ function CreateAccountHostChooser(
             targetName,
             continuation,
           );
+          const content = (
+            <>
+              <AccountHostMark host={host} />
+              <span class="signin-host-identity">
+                <strong class="signin-host-name">{host.name}</strong>
+                {host.name.trim().toLowerCase() !== host.host.toLowerCase() && (
+                  <span class="signin-host-domain" title={host.host}>
+                    {host.host}
+                  </span>
+                )}
+              </span>
+              <AccountHostMetadata host={host} />
+              {!disabled && (
+                <span class="signin-host-action" aria-hidden="true">
+                  <svg class="signin-host-action-arrow" viewBox="0 0 24 24">
+                    <path d="M5 12h14m-6-6 6 6-6 6" />
+                  </svg>
+                </span>
+              )}
+            </>
+          );
           return (
             <div
               key={host.host}
@@ -698,15 +719,7 @@ function CreateAccountHostChooser(
                     role="link"
                     aria-disabled="true"
                   >
-                    <AccountHostMark host={host} />
-                    <span class="signin-host-copy">
-                      <span class="signin-host-identity">
-                        <strong>
-                          <span class="signin-host-name">{host.name}</span>
-                        </strong>
-                        <span class="signin-host-domain">{host.host}</span>
-                      </span>
-                    </span>
+                    {content}
                   </div>
                 )
                 : (
@@ -727,47 +740,22 @@ function CreateAccountHostChooser(
                       onAuthorizationStart?.();
                     }}
                   >
-                    <AccountHostMark host={host} />
-                    <span class="signin-host-copy">
-                      <span class="signin-host-identity">
-                        <strong>
-                          <span class="signin-host-name">{host.name}</span>
-                        </strong>
-                        <span class="signin-host-domain" title={host.host}>
-                          {host.host}
-                        </span>
-                      </span>
-                    </span>
-                    <span
-                      class="signin-account-status signin-host-action"
-                      aria-hidden="true"
-                    >
-                      <svg
-                        class="signin-host-action-arrow"
-                        viewBox="0 0 24 24"
-                        aria-hidden="true"
-                      >
-                        <path d="M5 12h14m-6-6 6 6-6 6" />
-                      </svg>
-                    </span>
+                    {content}
                   </a>
                 )}
-              <div class="signin-host-option-footer">
-                <AccountHostMetadata host={host} />
-                <button
-                  type="button"
-                  disabled={disabled}
-                  class="signin-host-info-button"
-                  aria-label={t.aboutHost(host.name)}
-                  aria-haspopup="dialog"
-                  onClick={() => setHostDetails({ host, href })}
-                >
-                  <svg viewBox="0 0 24 24" aria-hidden="true">
-                    <circle cx="12" cy="12" r="9" />
-                    <path d="M12 11v6m0-10v.01" />
-                  </svg>
-                </button>
-              </div>
+              <button
+                type="button"
+                disabled={disabled}
+                class="signin-host-info-button"
+                aria-label={t.aboutHost(host.name)}
+                aria-haspopup="dialog"
+                onClick={() => setHostDetails({ host, href })}
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M12 11v6m0-10v.01" />
+                </svg>
+              </button>
             </div>
           );
         })}

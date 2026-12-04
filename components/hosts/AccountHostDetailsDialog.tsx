@@ -45,6 +45,9 @@ export function AccountHostMetadata(
           <span>{host.location}</span>
         </span>
       )}
+      {host.pdsMooverVerified && (
+        <span class="signin-host-verification">{t.pdsMooverVerified}</span>
+      )}
       {host.recommendationLabel && (
         <span class="signin-host-recommendation">
           {host.recommendationLabel}
