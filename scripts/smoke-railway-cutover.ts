@@ -223,6 +223,8 @@ async function main() {
       client.allowed_return_uris.includes(callback) &&
       client.allowed_return_uris.includes(`${callback}?mode=popup`) &&
       oauth.client_id === `${site}${example}/oauth/client-metadata.json` &&
+      oauth.client_uri === `${site}/` &&
+      oauth.scope === "atproto" &&
       oauth.redirect_uris?.length === 1 &&
       oauth.redirect_uris[0] === `${site}${example}/oauth/callback` &&
       oauth.jwks_uri === `${site}/oauth/jwks.json`,

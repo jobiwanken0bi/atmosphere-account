@@ -14,7 +14,8 @@ export const handler = define.handlers({
       client_id: clientId,
       application_type: "web",
       client_name: "Login with Atmosphere reference app",
-      client_uri: new URL("/examples/atmosphere-login/app", origin).toString(),
+      // Bluesky requires the homepage to be a parent of the OAuth client ID.
+      client_uri: new URL("/", origin).href,
       logo_uri: new URL("/app-icon.svg", origin).toString(),
       tos_uri: `${siteOrigin()}/terms`,
       policy_uri: `${siteOrigin()}/privacy`,
