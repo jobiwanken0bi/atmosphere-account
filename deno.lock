@@ -63,7 +63,7 @@
     "npm:sharp@0.35.5": "0.35.5",
     "npm:vite@^7.1.4": "7.3.7_@types+node@22.19.17",
     "npm:vite@^7.3.7": "7.3.7_@types+node@22.19.17",
-    "npm:ws@8.21.3": "8.21.3"
+    "npm:ws@8.23.0": "8.23.0"
   },
   "jsr": {
     "@deno/esbuild-plugin@1.2.1": {
@@ -1814,8 +1814,8 @@
     "web-streams-polyfill@3.3.3": {
       "integrity": "sha512-d2JWLCivmZYTSIoge9MsgFCZrt571BikcWGYkjC1khllbTeDlGqZ2D8vD8E/lJa8WGWbb7Plm8/XJYV7IJHZZw=="
     },
-    "ws@8.21.3": {
-      "integrity": "sha512-201TZ/kPWxoPr/OKWjquZR1SWKXcvxdH+e1xrx89b3YbmzLMFCLfnaG1HFIgWzJOEWZ7MvpK++odZufgYR50Rw=="
+    "ws@8.23.0": {
+      "integrity": "sha512-wCkmX8QMOrKjgO8HW2WyDbTSGeqkocxgDzS9iR79rEAexty6/2qzilx3Ag8Tqf9ykop3irLKle0MtVn5qjVnoQ=="
     },
     "xtend@4.0.2": {
       "integrity": "sha512-LKYU1iAXJXUgAXn9URjiu+MWhyUXHsvfp7mcuYm9dSUKK0/CjtrUwFAxD82/mCWbtLsGjFIad0wIsod4zrTAEQ=="
@@ -1904,7 +1904,7 @@
       "npm:preact@^10.27.2",
       "npm:sharp@0.35.5",
       "npm:vite@^7.3.7",
-      "npm:ws@8.21.3"
+      "npm:ws@8.23.0"
     ]
   }
 }
