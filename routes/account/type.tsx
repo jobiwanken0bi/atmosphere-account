@@ -1,15 +1,4 @@
-/**
- * Legacy account-type chooser. The chooser modal has been retired —
- * sign-in intent now classifies new accounts automatically (default
- * sign-in = user; "Register an app" = project) and existing users
- * who want to convert to a project use the upgrade modal on
- * /account/reviews.
- *
- * This route still exists so old bookmarks, hashed redirects from the
- * OAuth callback (in case any are still in flight from older deploys),
- * and any cached AccountMenu links resolve cleanly. It just routes
- * the request to the appropriate dashboard.
- */
+/** Redirect legacy account-type bookmarks and in-flight callbacks to account settings. */
 import { define } from "../../utils.ts";
 import { proxyAppviewPageResponse } from "../../lib/appview-client.ts";
 import {
@@ -55,7 +44,7 @@ export const handler = define.handlers({
       status: 303,
       headers: {
         location: next ??
-          (accountType === "project" ? "/apps/manage" : "/account"),
+          (accountType === "project" ? "/account/developer/apps" : "/account"),
       },
     });
   },

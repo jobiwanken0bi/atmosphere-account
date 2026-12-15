@@ -11,7 +11,7 @@ import { setAppUserType } from "../../lib/account-types.ts";
  * Query params:
  *   - handle:  override the account handle (defaults to a random *.test)
  *   - name:    display name (defaults to "Local App Test")
- *   - next:    "host" → land on /hosts/register, otherwise /apps/manage
+ *   - next:    "host" → land on /hosts/register, otherwise /account/developer/apps
  *   - fixture: "field-notes" → use the populated seeded app profile
  *
  * Gated behind IS_DEV + ATMOSPHERE_ENABLE_DEV_LOGIN=1, matching
@@ -38,7 +38,7 @@ export const handler = define.handlers({
       : `did:plc:aalocalapp${id}`;
     const cookieValue = await createSession({ did, handle });
 
-    // Classify the DID as a project account so /apps/manage and the
+    // Classify the DID as a project account so /account/developer/apps and the
     // host-register reuse flow both treat it as an app.
     await setAppUserType({
       did,
@@ -52,7 +52,7 @@ export const handler = define.handlers({
         host: handle,
         displayName,
       })}`
-      : "/apps/manage";
+      : "/account/developer/apps";
 
     return new Response(null, {
       status: 303,

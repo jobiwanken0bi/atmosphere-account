@@ -37,12 +37,11 @@ import {
   verifiedAccountHostOwnerDid,
 } from "./account-hosts.ts";
 import {
-  type AppListing,
-  type AppListingLoginAvailability,
-  getAppListingLoginAvailability,
-  listManagedAppListingsByAccountDid,
-} from "./app-directory.ts";
-import { listVerifiedDirectoryEntityLinksForApp } from "./directory-entity-links.ts";
+  type LoginAvailability,
+  type LoginIdentity,
+  readLoginIdentity,
+} from "./login-identity.ts";
+import { listApprovedLoginHosts } from "./login-host-grants.ts";
 
 const SELECTION_TOKEN_TTL_SEC = 2 * 60;
 const MAX_STATE_LEN = 500;
@@ -81,7 +80,7 @@ export interface LoginApp {
   linkStatus: LoginAppLinkStatus;
   identityAvailable: boolean;
   /** Safety state for picker/handoff; owner management stays available. */
-  loginAvailability: AppListingLoginAvailability | "unlinked";
+  loginAvailability: LoginAvailability | "unlinked";
   allowedReturnUris: string[];
   allowedOrigins: string[];
   status: "trusted" | "unverified" | "development" | "blocked";
@@ -113,9 +112,9 @@ export interface LoginAppProfileIdentity {
   name: string;
   homepage: string | null;
   logoUri: string | null;
-  /** Indexed app-profile version used for atomic trust checks. */
+  /** Login identity version used for atomic trust checks. */
   updatedAt: number;
-  loginAvailability: AppListingLoginAvailability;
+  loginAvailability: LoginAvailability;
   /** Internal version used to invalidate stale trust after profile updates. */
   identityFingerprint: string;
 }
@@ -541,7 +540,7 @@ function derivedProfileUrl(
 export function loginAppProfileIdentityFromListing(
   ownerDid: string,
   listing: Pick<
-    AppListing,
+    LoginIdentity,
     | "id"
     | "canonicalUri"
     | "slug"
@@ -550,7 +549,7 @@ export function loginAppProfileIdentityFromListing(
     | "iconUrl"
     | "updatedAt"
   >,
-  loginAvailability: AppListingLoginAvailability = "available",
+  loginAvailability: LoginAvailability = "available",
 ): LoginAppProfileIdentity {
   const homepage = derivedProfileUrl(listing.primaryUrl);
   const logoUri = derivedProfileUrl(listing.iconUrl, true);
@@ -581,18 +580,10 @@ export async function getLoginAppProfileForOwner(
 ): Promise<LoginAppProfileIdentity | null> {
   const owner = ownerDid.trim();
   if (!owner.startsWith("did:")) return null;
-  const listings = await listManagedAppListingsByAccountDid(owner, {
-    syncLegacy: false,
-  });
-  if (listings.length === 0) return null;
-  if (listings.length !== 1) {
-    throw new LoginRequestError(
-      "This account controls more than one legacy app profile. Resolve the duplicate profiles before using Login with Atmosphere.",
-      409,
-    );
-  }
-  const availability = await getAppListingLoginAvailability(listings[0].id);
-  return loginAppProfileIdentityFromListing(owner, listings[0], availability);
+  const identity = await withDb((c) => readLoginIdentity(c, owner));
+  return identity
+    ? loginAppProfileIdentityFromListing(owner, identity, identity.availability)
+    : null;
 }
 
 export async function requireLoginAppProfileForOwner(
@@ -601,7 +592,7 @@ export async function requireLoginAppProfileForOwner(
   const profile = await getLoginAppProfileForOwner(ownerDid);
   if (!profile) {
     throw new LoginRequestError(
-      "Create an app profile with this account before adding Login with Atmosphere.",
+      "Set up your login identity in Developer settings first.",
       403,
     );
   }
@@ -615,13 +606,8 @@ async function getLinkedLoginAppProfile(
   const did = appDid?.trim() ?? "";
   const uri = profileUri?.trim() ?? "";
   if (!did.startsWith("did:") || !uri) return null;
-  const listings = await listManagedAppListingsByAccountDid(did, {
-    syncLegacy: false,
-  });
-  const matches = listings.filter((listing) => listing.canonicalUri === uri);
-  if (matches.length !== 1) return null;
-  const availability = await getAppListingLoginAvailability(matches[0].id);
-  return loginAppProfileIdentityFromListing(did, matches[0], availability);
+  const identity = await getLoginAppProfileForOwner(did);
+  return identity?.profileUri === uri ? identity : null;
 }
 
 function sameOptionalIdentityUrl(
@@ -872,28 +858,18 @@ async function hydrateLoginAppRow(
   const rowProfileUri = typeof input.app_profile_uri === "string"
     ? input.app_profile_uri
     : null;
-  let profile = linkStatus === "linked"
+  const profile = linkStatus === "linked"
     ? knownOwnerProfile
       ? rowAppDid === knownOwnerProfile.did ? knownOwnerProfile : null
       : await getLinkedLoginAppProfile(rowAppDid, rowProfileUri)
     : null;
-  // A DID may safely recover a deleted/recreated profile because new writes
-  // enforce one canonical app profile per DID. Zero or multiple live profiles
-  // remain unavailable, and the latter throws/fails closed.
-  if (!profile && linkStatus === "linked" && rowAppDid) {
-    profile = await getLoginAppProfileForOwner(rowAppDid);
-  }
-  if (!profile && linkStatus === "relink_required") {
-    const legacyOwner = typeof input.contact_did === "string"
-      ? input.contact_did
-      : "";
-    profile = legacyOwner
-      ? knownOwnerProfile?.did === legacyOwner
-        ? knownOwnerProfile
-        : await getLoginAppProfileForOwner(legacyOwner)
-      : null;
-  }
-  if (!profile) return rowToLoginApp(input);
+  // A missing binding must remain unavailable even if that owner creates
+  // another identity later. Only an exact, existing binding can be used.
+  if (
+    !profile || linkStatus !== "linked" ||
+    profile.profileUri !== rowProfileUri ||
+    profile.did !== rowAppDid || input.contact_did !== profile.did
+  ) return rowToLoginApp(input);
   const row = await bindLoginAppRowToProfile(input, profile);
   return rowToLoginApp(row, profile);
 }
@@ -948,9 +924,7 @@ export async function listLoginAppsForOwner(
 
 /**
  * Owner-facing recovery inventory. Unlike the normal environment list, this
- * keeps legacy or orphaned rows visible to the DID that can remove them. If
- * the owner now has one unambiguous app profile, hydration relinks the rows
- * automatically; otherwise their stored identity remains unavailable.
+ * keeps legacy or orphaned rows visible to the DID that can remove them.
  */
 export async function listRecoverableLoginAppsForOwner(
   ownerDid: string,
@@ -1063,8 +1037,9 @@ async function verifiedPreferredHostRelationship(
   const verifiedOwnerDid = await (dependencies.verifyOwner ??
     verifiedAccountHostOwnerDid)(host, claim).catch(() => null);
   if (verifiedOwnerDid === profile.did) return true;
-  const links = await (dependencies.listVerifiedLinks ??
-    listVerifiedDirectoryEntityLinksForApp)(profile.listingId);
+  const links = dependencies.listVerifiedLinks
+    ? await dependencies.listVerifiedLinks(profile.listingId)
+    : await listApprovedLoginHosts(profile);
   return links.some((link) =>
     link.host === host.host && link.relationship !== "host_only"
   );
@@ -1082,7 +1057,7 @@ export async function listLoginPreferredHostChoicesForApp(
     await requireLoginAppProfileForOwner(owner);
   const [ownedHosts, links] = await Promise.all([
     listClaimedAccountHostsForOwner(profile.did),
-    listVerifiedDirectoryEntityLinksForApp(profile.listingId),
+    listApprovedLoginHosts(profile),
   ]);
   const linkedHosts = await Promise.all(
     links.filter((link) => link.relationship !== "host_only").map((link) =>
@@ -1298,15 +1273,10 @@ export async function upsertLoginAppWithClient(
         WHERE ? <> 'linked'
           OR EXISTS (
             SELECT 1
-            FROM app_listing
-            WHERE canonical_uri = ?
-              AND deleted_at IS NULL
-              AND updated_at = ?
-              AND (
-                product_did = ? OR
-                profile_did = ? OR
-                legacy_profile_did = ?
-              )
+            FROM login_profile
+            WHERE profile_uri = ? AND updated_at = ?
+              AND owner_did = ? AND owner_did = ?
+              AND availability = 'available'
           )
         ON CONFLICT(client_id) DO UPDATE SET
           app_name = excluded.app_name,
@@ -1423,8 +1393,7 @@ export async function upsertLoginAppWithClient(
       app.appProfileUri ?? null,
       app.profileIdentityUpdatedAt ?? null,
       app.appDid ?? null,
-      app.appDid ?? null,
-      app.appDid ?? null,
+      app.contactDid ?? null,
       expectedEnvironmentRevision,
       expectedEnvironmentRevision,
       app.insertOnly ? 1 : 0,
@@ -1443,6 +1412,9 @@ export async function registerLoginAppForOwner(
   }
 
   const profile = await requireLoginAppProfileForOwner(owner);
+  if (profile.loginAvailability !== "available") {
+    throw new LoginRequestError("This login identity is unavailable.", 403);
+  }
   const clientId = normalizeRegistrationUrl(input.clientId, "client ID", true);
   const allowedReturnUris = normalizeAllowedReturnUris(
     input.allowedReturnUris,
@@ -1617,29 +1589,12 @@ export async function saveLoginAppTrustReviewRequestWithClient(
         AND app_profile_uri IS NOT NULL
         AND profile_identity_updated_at IS NOT NULL
         AND EXISTS (
-          SELECT 1
-          FROM app_listing l
-          LEFT JOIN app_moderation m ON m.listing_id = l.id
-          WHERE l.canonical_uri = login_app.app_profile_uri
-            AND l.deleted_at IS NULL
-            AND l.updated_at = login_app.profile_identity_updated_at
-            AND COALESCE(m.status, 'visible') = 'visible'
-            AND (
-              l.product_did = login_app.app_did OR
-              l.profile_did = login_app.app_did OR
-              l.legacy_profile_did = login_app.app_did
-            )
-            AND NOT EXISTS (
-              SELECT 1
-              FROM profile p
-              WHERE p.profile_type = 'project'
-                AND p.takedown_status = 'taken_down'
-                AND p.did IN (
-                  l.product_did,
-                  l.profile_did,
-                  l.legacy_profile_did
-                )
-            )
+          SELECT 1 FROM login_profile p
+          WHERE p.owner_did = login_app.app_did
+            AND p.owner_did = login_app.contact_did
+            AND p.profile_uri = login_app.app_profile_uri
+            AND p.updated_at = login_app.profile_identity_updated_at
+            AND p.availability = 'available'
         )
     `,
     args: [
@@ -1762,29 +1717,12 @@ export async function applyLoginAppTrustReviewDecisionWithClient(
               AND app_profile_uri IS NOT NULL
               AND profile_identity_updated_at IS NOT NULL
               AND EXISTS (
-                SELECT 1
-                FROM app_listing l
-                LEFT JOIN app_moderation m ON m.listing_id = l.id
-                WHERE l.canonical_uri = login_app.app_profile_uri
-                  AND l.deleted_at IS NULL
-                  AND l.updated_at = login_app.profile_identity_updated_at
-                  AND COALESCE(m.status, 'visible') = 'visible'
-                  AND (
-                    l.product_did = login_app.app_did OR
-                    l.profile_did = login_app.app_did OR
-                    l.legacy_profile_did = login_app.app_did
-                  )
-                  AND NOT EXISTS (
-                    SELECT 1
-                    FROM profile p
-                    WHERE p.profile_type = 'project'
-                      AND p.takedown_status = 'taken_down'
-                      AND p.did IN (
-                        l.product_did,
-                        l.profile_did,
-                        l.legacy_profile_did
-                      )
-                  )
+                SELECT 1 FROM login_profile p
+                WHERE p.owner_did = login_app.app_did
+                  AND p.owner_did = login_app.contact_did
+                  AND p.profile_uri = login_app.app_profile_uri
+                  AND p.updated_at = login_app.profile_identity_updated_at
+                  AND p.availability = 'available'
               )
             )
           )
@@ -1993,6 +1931,16 @@ function normalizeRegistrationUrl(
   const url = parseAbsoluteUrl(trimmed, label);
   assertSafeWebUrl(url, label);
   return normalizeHref(url);
+}
+
+/** Identity links are public even for a development client. */
+export function normalizeLoginIdentityUrl(
+  value: string,
+  label: string,
+): string | null {
+  const normalized = normalizeRegistrationUrl(value, label, false);
+  if (normalized) assertSafeWebUrl(new URL(normalized), label, false);
+  return normalized;
 }
 
 export const normalizeLoginEnvironmentUrlForTest = normalizeRegistrationUrl;
@@ -2783,23 +2731,20 @@ export async function listLoginConnectionsForAccount(
           conn.last_selected_at,
           app.*,
           profile.id AS live_profile_id,
-          profile.canonical_uri AS live_profile_uri,
-          profile.slug AS live_profile_slug,
+          profile.profile_uri AS live_profile_uri,
+          profile.id AS live_profile_slug,
           profile.name AS live_profile_name,
-          profile.primary_url AS live_profile_homepage,
-          profile.icon_url AS live_profile_logo_uri,
+          profile.homepage AS live_profile_homepage,
+          profile.logo_uri AS live_profile_logo_uri,
           profile.updated_at AS live_profile_updated_at
         FROM login_app_connection conn
         LEFT JOIN login_app app ON app.client_id = conn.client_id
-        LEFT JOIN app_listing profile
+        LEFT JOIN login_profile profile
           ON app.link_status = 'linked'
-          AND profile.canonical_uri = app.app_profile_uri
-          AND profile.deleted_at IS NULL
-          AND (
-            profile.product_did = app.app_did OR
-            profile.profile_did = app.app_did OR
-            profile.legacy_profile_did = app.app_did
-          )
+          AND profile.profile_uri = app.app_profile_uri
+          AND profile.owner_did = app.app_did
+          AND profile.owner_did = app.contact_did
+          AND profile.availability = 'available'
         WHERE conn.did = ?
         ORDER BY conn.last_selected_at DESC
         LIMIT 25

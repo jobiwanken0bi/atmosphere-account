@@ -44,19 +44,10 @@ Deno.test("OAuth client metadata publishes the maximum, not a per-flow request",
     ),
     true,
   );
-  assertEquals(
-    publishedScopes.some((scope) =>
-      scope.includes("com.atmosphereaccount.registry.update") ||
-      scope.includes("com.atmosphereaccount.registry.fullPermissions")
-    ),
-    true,
-    "the temporary rollout ceiling must accept both runtime generations",
-  );
-  assertEquals(
-    scopeTokens(scopeForCapabilities(["app_updates"])).some((scope) =>
-      scope.includes("com.atmosphereaccount.registry.update") ||
-      scope.includes("com.atmosphereaccount.registry.fullPermissions")
-    ),
-    false,
-  );
+  assertEquals(publishedScopes, [
+    "atproto",
+    "repo:account.atmosphere.host.profile",
+    "repo:account.atmosphere.host.service",
+    "blob:image/*",
+  ]);
 });

@@ -121,14 +121,7 @@ function Page({ account, pending, unverified, granted, locale }: PageProps) {
                         <p class="admin-icon-row-name">
                           <strong>{row.name}</strong>
                           <span class="admin-icon-row-handle">
-                            <a
-                              href={`/apps/${encodeURIComponent(row.handle)}`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              class="text-link-button"
-                            >
-                              @{row.handle} ↗
-                            </a>
+                            @{row.handle}
                           </span>
                         </p>
                         <p class="admin-icon-row-did">
@@ -167,14 +160,7 @@ function Page({ account, pending, unverified, granted, locale }: PageProps) {
                           <p class="admin-icon-row-name">
                             <strong>{row.name}</strong>
                             <span class="admin-icon-row-handle">
-                              <a
-                                href={`/apps/${encodeURIComponent(row.handle)}`}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                class="text-link-button"
-                              >
-                                @{row.handle} ↗
-                              </a>
+                              @{row.handle}
                             </span>
                           </p>
                           <p class="admin-icon-row-did">

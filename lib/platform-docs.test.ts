@@ -4,19 +4,19 @@ import {
 } from "https://deno.land/std@0.224.0/assert/mod.ts";
 import { docsPages, getDocsPage } from "./platform-docs.ts";
 
-Deno.test("first-time app setup CTAs start in the Apps directory", () => {
+Deno.test("first-time app setup CTAs open Developer settings", () => {
   const getStarted = requiredPage("get-started");
   const loginGuide = requiredPage("atmosphere-login");
   const registrationGuide = requiredPage("register-app");
   const productionGuide = requiredPage("production-checklist");
 
-  assertEquals(getStarted.secondaryCta?.href, "/apps");
-  assertEquals(loginGuide.primaryCta?.href, "/apps");
-  assertEquals(registrationGuide.primaryCta?.href, "/apps");
-  assertEquals(productionGuide.primaryCta?.href, "/apps");
+  assertEquals(getStarted.secondaryCta?.href, "/account/developer/apps");
+  assertEquals(loginGuide.primaryCta?.href, "/account/developer/apps");
+  assertEquals(registrationGuide.primaryCta?.href, "/account/developer/apps");
+  assertEquals(productionGuide.primaryCta?.href, "/account/developer/apps");
 });
 
-Deno.test("registration guide separates the app profile from developer settings", () => {
+Deno.test("registration guide explains how to create a login identity", () => {
   const guide = requiredPage("atmosphere-login");
   const registration = guide.sections.find((section) =>
     section.id === "register-app"
@@ -27,8 +27,8 @@ Deno.test("registration guide separates the app profile from developer settings"
     throw new Error("registration entry point missing");
   }
 
-  assertEquals(entry.path, "/apps");
-  assertStringIncludes(entry.body, "public app profile");
+  assertEquals(entry.path, "/account/developer/apps");
+  assertStringIncludes(entry.body, "login identity");
   assertStringIncludes(entry.body, "Developer settings");
 });
 
@@ -38,10 +38,10 @@ Deno.test("registration docs derive identity and allow verified host links", () 
 
   assertStringIncludes(
     login,
-    "app name, homepage, and logo come from its app profile",
+    "name, homepage, and logo from that identity",
   );
   assertStringIncludes(login, "verified app-host relationship");
-  assertStringIncludes(registration, "Derived from the public app profile");
+  assertStringIncludes(registration, "Edit this in Developer settings");
   assertStringIncludes(registration, "verified app-host relationship");
   assertEquals(
     registration.includes(
@@ -64,3 +64,15 @@ function requiredPage(slug: string) {
   if (!page) throw new Error(`${slug} docs page missing`);
   return page;
 }
+
+Deno.test("discovery links externally and sign-in setup never requires a catalog", () => {
+  assertEquals(
+    requiredPage("app-records").primaryCta?.href,
+    "https://atstore.fyi/",
+  );
+  assertStringIncludes(
+    JSON.stringify(requiredPage("atmosphere-login")),
+    "without an ATStore listing",
+  );
+  assertEquals(JSON.stringify(docsPages).includes('"/apps"'), false);
+});

@@ -4,28 +4,10 @@ import {
 } from "https://deno.land/std@0.224.0/assert/mod.ts";
 import { renderToString } from "preact-render-to-string";
 import type { AccountHost } from "../../lib/account-hosts.ts";
-import type { AppListing } from "../../lib/app-directory.ts";
 import type { DirectoryEntityAppLink } from "../../lib/directory-entity-links.ts";
-import {
-  appsHostsAccessRedirect,
-  appsHostsIntro,
-  AppsHostsPage,
-  hasManagedProfiles,
-  ManagedAppCard,
-  ManagedHostCard,
-  redirect,
-} from "./apps-hosts.tsx";
+import { AppsHostsPage, ManagedHostCard, redirect } from "./apps-hosts.tsx";
 
-const APP = {
-  id: "app-one",
-  slug: "skywriter.example",
-  name: "Skywriter",
-  iconUrl: null,
-  atstoreListingUri: "at://did:plc:owner/fyi.atstore.app/one",
-  profileDid: null,
-  legacyProfileDid: null,
-} as unknown as AppListing;
-
+const APP = { id: "app-one", slug: "skywriter.example", name: "Skywriter" };
 const HOST = {
   host: "pds.example.social",
   displayName: "Example PDS",
@@ -62,94 +44,27 @@ const ACCOUNT = {
   rememberedAccounts: [],
 };
 
-Deno.test("Manage listings is only available to profile-managing accounts", () => {
-  assertEquals(hasManagedProfiles([], []), false);
-  assertEquals(hasManagedProfiles([APP], []), true);
-  assertEquals(hasManagedProfiles([], [HOST]), true);
-  assertEquals(appsHostsAccessRedirect([], []), "/account");
-  assertEquals(appsHostsAccessRedirect([APP], []), null);
-  const response = redirect("/account");
-  assertEquals(response.headers.get("cache-control"), "no-store");
-});
-
-Deno.test("app managers see their app profile and developer settings only", () => {
-  const html = renderToString(
-    <AppsHostsPage
-      account={ACCOUNT}
-      apps={[APP]}
-      hosts={[]}
-      loginApps={[]}
-      appLinks={{}}
-      hostLinks={{}}
-      discoveredAtstoreCount={0}
-      syncUnavailable={false}
-    />,
-  );
-
-  assertStringIncludes(html, "<h1>Manage listings</h1>");
-  assertStringIncludes(
-    html,
-    "Manage this account’s app profile, connected hosts, and developer settings.",
-  );
-  assertStringIncludes(
-    html,
-    '<main class="account-products-section" id="main-content">',
-  );
-  assertStringIncludes(html, "<h2>App profile</h2>");
-  assertStringIncludes(html, "account-products-grid--single");
-  assertStringIncludes(html, "account-product-card--single-profile");
-  assertStringIncludes(html, "<h2>Login with Atmosphere</h2>");
-  assertEquals(html.includes("<h2>Host profiles</h2>"), false);
-  assertEquals(html.includes("Register another app"), false);
-  assertEquals(html.includes("Claim detected PDS"), false);
-  assertEquals(html.includes("Managed products"), false);
-  assertStringIncludes(
-    html,
-    'class="account-product-action--primary" href="/apps/manage?app=app-one"',
-  );
-});
-
-Deno.test("host-only managers do not see app or developer settings", () => {
-  const html = renderToString(
-    <AppsHostsPage
-      account={{ ...ACCOUNT, accountType: "user" }}
-      apps={[]}
-      hosts={[HOST]}
-      loginApps={[]}
-      appLinks={{}}
-      hostLinks={{}}
-      discoveredAtstoreCount={0}
-      syncUnavailable={false}
-    />,
-  );
-
-  assertStringIncludes(html, "<h2>Host profiles</h2>");
-  assertStringIncludes(html, "account-products-grid--single");
-  assertStringIncludes(html, "account-product-card--single-profile");
-  assertStringIncludes(html, "account-product-card-content");
-  assertStringIncludes(
-    html,
-    "Manage the host profiles operated by this account and their app connections.",
-  );
-  assertEquals(html.includes("<h2>App profile</h2>"), false);
-  assertEquals(html.includes("Developer settings"), false);
-  assertEquals(html.includes("Login with Atmosphere"), false);
-  assertEquals(html.includes("Claim detected PDS"), false);
-});
-
-Deno.test("Apps and hosts intro follows the profiles the account manages", () => {
-  assertEquals(
-    appsHostsIntro(1, 1),
-    "Manage this account’s app and host profiles, their connections, and developer settings.",
-  );
-  assertEquals(
-    appsHostsIntro(1, 0),
-    "Manage this account’s app profile, connected hosts, and developer settings.",
-  );
-  assertEquals(
-    appsHostsIntro(0, 2),
-    "Manage the host profiles operated by this account and their app connections.",
-  );
+Deno.test("host settings show only owned hosts and optional local login identity", () => {
+  for (const loginName of ["Skywriter", null]) {
+    const html = renderToString(
+      <AppsHostsPage
+        account={ACCOUNT}
+        hosts={[HOST]}
+        hostLinks={{}}
+        loginName={loginName}
+      />,
+    );
+    assertStringIncludes(html, "Manage account hosts");
+    assertStringIncludes(html, 'href="/hosts/pds.example.social/manage"');
+    assertEquals(
+      html.includes('href="/account/developer/apps"'),
+      Boolean(loginName),
+    );
+    assertEquals(html.includes('href="/apps/'), false);
+    assertEquals(html.includes("Your managed apps"), false);
+    assertStringIncludes(html, 'href="https://atstore.fyi/"');
+  }
+  assertEquals(redirect("/account").headers.get("cache-control"), "no-store");
 });
 
 Deno.test("managed profile card actions align as full touch targets", async () => {
@@ -177,39 +92,11 @@ Deno.test("managed profile card actions align as full touch targets", async () =
   );
 });
 
-Deno.test("legacy multi-app accounts cannot enter a looping developer link", () => {
-  const html = renderToString(
-    <AppsHostsPage
-      account={ACCOUNT}
-      apps={[APP, { ...APP, id: "app-two", slug: "second.example" }]}
-      hosts={[]}
-      loginApps={[]}
-      appLinks={{}}
-      hostLinks={{}}
-      discoveredAtstoreCount={0}
-      syncUnavailable={false}
-    />,
-  );
-
-  assertStringIncludes(html, "Login with Atmosphere needs one app");
-  assertEquals(html.includes('href="/account/developer/apps"'), false);
-});
-
 Deno.test("pending relationships are never described as connected", () => {
-  const appHtml = renderToString(
-    <ManagedAppCard
-      app={APP}
-      links={[PENDING_LINK]}
-      ownerDid="did:plc:owner"
-    />,
-  );
   const hostHtml = renderToString(
     <ManagedHostCard host={HOST} links={[PENDING_LINK]} />,
   );
 
-  assertStringIncludes(appHtml, "1 pending host");
-  assertStringIncludes(appHtml, `Pending: ${HOST.displayName}`);
-  assertEquals(appHtml.includes("connected host"), false);
   assertStringIncludes(hostHtml, "1 pending app");
   assertStringIncludes(hostHtml, `Pending: ${APP.name}`);
   assertEquals(hostHtml.includes("connected app"), false);

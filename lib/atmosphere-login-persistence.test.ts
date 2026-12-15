@@ -1,3 +1,4 @@
+import { LOGIN_PROFILE_TABLE } from "./atmosphere-login-migration.ts";
 import { createClient } from "@libsql/client";
 import {
   applyLoginAppTrustReviewDecisionWithClient,
@@ -44,28 +45,10 @@ async function createLoginAppTable(db: ReturnType<typeof createClient>) {
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL
   )`);
-  await db.execute(`CREATE TABLE app_listing (
-    id TEXT PRIMARY KEY,
-    canonical_uri TEXT NOT NULL,
-    product_did TEXT,
-    profile_did TEXT,
-    legacy_profile_did TEXT,
-    updated_at INTEGER NOT NULL,
-    deleted_at INTEGER
-  )`);
-  await db.execute(`CREATE TABLE app_moderation (
-    listing_id TEXT PRIMARY KEY,
-    status TEXT NOT NULL DEFAULT 'visible'
-  )`);
-  await db.execute(`CREATE TABLE profile (
-    did TEXT PRIMARY KEY,
-    profile_type TEXT NOT NULL,
-    takedown_status TEXT
-  )`);
+  await db.execute(LOGIN_PROFILE_TABLE);
   await db.execute({
-    sql: `INSERT INTO app_listing (
-      id, canonical_uri, product_did, updated_at, deleted_at
-    ) VALUES (?, ?, ?, ?, NULL)`,
+    sql: `INSERT INTO login_profile (id,profile_uri,owner_did,updated_at,name)
+       VALUES(?,?,?,?,'Example App')`,
     args: [
       "app-example",
       "at://did:plc:owner/app.profile/example",
@@ -573,7 +556,7 @@ Deno.test("linked upserts do not create an orphan after the app profile disappea
     await createLoginAppTable(db);
     const client = db as unknown as DbClient;
     assertEquals(await upsertLoginAppWithClient(client, ownerInput, 1), true);
-    await db.execute(`DELETE FROM app_listing`);
+    await db.execute(`DELETE FROM login_profile`);
 
     assertEquals(
       await upsertLoginAppWithClient(client, {
@@ -646,7 +629,7 @@ Deno.test("trusted approval is bound to the reviewed environment and live profil
         WHERE client_id = ?`,
       args: [ownerInput.clientId],
     });
-    await db.execute(`UPDATE app_listing SET updated_at = 2`);
+    await db.execute(`UPDATE login_profile SET updated_at = 2`);
     assertEquals(
       await applyLoginAppTrustReviewDecisionWithClient(
         client,
@@ -823,7 +806,7 @@ Deno.test("review requests are bound to the checked environment and live profile
         WHERE client_id = ?`,
       args: [ownerInput.clientId],
     });
-    await db.execute(`UPDATE app_listing SET updated_at = 2`);
+    await db.execute(`UPDATE login_profile SET updated_at = 2`);
     assertEquals(
       await saveLoginAppTrustReviewRequestWithClient(client, {
         clientId: ownerInput.clientId,

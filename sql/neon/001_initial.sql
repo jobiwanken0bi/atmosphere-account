@@ -83,13 +83,6 @@ CREATE INDEX IF NOT EXISTS profile_takedown ON profile(takedown_status);
 CREATE INDEX IF NOT EXISTS profile_icon_access ON profile(icon_access_status);
 CREATE INDEX IF NOT EXISTS profile_type_takedown ON profile(profile_type, takedown_status);
 
-CREATE TABLE IF NOT EXISTS featured (
-  did text PRIMARY KEY REFERENCES profile(did) ON DELETE CASCADE,
-  badges text NOT NULL DEFAULT '[]',
-  position integer NOT NULL DEFAULT 0,
-  added_at bigint NOT NULL
-);
-
 CREATE TABLE IF NOT EXISTS jetstream_cursor (
   id integer PRIMARY KEY CHECK (id = 1),
   cursor bigint NOT NULL,
@@ -157,55 +150,6 @@ CREATE TABLE IF NOT EXISTS report (
 
 CREATE INDEX IF NOT EXISTS report_status_target ON report(status, target_did);
 CREATE INDEX IF NOT EXISTS report_dedup ON report(target_did, reporter_ip_hash, reason, created_at);
-
-CREATE TABLE IF NOT EXISTS review (
-  id bigserial PRIMARY KEY,
-  target_did text NOT NULL,
-  reviewer_did text NOT NULL,
-  review_uri text,
-  review_cid text,
-  review_rkey text,
-  rating integer NOT NULL CHECK (rating >= 1 AND rating <= 5),
-  body text NOT NULL DEFAULT '',
-  status text NOT NULL DEFAULT 'visible',
-  created_at bigint NOT NULL,
-  updated_at bigint NOT NULL,
-  hidden_at bigint,
-  hidden_by text,
-  removed_at bigint,
-  removed_by text,
-  admin_notes text
-);
-
-CREATE UNIQUE INDEX IF NOT EXISTS review_target_reviewer ON review(target_did, reviewer_did);
-CREATE UNIQUE INDEX IF NOT EXISTS review_uri_unique ON review(review_uri) WHERE review_uri IS NOT NULL;
-CREATE INDEX IF NOT EXISTS review_target_status_rating ON review(target_did, status, rating);
-CREATE INDEX IF NOT EXISTS review_target_status_created ON review(target_did, status, created_at);
-
-CREATE TABLE IF NOT EXISTS review_report (
-  id bigserial PRIMARY KEY,
-  review_id bigint NOT NULL REFERENCES review(id) ON DELETE CASCADE,
-  reporter_did text,
-  reporter_ip_hash text,
-  reason text NOT NULL,
-  details text,
-  status text NOT NULL DEFAULT 'open',
-  admin_notes text,
-  created_at bigint NOT NULL,
-  resolved_at bigint,
-  resolved_by text
-);
-
-CREATE INDEX IF NOT EXISTS review_report_status_review ON review_report(status, review_id);
-CREATE INDEX IF NOT EXISTS review_report_dedup ON review_report(review_id, reporter_ip_hash, reason, created_at);
-
-CREATE TABLE IF NOT EXISTS review_response (
-  review_id bigint PRIMARY KEY REFERENCES review(id) ON DELETE CASCADE,
-  responder_did text NOT NULL,
-  body text NOT NULL,
-  created_at bigint NOT NULL,
-  updated_at bigint NOT NULL
-);
 
 CREATE TABLE IF NOT EXISTS profile_update (
   uri text PRIMARY KEY,
@@ -581,26 +525,7 @@ CREATE INDEX IF NOT EXISTS pds_inventory_scan_freshness
 DROP TABLE IF EXISTS pds_discovery_cursor;
 DROP TABLE IF EXISTS pds_host_account;
 
-CREATE TABLE IF NOT EXISTS app_record (
-  uri text PRIMARY KEY,
-  cid text NOT NULL,
-  collection text NOT NULL,
-  source_type text NOT NULL,
-  repo_did text NOT NULL,
-  rkey text NOT NULL,
-  listing_id text,
-  raw_json text NOT NULL,
-  parsed_json text NOT NULL,
-  record_created_at bigint,
-  record_updated_at bigint,
-  indexed_at bigint NOT NULL,
-  deleted_at bigint
-);
-
-CREATE INDEX IF NOT EXISTS app_record_collection ON app_record(collection, deleted_at);
-CREATE INDEX IF NOT EXISTS app_record_listing ON app_record(listing_id, deleted_at);
-CREATE INDEX IF NOT EXISTS app_record_repo_rkey ON app_record(repo_did, collection, rkey);
-
+-- Frozen references for the login import, publication proofs and existing host approvals.
 CREATE TABLE IF NOT EXISTS app_listing (
   id text PRIMARY KEY,
   slug text NOT NULL,
@@ -649,18 +574,9 @@ CREATE TABLE IF NOT EXISTS app_listing (
 ALTER TABLE app_listing ADD COLUMN IF NOT EXISTS app_status text;
 ALTER TABLE app_listing ADD COLUMN IF NOT EXISTS hero_fallback_url text;
 CREATE UNIQUE INDEX IF NOT EXISTS app_listing_slug ON app_listing(slug);
-CREATE INDEX IF NOT EXISTS app_listing_slug_trgm ON app_listing USING gin (slug gin_trgm_ops);
-CREATE INDEX IF NOT EXISTS app_listing_name_trgm ON app_listing USING gin (name gin_trgm_ops);
-CREATE INDEX IF NOT EXISTS app_listing_search_vector ON app_listing USING gin (search_vector);
-CREATE INDEX IF NOT EXISTS app_listing_canonical ON app_listing(canonical_source, deleted_at);
-CREATE INDEX IF NOT EXISTS app_listing_atstore ON app_listing(atstore_listing_uri);
 CREATE INDEX IF NOT EXISTS app_listing_legacy ON app_listing(legacy_profile_did);
 CREATE INDEX IF NOT EXISTS app_listing_product_owner ON app_listing(product_did, deleted_at);
 CREATE INDEX IF NOT EXISTS app_listing_profile_owner ON app_listing(profile_did, deleted_at);
-CREATE INDEX IF NOT EXISTS app_listing_trending ON app_listing(trending_score, updated_at);
-CREATE INDEX IF NOT EXISTS app_listing_public_trending ON app_listing(deleted_at, trending_score DESC, updated_at DESC, published_at DESC);
-CREATE INDEX IF NOT EXISTS app_listing_public_newest ON app_listing(deleted_at, published_at DESC, updated_at DESC);
-CREATE INDEX IF NOT EXISTS app_listing_public_name ON app_listing(deleted_at, lower(name));
 
 CREATE TABLE IF NOT EXISTS app_standard_site_publication (
   app_listing_id text NOT NULL REFERENCES app_listing(id) ON DELETE CASCADE,
@@ -713,114 +629,6 @@ CREATE TABLE IF NOT EXISTS app_host_link_intent_consumption (
 
 CREATE INDEX IF NOT EXISTS app_host_link_intent_consumption_expires
   ON app_host_link_intent_consumption(expires_at);
-
-CREATE TABLE IF NOT EXISTS app_alias (
-  alias_key text PRIMARY KEY,
-  listing_id text NOT NULL REFERENCES app_listing(id) ON DELETE CASCADE,
-  source_uri text NOT NULL,
-  created_at bigint NOT NULL
-);
-
-CREATE INDEX IF NOT EXISTS app_alias_listing ON app_alias(listing_id);
-
-CREATE TABLE IF NOT EXISTS app_review (
-  uri text PRIMARY KEY,
-  listing_uri text NOT NULL,
-  listing_id text REFERENCES app_listing(id) ON DELETE SET NULL,
-  author_did text NOT NULL,
-  rkey text NOT NULL,
-  cid text NOT NULL,
-  rating integer NOT NULL CHECK (rating >= 1 AND rating <= 5),
-  body text NOT NULL DEFAULT '',
-  created_at bigint NOT NULL,
-  updated_at bigint NOT NULL,
-  indexed_at bigint NOT NULL,
-  deleted_at bigint
-);
-
-CREATE INDEX IF NOT EXISTS app_review_listing ON app_review(listing_id, deleted_at, created_at);
-CREATE INDEX IF NOT EXISTS app_review_subject ON app_review(listing_uri, deleted_at);
-
-CREATE TABLE IF NOT EXISTS app_favorite (
-  uri text PRIMARY KEY,
-  listing_uri text NOT NULL,
-  listing_id text REFERENCES app_listing(id) ON DELETE SET NULL,
-  author_did text NOT NULL,
-  rkey text NOT NULL,
-  cid text NOT NULL,
-  created_at bigint NOT NULL,
-  indexed_at bigint NOT NULL,
-  deleted_at bigint
-);
-
-CREATE INDEX IF NOT EXISTS app_favorite_listing ON app_favorite(listing_id, deleted_at, created_at);
-
-CREATE TABLE IF NOT EXISTS app_mention (
-  id text PRIMARY KEY,
-  listing_uri text NOT NULL,
-  listing_id text REFERENCES app_listing(id) ON DELETE SET NULL,
-  post_uri text NOT NULL,
-  post_cid text,
-  author_did text NOT NULL,
-  author_handle text,
-  post_text text,
-  post_created_at bigint NOT NULL,
-  match_type text NOT NULL,
-  match_confidence double precision NOT NULL DEFAULT 1,
-  match_evidence_json text,
-  indexed_at bigint NOT NULL,
-  deleted_at bigint
-);
-
-CREATE UNIQUE INDEX IF NOT EXISTS app_mention_listing_post ON app_mention(listing_id, post_uri);
-CREATE INDEX IF NOT EXISTS app_mention_listing ON app_mention(listing_id, deleted_at, post_created_at);
-CREATE INDEX IF NOT EXISTS app_mention_subject ON app_mention(listing_uri, deleted_at);
-
-CREATE TABLE IF NOT EXISTS app_record_failure (
-  uri text PRIMARY KEY,
-  collection text NOT NULL,
-  source_type text NOT NULL,
-  repo_did text NOT NULL,
-  rkey text NOT NULL,
-  reason text NOT NULL,
-  first_seen_at bigint NOT NULL,
-  last_seen_at bigint NOT NULL,
-  count integer NOT NULL DEFAULT 1
-);
-
-CREATE INDEX IF NOT EXISTS app_record_failure_seen ON app_record_failure(last_seen_at DESC);
-CREATE INDEX IF NOT EXISTS app_record_failure_source ON app_record_failure(source_type, collection);
-
-CREATE TABLE IF NOT EXISTS app_directory_job (
-  id text PRIMARY KEY,
-  kind text NOT NULL,
-  status text NOT NULL,
-  created_by text,
-  created_at bigint NOT NULL,
-  started_at bigint,
-  finished_at bigint,
-  updated_at bigint NOT NULL,
-  progress_label text,
-  listings_imported integer NOT NULL DEFAULT 0,
-  reviews_imported integer NOT NULL DEFAULT 0,
-  favorites_imported integer NOT NULL DEFAULT 0,
-  records_seen integer NOT NULL DEFAULT 0,
-  records_failed integer NOT NULL DEFAULT 0,
-  rescored integer NOT NULL DEFAULT 0,
-  error text
-);
-
-CREATE INDEX IF NOT EXISTS app_directory_job_status ON app_directory_job(status, created_at);
-CREATE INDEX IF NOT EXISTS app_directory_job_kind_created ON app_directory_job(kind, created_at DESC);
-
-CREATE TABLE IF NOT EXISTS app_featured (
-  listing_id text PRIMARY KEY REFERENCES app_listing(id) ON DELETE CASCADE,
-  position integer NOT NULL DEFAULT 0,
-  label text,
-  added_at bigint NOT NULL
-);
-
-CREATE INDEX IF NOT EXISTS app_featured_position ON app_featured(position);
 
 CREATE TABLE IF NOT EXISTS app_moderation (
   listing_id text PRIMARY KEY REFERENCES app_listing(id) ON DELETE CASCADE,
@@ -902,7 +710,9 @@ SET app_did = contact_did,
         )
     ),
     link_status = 'linked'
-WHERE app_did IS NULL
+WHERE NOT EXISTS (SELECT 1 FROM schema_migration WHERE id = '002_login_profile')
+  AND app_did IS NULL
+  AND link_status <> 'system_fixture'
   AND contact_did IS NOT NULL
   AND (
     SELECT COUNT(*)
@@ -917,9 +727,59 @@ WHERE app_did IS NULL
 
 UPDATE login_app
 SET link_status = 'relink_required'
-WHERE app_did IS NULL
+WHERE NOT EXISTS (SELECT 1 FROM schema_migration WHERE id = '002_login_profile')
+  AND app_did IS NULL
   AND link_status <> 'relink_required'
   AND link_status <> 'system_fixture';
+
+-- One-time import of exact owner bindings only. Never make a directory
+-- record authoritative again after a developer has edited their identity.
+CREATE TABLE IF NOT EXISTS login_profile (
+  owner_did text PRIMARY KEY,
+  id text NOT NULL UNIQUE,
+  profile_uri text NOT NULL UNIQUE,
+  name text NOT NULL,
+  homepage text,
+  logo_uri text,
+  availability text NOT NULL DEFAULT 'available'
+    CHECK (availability IN ('available','moderated','taken_down','deleted')),
+  updated_at bigint NOT NULL
+);
+
+INSERT INTO login_profile
+  (owner_did, id, profile_uri, name, homepage, logo_uri, availability, updated_at)
+SELECT DISTINCT a.app_did, l.id, l.canonical_uri, l.name, l.primary_url, l.icon_url,
+  CASE
+    WHEN l.deleted_at IS NOT NULL THEN 'deleted'
+    WHEN EXISTS (
+      SELECT 1 FROM profile p
+      WHERE p.profile_type = 'project' AND p.takedown_status = 'taken_down'
+        AND p.did IN (l.product_did, l.profile_did, l.legacy_profile_did)
+    ) THEN 'taken_down'
+    WHEN COALESCE(m.status, 'visible') <> 'visible' THEN 'moderated'
+    ELSE 'available'
+  END, l.updated_at
+FROM login_app a
+JOIN app_listing l ON l.canonical_uri = a.app_profile_uri
+  AND a.app_did IN (l.product_did, l.profile_did, l.legacy_profile_did)
+LEFT JOIN app_moderation m ON m.listing_id = l.id
+WHERE a.link_status = 'linked' AND a.contact_did = a.app_did
+  AND NOT EXISTS (
+    SELECT 1 FROM login_app other
+    WHERE other.link_status = 'linked' AND (
+      (other.app_did = a.app_did AND other.app_profile_uri <> a.app_profile_uri)
+      OR (other.app_profile_uri = a.app_profile_uri AND other.app_did <> a.app_did)
+    )
+  )
+  AND NOT EXISTS (
+    SELECT 1 FROM app_listing other
+    WHERE other.canonical_uri = a.app_profile_uri AND other.id <> l.id
+  )
+  AND NOT EXISTS (SELECT 1 FROM schema_migration WHERE id = '002_login_profile')
+ON CONFLICT (owner_did) DO NOTHING;
+INSERT INTO schema_migration (id, applied_at)
+VALUES ('002_login_profile', (extract(epoch FROM clock_timestamp()) * 1000)::bigint)
+ON CONFLICT (id) DO NOTHING;
 
 CREATE INDEX IF NOT EXISTS login_app_status ON login_app(status);
 CREATE INDEX IF NOT EXISTS login_app_review_status ON login_app(review_status, review_requested_at);

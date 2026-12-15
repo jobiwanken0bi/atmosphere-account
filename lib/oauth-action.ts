@@ -145,6 +145,27 @@ export function isOAuthActionCapabilityRequest(
   );
 }
 
+/** Validate new requests at every public entry point. Retain the wider
+ * parser above for cancellations and callbacks issued before retirement. */
+export function isActiveOAuthActionCapabilityRequest(
+  action: unknown,
+  capabilities: readonly OAuthCapability[],
+): boolean {
+  if (!isOAuthActionCapabilityRequest(action, capabilities)) return false;
+  switch (action ?? "account") {
+    case "account":
+    case "developer":
+    case "relationship_confirm":
+    case "admin":
+    case "host_claim":
+    case "host_manage":
+    case "host_transfer":
+      return true;
+    default:
+      return false;
+  }
+}
+
 export function safeOAuthTargetName(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
   const name = [...value]

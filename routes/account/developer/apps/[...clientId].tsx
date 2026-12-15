@@ -36,7 +36,6 @@ import {
   loginEnvironmentStatusLabel,
 } from "../../../../lib/login-environment-display.ts";
 import { PreferredHostField } from "../apps.tsx";
-import { developerAppAccessRedirect } from "../../../../lib/developer-app-access.ts";
 
 type LoginAppProfile = NonNullable<
   Awaited<ReturnType<typeof getLoginAppProfileForOwner>>
@@ -74,18 +73,13 @@ export const handler = define.handlers({
     const user = ctx.state.user;
     if (!user) return redirectToSignin(ctx.url);
 
-    const accessRedirect = await developerAppAccessRedirect(user.did).catch(
-      () => appviewUnavailable(),
-    );
-    if (accessRedirect) return accessRedirect;
-
     let profile: LoginAppProfile | null;
     try {
       profile = await getLoginAppProfileForOwner(user.did);
     } catch {
       return appviewUnavailable();
     }
-    if (!profile) return appviewUnavailable();
+    if (!profile) return redirectTo("/account/developer/apps");
 
     let app: LoginApp | null;
     try {
@@ -151,18 +145,13 @@ export const handler = define.handlers({
     const user = ctx.state.user;
     if (!user) return redirectToSignin(ctx.url);
 
-    const accessRedirect = await developerAppAccessRedirect(user.did).catch(
-      () => appviewUnavailable(),
-    );
-    if (accessRedirect) return accessRedirect;
-
     let profile: LoginAppProfile | null;
     try {
       profile = await getLoginAppProfileForOwner(user.did);
     } catch {
       return appviewUnavailable();
     }
-    if (!profile) return appviewUnavailable();
+    if (!profile) return redirectTo("/account/developer/apps");
 
     const limited = await enforceDurableRateLimit(ctx.req, {
       scope: "developer-app-update",
@@ -319,7 +308,7 @@ export function DeveloperAppDetailPage(
     <div id="page-top">
       <div class="content-layer">
         <Nav account={account} />
-        <section
+        <main
           id="main-content"
           class="account-home-section account-dashboard-section"
         >
@@ -366,7 +355,7 @@ export function DeveloperAppDetailPage(
                       <p class="text-body mt-2">
                         Manage the client ID and exact return URLs for{" "}
                         {profile.name}. Its name, homepage, and logo come from
-                        the app profile.
+                        the login identity.
                       </p>
                     </div>
                     <span class={`login-picker-status is-${app.status}`}>
@@ -470,12 +459,10 @@ export function DeveloperAppDetailPage(
                         <div class="account-developer-profile-link-row">
                           <strong>{profile.name}</strong>
                           <a
-                            href={`/apps/manage?app=${
-                              encodeURIComponent(profile.listingId)
-                            }`}
+                            href="/account/developer/apps?identity=edit"
                             class="account-dashboard-text-link"
                           >
-                            Edit profile
+                            Edit login identity
                           </a>
                         </div>
                         <PickerPreview app={app} />
@@ -617,7 +604,7 @@ export function DeveloperAppDetailPage(
                 </>
               )}
           </div>
-        </section>
+        </main>
         <Footer variant="compact" />
       </div>
     </div>
@@ -829,7 +816,7 @@ function reviewCopy(app: LoginApp): string {
   if (app.reviewStatus === "rejected") {
     return "The last trusted review request was not approved. Update details and request review again.";
   }
-  return "Request review when the app profile and exact return URLs are ready.";
+  return "Request review when the login identity and exact return URLs are ready.";
 }
 
 function noticeTone(app: LoginApp): "trusted" | "development" | "unverified" {
@@ -848,5 +835,5 @@ function noticeCopy(app: LoginApp): string {
   if (app.status === "blocked") {
     return "This app is unavailable for Login with Atmosphere.";
   }
-  return "This login environment has not been reviewed yet. Check the app profile and exact return URLs before continuing.";
+  return "This login environment has not been reviewed yet. Check the login identity and exact return URLs before continuing.";
 }

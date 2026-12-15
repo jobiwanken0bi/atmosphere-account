@@ -16,6 +16,7 @@ import {
 import {
   DeveloperAccessRecovery,
   DeveloperAppsPage,
+  LoginIdentityEditor,
   PreferredHostField,
 } from "./apps.tsx";
 import {
@@ -116,7 +117,7 @@ Deno.test("developer settings derive app identity and treat client IDs as enviro
   assertStringIncludes(html, 'id="main-content"');
   assertStringIncludes(html, "New login environment");
   assertStringIncludes(html, "staging.example.app");
-  assertStringIncludes(html, "Its public identity comes from the app profile");
+  assertStringIncludes(html, "All environments share one login identity");
   assertStringIncludes(html, "Login environment deleted.");
   assertStringIncludes(html, 'name="client_id"');
   assertStringIncludes(html, 'name="allowed_return_uris"');
@@ -153,7 +154,6 @@ Deno.test("legacy no-app cleanup does not expose app registration", () => {
     <DeveloperAccessRecovery
       account={ACCOUNT}
       handle="app.example"
-      reason="no_app"
     />,
   );
 
@@ -165,9 +165,9 @@ Deno.test("legacy no-app cleanup does not expose app registration", () => {
   );
   assertStringIncludes(
     html,
-    'href="/apps" class="profile-form-button-primary"',
+    'href="/account" class="profile-form-button-primary"',
   );
-  assertStringIncludes(html, "Back to Apps");
+  assertStringIncludes(html, "Back to account");
   assertStringIncludes(html, 'method="post" action="/oauth/add-account"');
   assertStringIncludes(
     html,
@@ -185,42 +185,32 @@ Deno.test("legacy no-app cleanup does not expose app registration", () => {
   assertEquals(html.includes('name="client_id"'), false);
 });
 
-Deno.test("host-only recovery explains that an app profile is still required", () => {
+Deno.test("developer setup collects a login identity without requesting listing access", () => {
   const html = renderToString(
-    <DeveloperAccessRecovery
+    <LoginIdentityEditor
       account={ACCOUNT}
-      handle="host.example"
-      reason="host_only"
+      handle="app.example"
+      profile={null}
     />,
   );
-
-  assertStringIncludes(html, "This account manages a host");
-  assertStringIncludes(html, "manages a host but not an app");
-  assertStringIncludes(html, "older login environments cannot be used");
-  assertStringIncludes(html, "switch to the app account");
-  assertStringIncludes(
-    html,
-    'href="/account/apps-hosts" class="account-dashboard-text-link"',
-  );
-  assertEquals(html.includes("Register an app"), false);
+  for (
+    const field of ["name", "homepage", "logo", "identity_version", "owner"]
+  ) assertStringIncludes(html, 'name="' + field + '"');
+  assertStringIncludes(html, "Continue to client setup");
+  assertEquals(html.includes('href="/apps'), false);
+  assertEquals(html.includes('name="capability"'), false);
 });
-
-Deno.test("ambiguous legacy recovery does not offer another app registration", () => {
+Deno.test("editing an identity shows the version and trust impact", () => {
   const html = renderToString(
-    <DeveloperAccessRecovery
+    <LoginIdentityEditor
       account={ACCOUNT}
-      handle="legacy.example"
-      reason="ambiguous"
+      handle="app.example"
+      profile={PROFILE}
     />,
   );
-
-  assertStringIncludes(html, "Developer settings need one app");
-  assertStringIncludes(html, "multiple legacy app profiles");
-  assertStringIncludes(html, "Manage listings");
-  assertStringIncludes(html, "Use another account");
-  assertEquals(html.includes('href="/apps/manage?new=1"'), false);
+  assertStringIncludes(html, "resets trust review");
+  assertStringIncludes(html, 'name="identity_version" value="1700000000000"');
 });
-
 Deno.test("owners can remove an unavailable orphan environment from recovery", () => {
   const orphan = {
     ...ENVIRONMENT,
@@ -235,7 +225,6 @@ Deno.test("owners can remove an unavailable orphan environment from recovery", (
     <DeveloperAccessRecovery
       account={ACCOUNT}
       handle="app.example"
-      reason="no_app"
       orphanApps={[orphan]}
     />,
   );
@@ -272,7 +261,7 @@ Deno.test("environment detail keeps app identity read-only", () => {
   assertStringIncludes(html, "Edit login environment");
   assertStringIncludes(html, 'id="main-content"');
   assertStringIncludes(html, "Its name, homepage, and logo come");
-  assertStringIncludes(html, "Edit profile");
+  assertStringIncludes(html, "Edit login identity");
   assertStringIncludes(html, 'name="allowed_return_uris"');
   assertStringIncludes(
     html,

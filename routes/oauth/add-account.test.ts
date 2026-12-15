@@ -10,13 +10,13 @@ import {
 Deno.test("add-account keeps complete project authorization context", () => {
   assertEquals(
     addAccountSigninLocation({
-      next: "/apps/manage?new=1&source=directory#profile",
+      next: "/hosts/host.example/manage?new=1&source=directory#profile",
       intent: "project",
-      action: "app",
+      action: "host_manage",
       targetName: "Example App",
-      capabilities: ["app", "media"],
+      capabilities: ["host", "media"],
     }),
-    "/signin?next=%2Fapps%2Fmanage%3Fnew%3D1%26source%3Ddirectory%23profile&intent=project&action=app&name=Example+App&capability=app&capability=media",
+    "/signin?next=%2Fhosts%2Fhost.example%2Fmanage%3Fnew%3D1%26source%3Ddirectory%23profile&intent=project&action=host_manage&name=Example+App&capability=host&capability=media",
   );
 });
 

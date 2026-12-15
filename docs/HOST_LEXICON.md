@@ -188,29 +188,22 @@ Implementation notes:
 
 ## Host and App Relationships
 
-This site keeps the existing DID-based host/app match as a fallback so imported
-ATStore listings do not become disconnected. Claimed host owners and verified
-app owners can override that inference from their management pages with one of
-three explicit relationships:
+ATStore handles public discovery. The host directory no longer displays inferred
+app badges. The host dashboard still supports historical connections with these
+relationship types.
 
 - `same_product`: the host is part of the app product.
 - `same_operator`: the host and app are separate services run by the same
   organization.
-- `host_only`: the matching listing represents only the host and the inferred
-  App indicator should be suppressed.
+- `host_only` keeps the host separate from an older listing.
 
 When the host and app use different DIDs, `same_product` and `same_operator`
 remain pending until both authenticated accounts approve them. Approval is tied
-to the current host claim and one of the app listing's current identity DIDs; an
-arbitrary request parameter cannot assert ownership. Either verified owner can
-remove a relationship. A host claim change or app identity change makes a
-claimed relationship ineligible for public display until the new owners approve
-it. Curated relationships use the same stored model and pin the expected app
-owner DID.
-
-This relationship is currently appview control-plane state in
-`directory_entity_link`. It does not grant PDS access, transfer ownership, or
-change either account's AT Protocol identity.
+to the host claim and the recorded app owner DID. The relationship remains in
+`directory_entity_link`. Login checks both approvals, the exact local identity
+and current verified host ownership before recommending a separately managed
+host. An ATStore listing confers no permissions. Existing owners can revoke the
+link. Host login recommendations also support a host owned by the same DID.
 
 ## Account Management Boundary
 
@@ -226,10 +219,9 @@ for:
 - backup, export, restore, and migration workflows when supported
 
 This site's UI should stay limited to Login with Atmosphere picker connections,
-host discovery, host claims, app directory state, and compatibility metadata. If
-a host publishes extended compatibility metadata, treat it as optional
-enhancement data; do not use it as a substitute for an explicit host account
-page URL.
+host discovery, host claims, and compatibility metadata. If a host publishes
+extended compatibility metadata, treat it as optional enhancement data; do not
+use it as a substitute for an explicit host account page URL.
 
 ## OAuth Scopes
 

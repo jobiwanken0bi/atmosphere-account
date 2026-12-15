@@ -63,6 +63,7 @@ async function main() {
         OAUTH_KID: kid,
         SESSION_SECRET: "atmosphere-login-browser-e2e-only",
         DENO_ENV: "development",
+        ATMOSPHERE_ENABLE_DEV_LOGIN: "1",
       },
       stdio: "inherit",
     },
@@ -78,6 +79,7 @@ async function main() {
       timeout: 15_000,
     });
     await smokePublicExperience(browser);
+    await smokeIndependentRegistration(browser);
     await smokeDocsAccessibility(browser);
     await smokeActionHoverColors(browser);
     await smokeEarlyAvatarFailure(browser);
@@ -106,6 +108,26 @@ async function main() {
           JSON.stringify(documentLocale)
         }`,
       );
+    }
+    const knownHost = page.locator(".login-picker-account-row").filter({
+      hasText: "alice.bsky.social",
+    });
+    const unknownHost = page.locator(".login-picker-account-row").filter({
+      hasText: "local-picker.test",
+    });
+    for (const width of [333, 1280]) {
+      await page.setViewportSize({ width, height: 844 });
+      if (
+        !await knownHost.getByText("Hosted by Bluesky", { exact: true })
+          .isVisible() ||
+        !await knownHost.locator(".login-picker-host-badge svg").isVisible() ||
+        await unknownHost.locator(".login-picker-host-badge").count()
+      ) {
+        throw new Error(
+          "Saved host hints should appear only for known endpoints",
+        );
+      }
+      await assertPageShell(page, "saved accounts at " + width);
     }
     await smokeInlineAccountEntry(browser, page);
     console.log("[e2e:login] picker loaded; selecting local account");
@@ -533,6 +555,59 @@ async function smokeInlineAccountEntry(browser, page) {
   );
 }
 
+async function smokeIndependentRegistration(browser) {
+  const page = await browser.newPage({ viewport: { width: 333, height: 844 } });
+  page.setDefaultTimeout(10000);
+  const catalogRequests = [];
+  page.on("request", (req) => {
+    const u = new URL(req.url());
+    if (
+      u.hostname === "atstore.fyi" || u.hostname.endsWith(".atstore.fyi") ||
+      /^\/(?:apps|explore|api\/apps|api\/appview\/apps)(?:\/|$)/.test(
+        u.pathname,
+      )
+    ) catalogRequests.push(u.pathname);
+  });
+  try {
+    await openSuccessfulPage(page, ORIGIN + "/dev/app-account");
+    await assertPageShell(page, "developer identity on mobile");
+    await page.locator('input[name="name"]').fill("Field Notes");
+    await page.locator('input[name="homepage"]').fill(
+      "https://field.example.org/",
+    );
+    await page.getByRole("button", { name: "Continue to client setup" })
+      .click();
+    await page.getByText("Login identity saved.", { exact: true }).waitFor();
+    await assertPageShell(page, "client setup on mobile");
+    await page.locator('input[name="client_id"]').fill(
+      "https://field.example.org/client.json",
+    );
+    await page.locator('textarea[name="allowed_return_uris"]').fill(
+      "https://field.example.org/callback\nhttps://field.example.org/callback?mode=popup",
+    );
+    await page.getByRole("button", { name: "Add environment", exact: true })
+      .click();
+    await page.getByText("Login environment added.", { exact: true }).waitFor();
+    await assertPageShell(page, "registered environment on mobile");
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.getByRole("link", { name: "Edit login identity" }).click();
+    await page.locator('input[name="name"]').fill("Field Journal");
+    await page.getByRole("button", { name: "Save identity", exact: true })
+      .click();
+    await page.getByText("Login identity saved.", { exact: true }).waitFor();
+    await assertPageShell(page, "updated login identity");
+    if (
+      !await page.getByRole("heading", { name: "Field Journal", exact: true })
+        .isVisible() || catalogRequests.length
+    ) throw new Error("Login setup must update independently of ATStore");
+    console.log(
+      "[e2e:login] ok new developer identity, two callbacks and identity edit without catalog requests",
+    );
+  } finally {
+    await page.close();
+  }
+}
+
 async function smokePublicExperience(browser) {
   console.log(
     "[e2e:login] checking public journeys at phone and desktop widths",
@@ -544,21 +619,52 @@ async function smokePublicExperience(browser) {
   page.setDefaultNavigationTimeout(15_000);
 
   try {
-    for (const path of ["/", "/apps", "/apps/all", "/hosts"]) {
+    for (const path of ["/", "/hosts"]) {
       await openSuccessfulPage(page, `${ORIGIN}${path}`);
       await assertPageShell(page, path);
+      if (path === "/") {
+        const discover = page.getByRole("link", {
+          name: "Explore apps on ATStore",
+          exact: true,
+        });
+        if (
+          !await discover.isVisible() ||
+          await discover.getAttribute("href") !== "https://atstore.fyi/" ||
+          await discover.getAttribute("rel") !== "noreferrer"
+        ) {
+          throw new Error(
+            "The homepage CTA must name ATStore and link there directly",
+          );
+        }
+        await assertMinimumTarget(page, ".lottie-section-cta", 44);
+      }
     }
 
     await page.setViewportSize({ width: 1_440, height: 900 });
-    for (const path of ["/", "/apps", "/hosts"]) {
+    for (const path of ["/", "/hosts"]) {
       await openSuccessfulPage(page, `${ORIGIN}${path}`);
       await assertPageShell(page, `${path} desktop`);
     }
 
+    await openSuccessfulPage(page, ORIGIN + "/");
+    if (await page.locator('a[href="https://atstore.fyi/"]').count() < 2) {
+      throw new Error("ATStore links missing");
+    }
+    for (
+      const path of ["/apps", "/apps/grain?state=private", "/explore/manage"]
+    ) {
+      const response = await page.request.get(ORIGIN + path, {
+        maxRedirects: 0,
+      });
+      if (
+        response.status() !== 302 ||
+        response.headers().location !== "https://atstore.fyi/#"
+      ) throw new Error("Unsafe directory redirect");
+    }
     const createUrl = new URL("/signin", LOGIN_ORIGIN);
-    createUrl.searchParams.set("next", "/apps?from=e2e");
-    createUrl.searchParams.set("action", "app");
-    createUrl.searchParams.append("capability", "app");
+    createUrl.searchParams.set("next", "/hosts?from=e2e");
+    createUrl.searchParams.set("action", "host_claim");
+    createUrl.searchParams.append("capability", "host");
     createUrl.searchParams.append("capability", "media");
     createUrl.searchParams.set("mode", "create");
     await page.setViewportSize({ width: 333, height: 844 });
@@ -575,11 +681,13 @@ async function smokePublicExperience(browser) {
       throw new Error("create-account ownership and portability cards missing");
     }
     if (
-      !await page.locator('.signin-create-explainer a[href="/apps"]')
+      !await page.locator(
+        '.signin-create-explainer a[href="https://atstore.fyi/"]',
+      )
         .isVisible()
     ) {
       throw new Error(
-        "create-account explainer did not link to the app directory",
+        "create-account explainer did not link to ATStore",
       );
     }
     if (await page.getByText("New account", { exact: true }).count() !== 0) {
@@ -598,7 +706,7 @@ async function smokePublicExperience(browser) {
       throw new Error("universal login heading is not canonical");
     }
     await assertMinimumTarget(page, ".signin-form-submit", 44);
-    for (const path of ["/apps/all", "/hosts"]) {
+    for (const path of ["/hosts"]) {
       await openSuccessfulPage(page, `${ORIGIN}${path}`);
       await assertFilterEscapeFocus(page, ".hosts-filter-menu");
     }

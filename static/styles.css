@@ -12277,6 +12277,42 @@ body {
   font-size: 1.05rem;
 }
 
+.login-picker-portrait {
+  position: relative;
+  display: inline-flex;
+  justify-self: start;
+}
+
+.login-picker-host-badge {
+  position: absolute;
+  right: -0.22rem;
+  bottom: -0.13rem;
+  display: grid;
+  place-items: center;
+  width: 1.22rem;
+  height: 1.22rem;
+  overflow: hidden;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 1px 3px #12264b36;
+  background: #2e509b;
+  color: white;
+  font: 700 0.66rem/1 system-ui, sans-serif;
+}
+
+.login-picker-host-badge:has(svg) {
+  background: #fff;
+}
+.login-picker-host-badge svg {
+  width: 88%;
+  color: #1185fe;
+}
+.login-picker-host-logo {
+  position: absolute;
+  inset: 0;
+  background: center/cover no-repeat;
+}
+
 .login-picker-avatar {
   width: 2.65rem;
   height: 2.65rem;
@@ -12416,6 +12452,14 @@ body {
   line-height: 1.55;
 }
 
+.login-picker-account-copy > .login-picker-host-name {
+  color: #465b7b;
+  font-size: 0.81rem;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+
 .login-picker-footnote {
   text-align: center;
   text-wrap: balance;
@@ -12551,7 +12595,7 @@ body {
     display: none;
   }
 
-  .login-picker-account-copy > span {
+  .login-picker-account-copy > span:not(.login-picker-host-name) {
     display: none;
   }
 }

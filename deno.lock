@@ -234,7 +234,7 @@
         "debug",
         "gensync",
         "json5",
-        "semver@6.3.1"
+        "semver@6.3.2"
       ]
     },
     "@babel/generator@7.29.8": {
@@ -260,7 +260,7 @@
         "@babel/helper-validator-option",
         "browserslist",
         "lru-cache",
-        "semver@6.3.1"
+        "semver@6.3.2"
       ]
     },
     "@babel/helper-globals@7.29.7": {
@@ -1715,12 +1715,12 @@
       ],
       "bin": true
     },
-    "semver@6.3.1": {
-      "integrity": "sha512-BR7VvDCVHO+q2xBEWskxS6DJE1qRnb7DxzUrogb71CWoSficBxYsiAGd+Kl0mmq/MprG9yArRkyrQxTO6XjMzA==",
+    "semver@6.3.2": {
+      "integrity": "sha512-GYrCADwpu6yV5OAvchkQ27Z5wwMxWAEMg5NNWjyHh/5DboFFqbdbvYNIvZouQpxXyeMPoTOh0vdPYKlf0ZswdQ==",
       "bin": true
     },
-    "semver@7.8.5": {
-      "integrity": "sha512-Y7/KDsb8LjooZpwaqGyulO6DQlksgCncchHGk+sZIY4SBvUocMBEFH5Ur1fI4dV+Jvl0w6cjvucaIi40puRioA==",
+    "semver@7.8.6": {
+      "integrity": "sha512-9lpSSU4Mly3mrtruwLs1eLK6+gzbzqeBFwRNjIjE+9LuDpWdYctrQlQ3ej1Ilgi7gknpsTRnPoLP8DpCHqHIJw==",
       "bin": true
     },
     "sharp@0.35.5": {
@@ -1728,7 +1728,7 @@
       "dependencies": [
         "@img/colour",
         "detect-libc@2.1.2",
-        "semver@7.8.5"
+        "semver@7.8.6"
       ],
       "optionalDependencies": [
         "@img/sharp-darwin-arm64",

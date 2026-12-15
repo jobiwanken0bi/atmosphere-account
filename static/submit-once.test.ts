@@ -51,7 +51,6 @@ Deno.test("high-latency host and relationship forms opt into submit-once", async
     "../routes/hosts/[host]/claim.tsx",
     "../routes/hosts/[host]/manage.tsx",
     "../routes/hosts/[host]/manage/apps.tsx",
-    "../routes/apps/manage/host.tsx",
     "../routes/relationships/confirm.tsx",
   ];
   for (const path of files) {

@@ -21,7 +21,7 @@ import { loadSession } from "./oauth.ts";
 export interface SessionUser {
   did: string;
   handle: string;
-  /** True when this DID controls a live app listing. */
+  /** True when this DID has a developer login identity. */
   hasManagedAppProfile?: boolean;
   /** True when this DID owns at least one verified account-host claim. */
   hasManagedHostProfiles?: boolean;
@@ -112,13 +112,7 @@ export function sessionManagedHostOwnershipSql(isDev = IS_DEV): string {
 export const SESSION_LOOKUP_SQL = `SELECT s.did, s.handle, s.expires_at,
   EXISTS (
     SELECT 1
-    FROM app_listing listing
-    WHERE listing.deleted_at IS NULL
-      AND (
-        listing.product_did = s.did
-        OR listing.profile_did = s.did
-        OR listing.legacy_profile_did = s.did
-      )
+    FROM login_profile WHERE owner_did = s.did
   ) AS has_managed_app_profile,
   ${sessionManagedHostOwnershipSql()} AS has_managed_host_profiles
   FROM app_session s

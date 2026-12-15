@@ -37,9 +37,9 @@ export function TermsPage(
         <p>
           Atmosphere Account is an open-source directory, profile-management,
           and account-selection service for the AT Protocol ecosystem. It helps
-          people discover apps and account hosts, manage app and host profiles,
-          publish reviews and favorites, and choose an account through Login
-          with Atmosphere.
+          people find and manage account hosts, register login identities, and
+          choose an account through Login with Atmosphere. Links to explore apps
+          open ATStore, an independent service.
         </p>
         <p>
           Atmosphere Account is not your account host or personal data server
@@ -55,7 +55,7 @@ export function TermsPage(
         <ul>
           <li>provide accurate information and keep it reasonably current;</li>
           <li>
-            manage only accounts, app profiles, host domains, and developer
+            manage only accounts, login identities, host domains, and developer
             settings that you are authorized to control;
           </li>
           <li>
@@ -85,11 +85,11 @@ export function TermsPage(
           needed to operate and improve the service.
         </p>
         <p>
-          App profiles, host profiles, relationships, reviews, and favorites may
-          be public AT Protocol or ATStore records. Public records can be
-          copied, indexed, or retained by independent network participants
-          outside our control. Removing a copy from this site may not remove
-          copies held elsewhere on the network.
+          Host profiles and historical app profiles, relationships, reviews, and
+          favorites may be public AT Protocol or ATStore records. Public records
+          can be copied, indexed, or retained by independent network
+          participants outside our control. Removing a copy from this site may
+          not remove copies held elsewhere on the network.
         </p>
       </section>
 

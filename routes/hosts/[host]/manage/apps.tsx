@@ -13,9 +13,9 @@ import {
 import {
   type AppListing,
   getAppListingById,
-  getAppListingByIdentifier,
+  getAppListingBySlug,
   getVisibleAppListingByAccountDid,
-} from "../../../../lib/app-directory.ts";
+} from "../../../../lib/legacy-app-bindings.ts";
 import {
   defineDirectoryEntityLink,
   type DirectoryEntityAppLink,
@@ -31,11 +31,7 @@ import {
   rejectLargeRequest,
   RequestBodyTooLargeError,
 } from "../../../../lib/security.ts";
-import { loadManagedAppPortfolio } from "../../../../lib/managed-products.ts";
-import {
-  getSessionForCapabilities,
-  loadSession,
-} from "../../../../lib/oauth.ts";
+import { getSessionForCapabilities } from "../../../../lib/oauth.ts";
 import {
   HOST_MANAGEMENT_CAPABILITIES,
   oauthSigninUrl,
@@ -127,16 +123,14 @@ export const handler = define.handlers({
     const identifier = text(form.get("appIdentifier"));
     if (!isDirectoryEntityRelationship(relationship) || !identifier) {
       return await renderForOwner(ctx, {
-        error: "Choose a relationship and enter the app name, handle, or URL.",
+        error: "Choose a relationship and enter an existing app slug.",
         success: null,
       });
     }
-    const app = await getAppListingByIdentifier(identifier, {
-      syncLegacy: false,
-    }).catch(() => null);
+    const app = await getAppListingBySlug(identifier).catch(() => null);
     if (!app) {
       return await renderForOwner(ctx, {
-        error: "No app listing matched that name, handle, or URL.",
+        error: "No existing app matched that slug.",
         success: null,
       });
     }
@@ -173,28 +167,18 @@ async function renderForOwner(
 ) {
   const host = await loadOwnedHost(ctx);
   if (host instanceof Response) return host;
-  const session = await loadSession(ctx.state.user!.did).catch(() => null);
-  const [links, inferredApp, portfolio] = await Promise.all([
+  const [links, inferredApp] = await Promise.all([
     listDirectoryEntityLinksForHost(host.host).catch(() => []),
     host.profileDid
-      ? getVisibleAppListingByAccountDid(host.profileDid, { syncLegacy: false })
+      ? getVisibleAppListingByAccountDid(host.profileDid)
         .catch(() => null)
       : Promise.resolve(null),
-    loadManagedAppPortfolio({
-      did: ctx.state.user!.did,
-      pdsUrl: session?.pdsUrl,
-    }).catch(() => ({
-      apps: [],
-      discoveredAtstoreCount: 0,
-      syncUnavailable: true,
-    })),
   ]);
   return ctx.render(
     <HostAppRelationshipsPage
       host={host}
       links={links}
       inferredApp={inferredApp}
-      ownedApps={portfolio.apps}
       account={buildAccountMenuProps(ctx.state)}
       error={message.error}
       success={message.success}
@@ -251,13 +235,11 @@ function HostAppRelationshipsPage(props: {
   host: AccountHost;
   links: DirectoryEntityAppLink[];
   inferredApp: AppListing | null;
-  ownedApps: AppListing[];
   account: ReturnType<typeof buildAccountMenuProps>;
   error: string | null;
   success: string | null;
 }) {
-  const { host, links, inferredApp, ownedApps, account, error, success } =
-    props;
+  const { host, links, inferredApp, account, error, success } = props;
   return (
     <div id="page-top">
       <div class="content-layer">
@@ -349,7 +331,11 @@ function HostAppRelationshipsPage(props: {
               )}
 
               <section class="relationship-create">
-                <h2>Connect an app</h2>
+                <h2>Connect a legacy app</h2>
+                <p>
+                  Use the slug from a former Atmosphere Account app link.
+                  ATStore listings do not create host connections.
+                </p>
                 <form
                   method="POST"
                   class="host-manage-form"
@@ -361,25 +347,11 @@ function HostAppRelationshipsPage(props: {
                     <input
                       class="profile-form-input"
                       name="appIdentifier"
-                      value={inferredApp?.slug ?? ownedApps[0]?.slug ?? ""}
-                      list="managed-app-options"
-                      placeholder="App name, handle, or URL"
+                      value={inferredApp?.slug ?? ""}
+                      placeholder="Existing app slug"
                       autoComplete="off"
                       required
                     />
-                    {ownedApps.length > 0 && (
-                      <datalist id="managed-app-options">
-                        {ownedApps.map((app) => (
-                          <option value={app.slug}>{app.name}</option>
-                        ))}
-                      </datalist>
-                    )}
-                    {ownedApps.length > 0 && (
-                      <span class="profile-form-hint">
-                        Your managed apps are suggested first. You can still
-                        enter an app controlled by another account.
-                      </span>
-                    )}
                   </label>
                   <label class="profile-form-field">
                     <span class="profile-form-label">Relationship</span>
@@ -391,7 +363,7 @@ function HostAppRelationshipsPage(props: {
                         {appHostRelationshipOption("same_operator")}
                       </option>
                       <option value="host_only">
-                        Host only — suppress the inferred App badge
+                        Host only — keep the host separate
                       </option>
                     </select>
                   </label>

@@ -10,6 +10,7 @@ import {
   APP_UPDATE_MANAGEMENT_CAPABILITIES,
   HOST_MANAGEMENT_CAPABILITIES,
   isAccountCreationAction,
+  isActiveOAuthActionCapabilityRequest,
   isOAuthActionCapabilityRequest,
   type OAuthAction,
   oauthCreateAccountUrl,
@@ -300,4 +301,43 @@ Deno.test("complete management jobs cannot regress to progressive media prompts"
       `${action} accepted an incomplete management job`,
     );
   }
+});
+
+Deno.test("retired catalog actions cannot start authorization, including valid old bundles", () => {
+  for (
+    const action of [
+      "app",
+      "app_updates",
+      "review",
+      "review_manage",
+      "legacy_review",
+      "favorite",
+    ] as const
+  ) {
+    const caps: readonly OAuthCapability[] = action === "app"
+      ? ["app", "media"]
+      : [action];
+    assertEquals(isOAuthActionCapabilityRequest(action, caps), true);
+    assertEquals(isActiveOAuthActionCapabilityRequest(action, caps), false);
+  }
+  assertEquals(
+    isActiveOAuthActionCapabilityRequest("app_host", ["app", "host", "media"]),
+    false,
+  );
+  assertEquals(
+    isActiveOAuthActionCapabilityRequest("report_review", ["identity"]),
+    false,
+  );
+  assertEquals(
+    isActiveOAuthActionCapabilityRequest("developer", ["identity"]),
+    true,
+  );
+  assertEquals(
+    isActiveOAuthActionCapabilityRequest("host_claim", ["host", "media"]),
+    true,
+  );
+  assertEquals(
+    isActiveOAuthActionCapabilityRequest("host_manage", ["app", "media"]),
+    false,
+  );
 });

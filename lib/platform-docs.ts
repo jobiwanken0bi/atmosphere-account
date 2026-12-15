@@ -1,3 +1,4 @@
+import { ATSTORE_URL } from "./app-discovery.ts";
 export type DocsBlock =
   | { type: "paragraph"; body: string }
   | { type: "callout"; title: string; body: string; tone?: "blue" | "amber" }
@@ -86,7 +87,7 @@ export const docsPages: DocsPage[] = [
       {
         title: "Register an app",
         body:
-          "Set app identity, exact return URIs, review status, picker warnings, and shared app records.",
+          "Set the identity shown at login, add exact return URIs, and check picker warnings and trust status.",
         href: "/docs/register-app",
         label: "Open guide",
       },
@@ -140,9 +141,9 @@ export const docsPages: DocsPage[] = [
                   "Apps send users to the hosted picker. Login with Atmosphere returns a signed selection token, then the app starts normal AT Protocol OAuth with the chosen account.",
               },
               {
-                title: "Shared app records",
+                title: "App discovery on ATStore",
                 body:
-                  "Apps use interoperable listing records for discovery, reviews, favorites, and community app identity. The old Atmosphere profile record is legacy compatibility.",
+                  "Visitors browse apps and reviews on ATStore. Developers set up Login with Atmosphere here.",
               },
               {
                 title: "Host account routing",
@@ -182,9 +183,9 @@ export const docsPages: DocsPage[] = [
                 "Publishes authoritative host service/profile records and owns the account page destination.",
               ],
               [
-                "App directory",
-                "Indexes shared app records, merges duplicates, and shows reviews/favorites from interoperable records.",
-                "Publishes app-owned records from the app account and remains the source of truth for app-specific OAuth grants.",
+                "App discovery",
+                "Links directly to ATStore for discovery and reviews.",
+                "Controls its own OAuth grants and manages its listing separately.",
               ],
             ],
           },
@@ -215,7 +216,7 @@ export const docsPages: DocsPage[] = [
               {
                 title: "App record owners",
                 body:
-                  "Publish shared app records instead of depending on the legacy Atmosphere profile record.",
+                  "Learn where to manage listings and the identity users see at sign-in.",
                 href: "/docs/app-records",
                 label: "Read the model",
               },
@@ -233,7 +234,7 @@ export const docsPages: DocsPage[] = [
             rows: [
               [
                 "An Atmosphere app",
-                "Login with Atmosphere and shared app records",
+                "Login with Atmosphere and app discovery",
                 "One consistent account picker, followed by your own AT Protocol OAuth session and interoperable app discovery.",
               ],
               [
@@ -271,7 +272,7 @@ export const docsPages: DocsPage[] = [
     },
     secondaryCta: {
       label: "Register your app",
-      href: "/apps",
+      href: "/account/developer/apps",
     },
     nextSteps: [
       {
@@ -343,9 +344,9 @@ export const docsPages: DocsPage[] = [
             type: "steps",
             items: [
               {
-                title: "Create the app profile and environment",
+                title: "Create the login identity and environment",
                 body:
-                  "Create the public app profile once, then add a development or production environment with its client ID and exact return URI. The picker derives the name, homepage, and logo from the profile.",
+                  "Create the login identity once, then add a development or production environment with its client ID and exact return URI. The picker derives the name, homepage, and logo from the profile.",
               },
               {
                 title: "Add the SDK button",
@@ -434,7 +435,7 @@ return startAtprotoOAuth({
       "The app receives a signed `selection_token` with DID, handle, state, audience, and optional PDS URL.",
       "OAuth tokens stay between the app and the user’s account host.",
     ],
-    primaryCta: { label: "Register your app", href: "/apps" },
+    primaryCta: { label: "Register your app", href: "/account/developer/apps" },
     secondaryCta: {
       label: "Open example app",
       href: "/examples/atmosphere-login/app",
@@ -714,9 +715,9 @@ return redirect("/oauth/start?" + new URLSearchParams({
           {
             type: "endpoint",
             method: "GET",
-            path: "/apps",
+            path: "/account/developer/apps",
             body:
-              "Start in the Apps directory and register the public app profile with the account that represents it. Once the profile exists, open Apps and hosts, then Developer settings, to add client IDs and exact return URLs. The app name, homepage, and logo come from its app profile.",
+              "Open Developer settings with the account that represents your app. Create a login identity, then add client IDs and exact return URLs. The picker uses the name, homepage, and logo from that identity. You can set up login without an ATStore listing.",
           },
           {
             type: "steps",
@@ -724,7 +725,7 @@ return redirect("/oauth/start?" + new URLSearchParams({
               {
                 title: "Sign in with the owner account",
                 body:
-                  "Use the Atmosphere account that represents this app. That account owns the public app profile and its developer environments.",
+                  "Use the Atmosphere account that represents this app. That account owns the login identity and its developer environments.",
               },
               {
                 title: "Use a stable client ID",
@@ -814,7 +815,7 @@ return redirect("/oauth/start?" + new URLSearchParams({
             items: [
               "Host this file at the HTTPS origin of your registered homepage.",
               "Use an `apps` array when one domain hosts more than one relying app.",
-              "`client_id` and every `allowed_return_uris` entry must match the environment. `app_name`, `homepage`, and `logo_uri` must match the live public app profile from which the picker derives its identity.",
+              "`client_id` and every `allowed_return_uris` entry must match the environment. `app_name`, `homepage`, and `logo_uri` must match the live login identity from which the picker derives its identity.",
               "The developer app detail page fetches this file during Run checks and blocks Trusted review until it passes.",
             ],
           },
@@ -932,7 +933,7 @@ return redirect("/oauth/start?" + new URLSearchParams({
               {
                 title: "Finalize app identity",
                 body:
-                  "Finalize the production name, homepage, and logo in the public app profile, and use a client ID that users will recognize for this environment.",
+                  "Finalize the production name, homepage, and logo in the login identity, and use a client ID that users will recognize for this environment.",
               },
               {
                 title: "Remove local URLs",
@@ -980,7 +981,7 @@ return redirect("/oauth/start?" + new URLSearchParams({
               {
                 title: "Publish your app identity",
                 body:
-                  "Publish the app's HTTPS homepage and logo in its public profile, then use an HTTPS client ID on a domain your app controls.",
+                  "Publish the app's HTTPS homepage and logo in Developer settings, then use an HTTPS client ID on a domain your app controls.",
               },
               {
                 title: "Register production callbacks",
@@ -1147,9 +1148,9 @@ return Response.redirect(oauthUrl);`,
           {
             type: "list",
             items: [
-              "Register the app profile from `/apps`, then add a stable HTTPS client ID in its Developer settings.",
+              "Create a login identity under `/account/developer/apps`, then add a stable HTTPS client ID.",
               "Use exact allowed return URIs for production and staging callbacks.",
-              "Publish a recognizable app name, homepage, and HTTPS logo in the app profile.",
+              "Publish a recognizable app name, homepage, and HTTPS logo in Developer settings.",
               "Verify `iss`, `aud`, `state`, `return_uri`, expiry, signature, and replay key server-side.",
               "Start your own AT Protocol OAuth flow after selection; do not treat the selection token as an app session.",
               "Request trusted review when the app identity and production callbacks are ready.",
@@ -1168,7 +1169,7 @@ return Response.redirect(oauthUrl);`,
     description:
       "Give the picker a clear app identity, an owner account, and an exact return URI allow-list.",
     summary: [
-      "One public app profile is tied to the Atmosphere account that represents the app.",
+      "One login identity is tied to the Atmosphere account that represents the app.",
       "One or more technical environments beneath that profile hold client IDs and exact return URIs.",
       "Production apps use HTTPS identity and exact allowed return URIs.",
       "Apps may recommend a joinable host managed by the same DID or connected by a verified app-host relationship.",
@@ -1176,7 +1177,7 @@ return Response.redirect(oauthUrl);`,
     ],
     primaryCta: {
       label: "Register an app",
-      href: "/apps",
+      href: "/account/developer/apps",
     },
     secondaryCta: {
       label: "Production checklist",
@@ -1190,9 +1191,9 @@ return Response.redirect(oauthUrl);`,
         label: "Next",
       },
       {
-        title: "Understand app records",
+        title: "App discovery and login",
         body:
-          "See how community app profiles, ATStore listings, reviews, and legacy Atmosphere records fit together.",
+          "See which details you manage on ATStore and which appear in the login picker.",
         href: "/docs/app-records",
         label: "Record model",
       },
@@ -1217,7 +1218,7 @@ return Response.redirect(oauthUrl);`,
               [
                 "App name",
                 "Primary picker identity users see.",
-                "Derived from the public app profile; edit it there.",
+                "Edit this in Developer settings.",
               ],
               [
                 "Client ID",
@@ -1227,12 +1228,12 @@ return Response.redirect(oauthUrl);`,
               [
                 "Logo URL",
                 "Visual identity in the picker.",
-                "Derived from the public app profile; use a reachable HTTPS image.",
+                "Use a reachable HTTPS image for your login identity.",
               ],
               [
                 "Homepage",
                 "Human-readable app identity.",
-                "Derived from the public app profile; use HTTPS and align it with the client ID domain.",
+                "Use HTTPS and match the client ID domain.",
               ],
               [
                 "Allowed return URIs",
@@ -1303,194 +1304,55 @@ return Response.redirect(oauthUrl);`,
   {
     slug: "app-records",
     group: "Guides",
-    status: "Experimental",
-    navTitle: "App records",
-    title: "App records and directory interop",
+    status: "Stable",
+    navTitle: "App discovery",
+    title: "App discovery on ATStore",
     description:
-      "Use shared app records for Atmosphere Account, ATStore, and the community app lexicon without duplicating listings.",
+      "Use ATStore to find apps. Set up Login with Atmosphere here in Developer settings.",
     summary: [
-      "Community app profiles describe app identity and product metadata.",
-      "ATStore listing records power discovery, reviews, and favorites today.",
-      "Standard.site publication and document records power interoperable What's New posts.",
-      "Legacy Atmosphere app profile records should not be the active target for new app listings.",
-      "This site merges duplicate records into one public app page.",
+      "ATStore handles discovery, reviews and favorites.",
+      "You can add Login with Atmosphere to an app before listing it anywhere.",
+      "Changing a listing on ATStore leaves your login identity, return URLs and trust status unchanged.",
     ],
-    primaryCta: { label: "Manage app listings", href: "/apps/manage" },
-    secondaryCta: { label: "Browse apps", href: "/apps" },
-    nextSteps: [
-      {
-        title: "Register your app",
+    primaryCta: { label: "Explore apps on ATStore", href: ATSTORE_URL },
+    secondaryCta: {
+      label: "Open Developer settings",
+      href: "/account/developer/apps",
+    },
+    nextSteps: [{
+      title: "Register your app",
+      body: "Set up the identity people will see on the account picker.",
+      href: "/docs/register-app",
+      label: "Registration guide",
+    }],
+    sections: [{
+      id: "sources",
+      eyebrow: "App discovery",
+      title: "Where to make changes",
+      blocks: [{
+        type: "table",
+        columns: ["Task", "Where to go"],
+        rows: [
+          ["Find an app or leave a review", "ATStore at atstore.fyi"],
+          [
+            "Set the app name, homepage or logo shown at sign-in",
+            "Developer settings on Atmosphere Account",
+          ],
+          [
+            "Change a client ID or its allowed return URLs",
+            "The login environment in Developer settings",
+          ],
+          [
+            "Claim a host or update a host profile",
+            "The host directory on Atmosphere Account",
+          ],
+        ],
+      }, {
+        type: "paragraph",
         body:
-          "Create the app identity and exact picker return URIs before publishing records.",
-        href: "/docs/register-app",
-        label: "Register",
-      },
-      {
-        title: "API reference",
-        body: "Review exposed routes, SDK files, and compatibility endpoints.",
-        href: "/docs/reference",
-        label: "Reference",
-      },
-    ],
-    sections: [
-      {
-        id: "sources",
-        eyebrow: "Read model",
-        title: "One app page can come from multiple records",
-        intro:
-          "This app directory is an appview projection. It reads AT Protocol records, normalizes them into one internal listing shape, and deduplicates records that describe the same app.",
-        blocks: [
-          {
-            type: "table",
-            columns: ["Record", "Role", "How this site uses it"],
-            rows: [
-              [
-                "`community.lexicon.app.profile`",
-                "Canonical app identity.",
-                "Name, description, icon, banner/media, links, status, platforms, lexicons, and app-owned metadata.",
-              ],
-              [
-                "`fyi.atstore.listing.detail`",
-                "Shared listing record.",
-                "Primary public listing source today. It connects to ATStore reviews, favorites, categories, and discovery signals.",
-              ],
-              [
-                "`fyi.atstore.listing.review` / `favorite`",
-                "Social signals.",
-                "Reviews, ratings, favorites, and trending inputs for apps with an ATStore listing URI.",
-              ],
-              [
-                "`site.standard.publication` / `document`",
-                "Interoperable product updates.",
-                "What's New posts shared with ATStore and other Standard.site consumers.",
-              ],
-              [
-                "`com.atmosphereaccount.registry.profile`",
-                "Legacy compatibility.",
-                "Read as a fallback while old Atmosphere-only listings migrate. New listings should publish shared app records instead.",
-              ],
-            ],
-          },
-          {
-            type: "callout",
-            title: "No duplicate cards",
-            body:
-              "When an app has records in more than one source, this site shows one app card and one detail page. Source details belong in owner/admin disclosure, not in the public card design.",
-          },
-        ],
-      },
-      {
-        id: "publishing",
-        title: "Publishing direction",
-        intro:
-          "The practical path is to publish from the app account itself, then let this directory, ATStore, and other appviews index the same records.",
-        blocks: [
-          {
-            type: "steps",
-            items: [
-              {
-                title: "Use the app account",
-                body:
-                  "Sign in with the account that represents the app. That account owns the app’s shared profile and listing records.",
-              },
-              {
-                title: "Add required listing fields",
-                body:
-                  "Provide a name, description, icon, homepage or app link, category/collection, and media where available.",
-              },
-              {
-                title: "Publish shared records",
-                body:
-                  "This site writes an ATStore listing record for discovery and a community app profile for canonical app identity when the app is ready.",
-              },
-              {
-                title: "Publish product updates",
-                body:
-                  "What's New creates one Standard.site publication for the app page, then a Standard.site document for each update. Existing legacy Atmosphere update records remain visible but read-only.",
-              },
-              {
-                title: "Migrate legacy listings",
-                body:
-                  "Legacy Atmosphere-only listings should move to shared records. The old record can remain indexed as a fallback until the migration is complete.",
-              },
-            ],
-          },
-          {
-            type: "callout",
-            title: "Publication is not universal approval",
-            body:
-              "Each appview indexes and moderates shared records independently. A record can be live in Atmosphere while another directory is still processing or reviewing it, so protocol compatibility does not guarantee immediate visibility everywhere.",
-            tone: "amber",
-          },
-          {
-            type: "callout",
-            title: "Regular reviewers are different",
-            body:
-              "A regular user leaving a review does not need an app or host profile record. Reviews use the signed-in Atmosphere account identity and, when needed, a minimal ATStore reviewer profile for display compatibility.",
-          },
-        ],
-      },
-      {
-        id: "dedupe",
-        title: "Merge and precedence rules",
-        blocks: [
-          {
-            type: "table",
-            columns: ["Match key", "Purpose"],
-            rows: [
-              [
-                "Product/profile DID",
-                "Strongest signal that multiple records belong to the same app account.",
-              ],
-              [
-                "Canonical primary URL",
-                "Useful when a community profile and ATStore listing describe the same app from the same website.",
-              ],
-              [
-                "Source AT URI",
-                "Fallback when no shared identity or URL exists.",
-              ],
-            ],
-          },
-          {
-            type: "table",
-            columns: ["Precedence", "Display behavior"],
-            rows: [
-              [
-                "ATStore listing",
-                "Wins duplicate resolution today because it carries the shared review/favorite ecosystem.",
-              ],
-              [
-                "Community app profile",
-                "Fills canonical identity and app metadata gaps.",
-              ],
-              [
-                "Legacy Atmosphere profile",
-                "Fills remaining blanks only while older listings migrate.",
-              ],
-            ],
-          },
-        ],
-      },
-      {
-        id: "reviews",
-        title: "Reviews and favorites",
-        blocks: [
-          {
-            type: "paragraph",
-            body:
-              "If an app has an ATStore listing URI, this site routes reviews and favorites to ATStore-compatible records. If it does not, the site's older review behavior is treated as legacy fallback until the app migrates.",
-          },
-          {
-            type: "callout",
-            title: "Do not mix rating systems",
-            body:
-              "ATStore-backed review aggregates and legacy Atmosphere review aggregates should not be blended into one public rating. Prefer the shared ATStore-backed signal once a listing exists.",
-            tone: "amber",
-          },
-        ],
-      },
-    ],
+          "Old app links go to the ATStore homepage. We discard the original query and fragment. The former directory APIs return HTTP 410.",
+      }],
+    }],
   },
   {
     slug: "add-button",
@@ -1865,7 +1727,10 @@ return Response.redirect(oauthUrl);`,
       "Verified app identity with homepage, logo, and domain manifest.",
       "Clear readiness states: local development, needs fixes, ready for review, trusted, or blocked.",
     ],
-    primaryCta: { label: "Open Apps directory", href: "/apps" },
+    primaryCta: {
+      label: "Open Developer settings",
+      href: "/account/developer/apps",
+    },
     secondaryCta: { label: "Troubleshooting", href: "/docs/troubleshooting" },
     nextSteps: [
       {
@@ -1928,13 +1793,13 @@ return Response.redirect(oauthUrl);`,
           {
             type: "checklist",
             items: [
-              "The public app profile name matches the product.",
+              "The login identity name matches the product.",
               "Client ID is HTTPS and controlled by the app.",
-              "The app profile homepage is HTTPS and reachable.",
-              "The app profile logo is HTTPS, reachable, and recognizable.",
+              "The homepage in Developer settings is HTTPS and reachable.",
+              "The logo in Developer settings is HTTPS, reachable, and recognizable.",
               "Every production return URI is listed exactly.",
               "No local development URLs remain in production registration.",
-              "Domain manifest matches the live app profile identity and environment return URIs.",
+              "Domain manifest matches the login identity and environment return URIs.",
               "Picker test URL completes successfully.",
               "Selection token verification happens server-side.",
               "AT Protocol OAuth starts after selection and is owned by the app.",
@@ -2412,7 +2277,7 @@ deno task host:conformance host.example --write`,
     summary: [
       "Use the sign-in badge and logo to make Login with Atmosphere recognizable.",
       "Download the Lottie animation and icon assets for product and docs surfaces.",
-      "Use community app profiles, ATStore records, host lexicons, optional compatibility schemas, and SVG icon exports when building interoperable experiences.",
+      "Use the host lexicons, compatibility schemas and SVG exports. ATStore manages app discovery separately.",
     ],
     primaryCta: {
       label: "Sign-in badge",

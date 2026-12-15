@@ -33,7 +33,7 @@ import {
   PdsBlobUploadError,
   uploadBlob,
 } from "../../lib/pds.ts";
-import { getProfileByDid } from "../../lib/registry.ts";
+
 import {
   readFormDataRequestWithLimit,
   rejectLargeRequest,
@@ -44,7 +44,7 @@ import {
   hostSelfServiceClaimPolicy,
   isLocalDevHostClaim,
 } from "../../lib/host-claim-proof.ts";
-import { type AppListing } from "../../lib/app-directory.ts";
+import { type AppListing } from "../../lib/legacy-app-bindings.ts";
 import {
   establishDirectoryEntityLinkFromIntent,
 } from "../../lib/directory-entity-links.ts";
@@ -582,30 +582,20 @@ async function buildRegisterPrefill(
   const bsky = session
     ? await getBskyProfile(session.pdsUrl, user.did).catch(() => null)
     : null;
-  /**
-   * An app that already has an ATStore/registry profile can "also" register
-   * as a host — reuse that profile's name, description, homepage, and avatar
-   * so they only fill in the host-specific fields. The app's own profile
-   * takes precedence over the Bluesky profile.
-   */
-  const appProfile = await getProfileByDid(user.did).catch(() => null);
-
   if (!values.displayName) {
-    values.displayName = linkedApp?.name || appProfile?.name ||
+    values.displayName = linkedApp?.name ||
       bsky?.displayName || "";
   }
   if (!values.description) {
-    values.description = linkedApp?.description || appProfile?.description ||
+    values.description = linkedApp?.description ||
       bsky?.description || "";
   }
-  if (!values.homepageUrl && (linkedApp?.primaryUrl || appProfile?.mainLink)) {
-    values.homepageUrl = linkedApp?.primaryUrl || appProfile?.mainLink || "";
+  if (!values.homepageUrl && linkedApp?.primaryUrl) {
+    values.homepageUrl = linkedApp.primaryUrl;
   }
   if (!values.avatarUrl) {
     if (linkedApp?.iconUrl) {
       values.avatarUrl = linkedApp.iconUrl;
-    } else if (appProfile?.avatarCid) {
-      values.avatarUrl = `/api/registry/avatar/${encodeURIComponent(user.did)}`;
     } else if (bsky?.avatar?.ref?.$link) {
       values.avatarUrl = bskyCdnAvatarUrl(user.did, bsky.avatar.ref.$link);
     }
@@ -807,14 +797,10 @@ function RegisterHostPage(
         >
           <div class="container signin-page-container">
             <a
-              href={linkContext
-                ? `/apps/manage/host?app=${
-                  encodeURIComponent(linkContext.app.id)
-                }`
-                : "/hosts"}
+              href={linkContext ? "/account/apps-hosts" : "/hosts"}
               class="text-link-button"
             >
-              {linkContext ? "Back to app hosting" : "Back to hosts"}
+              {linkContext ? "Back to account settings" : "Back to hosts"}
             </a>
             <div class="glass signin-page-card host-register-card">
               <p class="text-eyebrow">Local development fixture</p>

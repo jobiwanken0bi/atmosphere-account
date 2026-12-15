@@ -90,7 +90,7 @@ Deno.test("direct create mode is create-only and uses the requested account copy
     (html.match(/class="signin-create-explainer-heading"/g) ?? []).length,
     2,
   );
-  assertStringIncludes(html, 'href="/apps"');
+  assertStringIncludes(html, 'href="https://atstore.fyi/"');
   assertStringIncludes(html, "Your account is yours");
   assertStringIncludes(html, "<strong>you.com</strong>");
   assertStringIncludes(html, "Choose an account host");

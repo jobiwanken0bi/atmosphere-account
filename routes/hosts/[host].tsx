@@ -4,7 +4,6 @@ import Footer from "../../components/Footer.tsx";
 import AtmosphereHandle from "../../components/AtmosphereHandle.tsx";
 import HostMark from "../../components/hosts/HostMark.tsx";
 import BskyIcon from "../../components/icons/BskyIcon.tsx";
-import DirectoryIdentityLink from "../../components/DirectoryIdentityLink.tsx";
 import HostVisitLink from "../../islands/HostVisitLink.tsx";
 import ContextualSignInLink from "../../islands/ContextualSignInLink.tsx";
 import ShareButton from "../../islands/ShareButton.tsx";
@@ -35,10 +34,7 @@ import { trustedRequestOrigin } from "../../lib/atmosphere-origins.ts";
 import { hostHasCurrentConformance } from "../../lib/host-conformance.ts";
 import {
   normalizeHostDirectoryReturnTo,
-  relatedAppHrefFromHost,
 } from "../../lib/host-directory-navigation.ts";
-import { getResolvedAppLinksForHost } from "../../lib/app-directory.ts";
-import type { ResolvedDirectoryAppLink } from "../../lib/app-directory.ts";
 import { getMessages, type Messages } from "../../i18n/mod.ts";
 import {
   HOST_MANAGEMENT_CAPABILITIES,
@@ -66,20 +62,12 @@ export const handler = define.handlers({
       ? hostPageMeta.canonicalUrl
       : new URL(ctx.url.pathname, publicOrigin).href;
     if (hostPageMeta) ctx.state.pageMeta = hostPageMeta;
-    const [pdsDescription, linkedApps] = host
-      ? await Promise.all([
-        host.serviceEndpoint
-          ? fetchPdsServerDescription(host.serviceEndpoint).catch((err) => {
-            console.warn("[host] PDS describeServer failed:", err);
-            return null;
-          })
-          : null,
-        getResolvedAppLinksForHost(host).catch((err) => {
-          console.warn("[host] linked app lookup failed:", err);
-          return [];
-        }),
-      ])
-      : [null, []];
+    const pdsDescription = host?.serviceEndpoint
+      ? await fetchPdsServerDescription(host.serviceEndpoint).catch((err) => {
+        console.warn("[host] PDS describeServer failed:", err);
+        return null;
+      })
+      : null;
     const verifiedOwnerDid = host && claim
       ? await verifiedAccountHostOwnerDid(host, claim).catch(() => null)
       : null;
@@ -90,7 +78,6 @@ export const handler = define.handlers({
         pdsDescription={host
           ? pdsServerDescriptionForAccountHost(host.host, pdsDescription)
           : null}
-        linkedApps={linkedApps}
         directoryCopy={getMessages(ctx.state.locale).hostsDirectory}
         claimed={ctx.url.searchParams.get("claimed") === "1"}
         managed={ctx.url.searchParams.get("managed") === "1"}
@@ -111,7 +98,6 @@ function HostDetailPage(
     host,
     claim,
     pdsDescription,
-    linkedApps,
     directoryCopy,
     claimed,
     managed,
@@ -123,7 +109,6 @@ function HostDetailPage(
     host: AccountHost | null;
     claim: AccountHostClaim | null;
     pdsDescription: PdsServerDescription | null;
-    linkedApps: ResolvedDirectoryAppLink[];
     directoryCopy: Messages["hostsDirectory"];
     claimed: boolean;
     managed: boolean;
@@ -308,19 +293,6 @@ function HostDetailPage(
                     label="Explore"
                   />
                 )}
-                {linkedApps.map((app) => (
-                  <DirectoryIdentityLink
-                    key={app.slug}
-                    href={relatedAppHrefFromHost(
-                      app.slug,
-                      host.host,
-                      backHref,
-                    )}
-                    destination="app"
-                    label={linkedApps.length > 1 ? `${app.name} app` : "App"}
-                    accessibleLabel={`View the ${app.name} app profile`}
-                  />
-                ))}
               </div>
             </div>
 
@@ -386,7 +358,7 @@ function HostDetailPage(
                     <div class="host-detail-claim-copy">
                       <p class="text-eyebrow">Host operator</p>
                       <p>
-                        Update this host’s profile, account links, and apps.
+                        Update this host’s profile and account links.
                       </p>
                     </div>
                     <a

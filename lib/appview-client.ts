@@ -3,7 +3,6 @@ import {
   type AccountHostClaim,
   type AccountHostDirectoryOptions,
   type AccountHostDirectoryResult,
-  type AccountHostLinkedApp,
   DEFAULT_ACCOUNT_HOST_SORT,
   getAccountHost,
   getAccountHostClaim,
@@ -13,12 +12,6 @@ import {
   listSeededAccountHostFallback,
   sortAccountHostsForDirectory,
 } from "./account-hosts.ts";
-import {
-  type AppDirectorySort,
-  type AppSearchResult,
-  getVisibleAppsForAccountHosts,
-  searchAppDirectory,
-} from "./app-directory.ts";
 import { define } from "../utils.ts";
 import { trustedAtmosphereOrigins } from "./atmosphere-origins.ts";
 import {
@@ -40,7 +33,6 @@ const HOST_CLAIM_ROUTE_FETCH_TIMEOUT_MS = 20_000;
 const OAUTH_FLOW_ROUTE_FETCH_TIMEOUT_MS = 30_000;
 const MAX_APPVIEW_HANDOFF_BODY_BYTES = 64 * 1024;
 const DEFAULT_APPVIEW_REQUEST_BODY_BYTES = 256 * 1024;
-const PROFILE_APPVIEW_REQUEST_BODY_BYTES = 36_000_000;
 const MAX_APPVIEW_HTML_BYTES = 4 * 1024 * 1024;
 const MAX_APPVIEW_JSON_BYTES = 4 * 1024 * 1024;
 const APPVIEW_ASSET_PROXY_PREFIX = "/_appview/assets/";
@@ -169,20 +161,19 @@ export function shouldProxyAppviewBeforeSession(pathname: string): boolean {
   // Keep the retired shell route local so it can reliably redirect during a
   // rolling AppView deploy. The canonical management page remains proxied.
   if (pathname === "/account/products") return false;
-  return pathname === "/apps" || pathname.startsWith("/apps/") ||
-    pathname === "/hosts" || pathname.startsWith("/hosts/") ||
+  return pathname === "/hosts" || pathname.startsWith("/hosts/") ||
     pathname === "/account" || pathname.startsWith("/account/") ||
     pathname === "/admin" || pathname.startsWith("/admin/") ||
     pathname === "/login/select" ||
     pathname === "/oauth" || pathname.startsWith("/oauth/") ||
-    pathname === "/api/apps" || pathname.startsWith("/api/apps/") ||
     pathname === "/api/hosts" || pathname.startsWith("/api/hosts/") ||
     pathname === "/api/account" || pathname.startsWith("/api/account/") ||
     pathname === "/api/admin" || pathname.startsWith("/api/admin/") ||
     pathname === "/api/login/selection" ||
     pathname === "/api/login/account-hosts" ||
     pathname === "/api/registry" || pathname.startsWith("/api/registry/") ||
-    pathname === "/api/appview" || pathname.startsWith("/api/appview/") ||
+    pathname === "/api/appview/hosts" ||
+    pathname.startsWith("/api/appview/hosts/") ||
     pathname === "/api/atproto/blob" ||
     pathname === "/api/identity/preview" ||
     pathname === "/api/me/avatar" ||
@@ -202,6 +193,7 @@ export function shouldProxyActiveSessionDocument(
   appviewConfigured = appviewBaseUrl() !== null,
 ): boolean {
   if (!appviewConfigured || isEdgeOwnedOauthDocument(pathname)) return false;
+  if (/^\/(?:apps|explore)(?:\/|$)/.test(pathname)) return false;
   const method = request.method.toUpperCase();
   if (method !== "GET" && method !== "HEAD") return false;
   if (!isBrowserDocumentRequest(request)) return false;
@@ -259,10 +251,7 @@ function isEdgeOwnedOauthDocument(pathname: string): boolean {
 }
 
 function isEdgeRenderedPublicDirectory(pathname: string): boolean {
-  return pathname === "/apps" ||
-    pathname === "/apps/all" ||
-    pathname === "/apps/categories" ||
-    pathname === "/hosts";
+  return pathname === "/hosts";
 }
 
 function appviewEarlyProxyUnavailable(pathname: string): Response {
@@ -285,54 +274,6 @@ function appviewEarlyProxyUnavailable(pathname: string): Response {
 
 export function appviewBaseUrl(): string | null {
   return APPVIEW_BASE_URL ? APPVIEW_BASE_URL.replace(/\/+$/, "") : null;
-}
-
-export async function loadAppsHomeFromAppview(
-  requestHeaders?: Headers,
-): Promise<AppSearchResult> {
-  const remote = appviewBaseUrl();
-  if (remote) {
-    return await fetchAppviewJson<AppSearchResult>(
-      remote,
-      "/api/appview/apps/home",
-      requestHeaders,
-    );
-  }
-  return await searchAppDirectory({
-    includeSections: true,
-    includeApps: false,
-    includeTotal: false,
-    syncLegacy: false,
-  });
-}
-
-export async function searchAppsFromAppview(input: {
-  query?: string;
-  tag?: string[];
-  sort: AppDirectorySort;
-  page: number;
-}, requestHeaders?: Headers): Promise<AppSearchResult> {
-  const remote = appviewBaseUrl();
-  if (remote) {
-    const params = new URLSearchParams();
-    if (input.query) params.set("q", input.query);
-    for (const tag of input.tag ?? []) params.append("tag", tag);
-    params.set("sort", input.sort);
-    params.set("page", String(input.page));
-    return await fetchAppviewJson<AppSearchResult>(
-      remote,
-      `/api/appview/apps/search?${params.toString()}`,
-      requestHeaders,
-    );
-  }
-  return await searchAppDirectory({
-    query: input.query || undefined,
-    tag: input.tag && input.tag.length > 0 ? input.tag : undefined,
-    sort: input.sort,
-    page: input.page,
-    includeSections: false,
-    syncLegacy: false,
-  });
 }
 
 /** The anonymous shell must receive complete signup choices without a local DB. */
@@ -372,7 +313,7 @@ export async function listHostsFromAppview(
   if (remote) {
     const params = new URLSearchParams();
     if (input.query) params.set("q", input.query);
-    if (input.includeLinkedApps) params.set("includeApps", "1");
+
     if (input.sort) params.set("sort", input.sort);
     if (input.signupStatus && input.signupStatus !== "all") {
       params.set("signup", input.signupStatus);
@@ -404,32 +345,9 @@ export async function listHostsFromAppview(
     const hosts = result.hosts.filter((host) =>
       isAccountHostPubliclyListable(host)
     );
-    const linkedApps: Record<string, AccountHostLinkedApp[]> | undefined =
-      result.linkedApps
-        ? Object.fromEntries(
-          hosts.flatMap((host) => {
-            const apps = result.linkedApps?.[host.host];
-            return apps?.length ? [[host.host, apps]] : [];
-          }),
-        )
-        : result.linkedAppSlugs
-        ? Object.fromEntries(
-          hosts.flatMap((host) => {
-            const slug = result.linkedAppSlugs?.[host.host];
-            return slug
-              ? [[host.host, [{
-                slug,
-                name: slug,
-                relationship: "inferred" as const,
-              }]]]
-              : [];
-          }),
-        )
-        : undefined;
     return {
       ...result,
       hosts,
-      linkedApps,
     };
   }
   return await listPublicAccountHosts(publicInput);
@@ -640,9 +558,6 @@ async function appviewProxyRequestBody(
 }
 
 function appviewRequestBodyLimit(pathname: string): number {
-  if (pathname === "/api/registry/profile") {
-    return PROFILE_APPVIEW_REQUEST_BODY_BYTES;
-  }
   if (shouldBufferAppviewRequestBody(pathname)) {
     return MAX_APPVIEW_HANDOFF_BODY_BYTES;
   }
@@ -732,21 +647,7 @@ export async function listPublicAccountHosts(
   visibleHosts = visibleHosts.filter((host) =>
     isAccountHostPubliclyListable(host, publicInput.now)
   );
-  const linkedApps: Record<string, AccountHostLinkedApp[]> | undefined =
-    publicInput.includeLinkedApps
-      ? await getVisibleAppsForAccountHosts(visibleHosts).catch((err) => {
-        console.warn("[appview] resolve host app links failed:", err);
-        return {} as Record<string, AccountHostLinkedApp[]>;
-      })
-      : undefined;
-  const linkedAppSlugs = linkedApps
-    ? Object.fromEntries(
-      Object.entries(linkedApps).flatMap(([host, apps]) =>
-        apps[0]?.slug ? [[host, apps[0].slug]] : []
-      ),
-    )
-    : undefined;
-  return { ...result, hosts: visibleHosts, linkedApps, linkedAppSlugs };
+  return { ...result, hosts: visibleHosts };
 }
 
 export function hostDirectoryResultForHosts(

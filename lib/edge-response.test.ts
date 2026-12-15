@@ -51,7 +51,7 @@ Deno.test("response compression stays off in the Vite development adapter", () =
 Deno.test("text responses are gzip-compressed as a stream with safe validators", async () => {
   const source = "Atmosphere Account ".repeat(200);
   const response = compressResponse(
-    new Request("https://atmosphereaccount.com/apps", {
+    new Request("https://atmosphereaccount.com/", {
       headers: { "accept-encoding": "gzip" },
     }),
     new Response(source, {
@@ -80,7 +80,7 @@ Deno.test("text responses are gzip-compressed as a stream with safe validators",
 Deno.test("compressible identity responses still vary by Accept-Encoding", async () => {
   const source = "Atmosphere Account ".repeat(200);
   const response = compressResponse(
-    new Request("https://atmosphereaccount.com/apps"),
+    new Request("https://atmosphereaccount.com/"),
     new Response(source, {
       headers: {
         "content-type": "text/html; charset=utf-8",
@@ -127,7 +127,7 @@ Deno.test("compression preserves range, transformed, and binary responses", () =
 });
 
 Deno.test("anonymous public HTML gets short deploy-invalidated CDN caching and tags", () => {
-  const request = new Request("https://atmosphereaccount.com/apps", {
+  const request = new Request("https://atmosphereaccount.com/", {
     headers: { accept: "text/html" },
   });
   const response = applyEdgeCachePolicy(
@@ -145,7 +145,7 @@ Deno.test("anonymous public HTML gets short deploy-invalidated CDN caching and t
     "public, s-maxage=60, stale-while-revalidate=300",
   );
   assertIncludes(response.headers.get("deno-cache-tag"), "atmosphere-public");
-  assertIncludes(response.headers.get("deno-cache-tag"), "apps-home");
+  assertIncludes(response.headers.get("deno-cache-tag"), "home");
   assertEquals(response.headers.get("deno-cache-id"), null);
   assertEquals(
     response.headers.get("vary"),
@@ -165,7 +165,7 @@ Deno.test("any cookie or authorization signal forces the public variant private"
       new Headers({ authorization: "Bearer token", accept: "text/html" }),
     ]
   ) {
-    const request = new Request("https://atmosphereaccount.com/apps", {
+    const request = new Request("https://atmosphereaccount.com/", {
       headers,
     });
     const upstream = publicHtml();
@@ -188,7 +188,7 @@ Deno.test("any cookie or authorization signal forces the public variant private"
 });
 
 Deno.test("Set-Cookie and deliberate private policies can never be broadened", () => {
-  const request = new Request("https://atmosphereaccount.com/apps", {
+  const request = new Request("https://atmosphereaccount.com/", {
     headers: { accept: "text/html" },
   });
   const withCookie = publicHtml();
@@ -236,7 +236,7 @@ Deno.test("cache allowlist excludes stateful paths and cache-polluting queries",
     publicCacheDescriptorForTest(
       new URL("https://atmosphereaccount.com/apps/airglow"),
     )?.scope,
-    "apps",
+    undefined,
   );
   assertEquals(
     publicCacheDescriptorForTest(
@@ -246,7 +246,7 @@ Deno.test("cache allowlist excludes stateful paths and cache-polluting queries",
   );
   assertEquals(
     publicCacheDescriptorForTest(
-      new URL("https://atmosphereaccount.com/apps/all?q=sky&tag=social"),
+      new URL("https://atmosphereaccount.com/hosts?q=sky"),
     )?.ttlSeconds,
     30,
   );

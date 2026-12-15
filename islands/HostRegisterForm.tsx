@@ -447,8 +447,7 @@ export default function HostRegisterForm(
             <p class="text-eyebrow">Apps and hosts</p>
             <h2>Connect apps to this host</h2>
             <p class="text-body">
-              After creating this host profile, you can connect it to a
-              separately managed app from the Manage listings page.
+              You can manage existing app connections from the host dashboard.
             </p>
           </div>
         </section>

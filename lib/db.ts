@@ -26,8 +26,10 @@ import {
   postgresDatabaseUrl,
 } from "./postgres.ts";
 import {
+  IMPORT_LOGIN_PROFILES,
   LOGIN_APP_ENVIRONMENT_REVISION_BACKFILL_STATEMENTS,
   LOGIN_APP_LINK_BACKFILL_STATEMENTS,
+  LOGIN_PROFILE_TABLE,
 } from "./atmosphere-login-migration.ts";
 
 export type DatabaseBackend = "turso" | "neon" | "postgres";
@@ -242,12 +244,6 @@ const SCHEMA_STATEMENTS: string[] = [
     INSERT INTO profile_fts(rowid, name, description)
     VALUES (new.rowid, new.name, new.description);
   END`,
-  `CREATE TABLE IF NOT EXISTS featured (
-    did TEXT PRIMARY KEY,
-    badges TEXT NOT NULL DEFAULT '[]',
-    position INTEGER NOT NULL DEFAULT 0,
-    added_at INTEGER NOT NULL
-  )`,
   `CREATE TABLE IF NOT EXISTS jetstream_cursor (
     id INTEGER PRIMARY KEY CHECK(id=1),
     cursor INTEGER NOT NULL,
@@ -318,62 +314,6 @@ const SCHEMA_STATEMENTS: string[] = [
   )`,
   `CREATE INDEX IF NOT EXISTS report_status_target ON report(status, target_did)`,
   `CREATE INDEX IF NOT EXISTS report_dedup ON report(target_did, reporter_ip_hash, reason, created_at)`,
-  /**
-   * Signed-in user reviews for registry profiles. Reviews are AppView-owned
-   * moderation data, not ATProto records: this keeps aggregates and admin
-   * actions local to the Explore surface.
-   */
-  `CREATE TABLE IF NOT EXISTS review (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    target_did TEXT NOT NULL,
-    reviewer_did TEXT NOT NULL,
-    review_uri TEXT,
-    review_cid TEXT,
-    review_rkey TEXT,
-    rating INTEGER NOT NULL CHECK(rating >= 1 AND rating <= 5),
-    body TEXT NOT NULL DEFAULT '',
-    status TEXT NOT NULL DEFAULT 'visible',
-    created_at INTEGER NOT NULL,
-    updated_at INTEGER NOT NULL,
-    hidden_at INTEGER,
-    hidden_by TEXT,
-    removed_at INTEGER,
-    removed_by TEXT,
-    admin_notes TEXT
-  )`,
-  `CREATE UNIQUE INDEX IF NOT EXISTS review_target_reviewer ON review(target_did, reviewer_did)`,
-  `CREATE INDEX IF NOT EXISTS review_target_status_rating ON review(target_did, status, rating)`,
-  `CREATE INDEX IF NOT EXISTS review_target_status_created ON review(target_did, status, created_at)`,
-  /**
-   * Reports against individual reviews. Kept separate from profile reports
-   * because moderation targets and action surfaces differ.
-   */
-  `CREATE TABLE IF NOT EXISTS review_report (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    review_id INTEGER NOT NULL,
-    reporter_did TEXT,
-    reporter_ip_hash TEXT,
-    reason TEXT NOT NULL,
-    details TEXT,
-    status TEXT NOT NULL DEFAULT 'open',
-    admin_notes TEXT,
-    created_at INTEGER NOT NULL,
-    resolved_at INTEGER,
-    resolved_by TEXT
-  )`,
-  `CREATE INDEX IF NOT EXISTS review_report_status_review ON review_report(status, review_id)`,
-  `CREATE INDEX IF NOT EXISTS review_report_dedup ON review_report(review_id, reporter_ip_hash, reason, created_at)`,
-  /**
-   * Optional developer response for App Store-style owner replies. One
-   * response per review; hidden/removed parent reviews are not served publicly.
-   */
-  `CREATE TABLE IF NOT EXISTS review_response (
-    review_id INTEGER PRIMARY KEY,
-    responder_did TEXT NOT NULL,
-    body TEXT NOT NULL,
-    created_at INTEGER NOT NULL,
-    updated_at INTEGER NOT NULL
-  )`,
   /**
    * Project-owned update history ("What's New"). Records live on the
    * project account's PDS and this table is the local AppView projection.
@@ -656,26 +596,7 @@ const SCHEMA_STATEMENTS: string[] = [
   )`,
   `DROP TABLE IF EXISTS pds_discovery_cursor`,
   `DROP TABLE IF EXISTS pds_host_account`,
-  /**
-   * Source records from app-directory lexicons. These rows preserve the
-   * original AT Protocol record and a parsed projection so the public app
-   * directory can be recomputed when merge rules change.
-   */
-  `CREATE TABLE IF NOT EXISTS app_record (
-    uri TEXT PRIMARY KEY,
-    cid TEXT NOT NULL,
-    collection TEXT NOT NULL,
-    source_type TEXT NOT NULL,
-    repo_did TEXT NOT NULL,
-    rkey TEXT NOT NULL,
-    listing_id TEXT,
-    raw_json TEXT NOT NULL,
-    parsed_json TEXT NOT NULL,
-    record_created_at INTEGER,
-    record_updated_at INTEGER,
-    indexed_at INTEGER NOT NULL,
-    deleted_at INTEGER
-  )`,
+  // Frozen source for historical grants, publication proofs and the one-time login import.
   `CREATE TABLE IF NOT EXISTS app_listing (
     id TEXT PRIMARY KEY,
     slug TEXT NOT NULL,
@@ -772,88 +693,6 @@ const SCHEMA_STATEMENTS: string[] = [
     expires_at INTEGER NOT NULL,
     consumed_at INTEGER NOT NULL
   )`,
-  `CREATE TABLE IF NOT EXISTS app_alias (
-    alias_key TEXT PRIMARY KEY,
-    listing_id TEXT NOT NULL,
-    source_uri TEXT NOT NULL,
-    created_at INTEGER NOT NULL
-  )`,
-  `CREATE TABLE IF NOT EXISTS app_review (
-    uri TEXT PRIMARY KEY,
-    listing_uri TEXT NOT NULL,
-    listing_id TEXT,
-    author_did TEXT NOT NULL,
-    rkey TEXT NOT NULL,
-    cid TEXT NOT NULL,
-    rating INTEGER NOT NULL CHECK(rating >= 1 AND rating <= 5),
-    body TEXT NOT NULL DEFAULT '',
-    created_at INTEGER NOT NULL,
-    updated_at INTEGER NOT NULL,
-    indexed_at INTEGER NOT NULL,
-    deleted_at INTEGER
-  )`,
-  `CREATE TABLE IF NOT EXISTS app_favorite (
-    uri TEXT PRIMARY KEY,
-    listing_uri TEXT NOT NULL,
-    listing_id TEXT,
-    author_did TEXT NOT NULL,
-    rkey TEXT NOT NULL,
-    cid TEXT NOT NULL,
-    created_at INTEGER NOT NULL,
-    indexed_at INTEGER NOT NULL,
-    deleted_at INTEGER
-  )`,
-  `CREATE TABLE IF NOT EXISTS app_mention (
-    id TEXT PRIMARY KEY,
-    listing_uri TEXT NOT NULL,
-    listing_id TEXT,
-    post_uri TEXT NOT NULL,
-    post_cid TEXT,
-    author_did TEXT NOT NULL,
-    author_handle TEXT,
-    post_text TEXT,
-    post_created_at INTEGER NOT NULL,
-    match_type TEXT NOT NULL,
-    match_confidence REAL NOT NULL DEFAULT 1,
-    match_evidence_json TEXT,
-    indexed_at INTEGER NOT NULL,
-    deleted_at INTEGER
-  )`,
-  `CREATE TABLE IF NOT EXISTS app_record_failure (
-    uri TEXT PRIMARY KEY,
-    collection TEXT NOT NULL,
-    source_type TEXT NOT NULL,
-    repo_did TEXT NOT NULL,
-    rkey TEXT NOT NULL,
-    reason TEXT NOT NULL,
-    first_seen_at INTEGER NOT NULL,
-    last_seen_at INTEGER NOT NULL,
-    count INTEGER NOT NULL DEFAULT 1
-  )`,
-  `CREATE TABLE IF NOT EXISTS app_directory_job (
-    id TEXT PRIMARY KEY,
-    kind TEXT NOT NULL,
-    status TEXT NOT NULL,
-    created_by TEXT,
-    created_at INTEGER NOT NULL,
-    started_at INTEGER,
-    finished_at INTEGER,
-    updated_at INTEGER NOT NULL,
-    progress_label TEXT,
-    listings_imported INTEGER NOT NULL DEFAULT 0,
-    reviews_imported INTEGER NOT NULL DEFAULT 0,
-    favorites_imported INTEGER NOT NULL DEFAULT 0,
-    records_seen INTEGER NOT NULL DEFAULT 0,
-    records_failed INTEGER NOT NULL DEFAULT 0,
-    rescored INTEGER NOT NULL DEFAULT 0,
-    error TEXT
-  )`,
-  `CREATE TABLE IF NOT EXISTS app_featured (
-    listing_id TEXT PRIMARY KEY,
-    position INTEGER NOT NULL DEFAULT 0,
-    label TEXT,
-    added_at INTEGER NOT NULL
-  )`,
   `CREATE TABLE IF NOT EXISTS app_moderation (
     listing_id TEXT PRIMARY KEY,
     status TEXT NOT NULL DEFAULT 'visible',
@@ -872,6 +711,8 @@ const SCHEMA_STATEMENTS: string[] = [
    * clients of Atmosphere; this table controls which return URLs and origins
    * are trusted for selection tokens.
    */
+  LOGIN_PROFILE_TABLE,
+  `CREATE TABLE IF NOT EXISTS schema_migration (id TEXT PRIMARY KEY, applied_at INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS login_app (
     client_id TEXT PRIMARY KEY,
     app_name TEXT NOT NULL,
@@ -979,7 +820,6 @@ const POST_MIGRATION_INDEX_STATEMENTS: string[] = [
    */
   `CREATE INDEX IF NOT EXISTS profile_icon_access ON profile(icon_access_status)`,
   `CREATE INDEX IF NOT EXISTS profile_type_takedown ON profile(profile_type, takedown_status)`,
-  `CREATE UNIQUE INDEX IF NOT EXISTS review_uri_unique ON review(review_uri) WHERE review_uri IS NOT NULL`,
   `CREATE INDEX IF NOT EXISTS profile_update_project_status_created ON profile_update(project_did, status, created_at)`,
   // URI is the record identity. Legacy Atmosphere and Standard.site records
   // may legally use the same rkey in one repo, so remove the older cross-
@@ -1012,34 +852,13 @@ const POST_MIGRATION_INDEX_STATEMENTS: string[] = [
   `CREATE INDEX IF NOT EXISTS pds_instance_status_history_host ON pds_instance_status_history(service_host, observed_at)`,
   `CREATE INDEX IF NOT EXISTS pds_instance_status_history_status ON pds_instance_status_history(relay_status, observed_at)`,
   `CREATE INDEX IF NOT EXISTS pds_inventory_scan_freshness ON pds_inventory_scan(status, complete, completed_at)`,
-  `CREATE INDEX IF NOT EXISTS app_record_collection ON app_record(collection, deleted_at)`,
-  `CREATE INDEX IF NOT EXISTS app_record_listing ON app_record(listing_id, deleted_at)`,
-  `CREATE INDEX IF NOT EXISTS app_record_repo_rkey ON app_record(repo_did, collection, rkey)`,
-  `CREATE INDEX IF NOT EXISTS app_alias_listing ON app_alias(listing_id)`,
   `CREATE UNIQUE INDEX IF NOT EXISTS app_listing_slug ON app_listing(slug)`,
-  `CREATE INDEX IF NOT EXISTS app_listing_canonical ON app_listing(canonical_source, deleted_at)`,
-  `CREATE INDEX IF NOT EXISTS app_listing_atstore ON app_listing(atstore_listing_uri)`,
   `CREATE INDEX IF NOT EXISTS app_listing_legacy ON app_listing(legacy_profile_did)`,
   `CREATE INDEX IF NOT EXISTS app_listing_product_owner ON app_listing(product_did, deleted_at)`,
   `CREATE INDEX IF NOT EXISTS app_listing_profile_owner ON app_listing(profile_did, deleted_at)`,
-  `CREATE INDEX IF NOT EXISTS app_listing_trending ON app_listing(trending_score, updated_at)`,
-  `CREATE INDEX IF NOT EXISTS app_listing_public_trending ON app_listing(deleted_at, trending_score DESC, updated_at DESC, published_at DESC)`,
-  `CREATE INDEX IF NOT EXISTS app_listing_public_newest ON app_listing(deleted_at, published_at DESC, updated_at DESC)`,
-  `CREATE INDEX IF NOT EXISTS app_listing_public_name ON app_listing(deleted_at, name COLLATE NOCASE)`,
   `CREATE INDEX IF NOT EXISTS directory_entity_link_host_status ON directory_entity_link(host, status, relationship)`,
   `CREATE INDEX IF NOT EXISTS directory_entity_link_app_status ON directory_entity_link(app_listing_id, status, relationship)`,
   `CREATE INDEX IF NOT EXISTS app_host_link_intent_consumption_expires ON app_host_link_intent_consumption(expires_at)`,
-  `CREATE INDEX IF NOT EXISTS app_review_listing ON app_review(listing_id, deleted_at, created_at)`,
-  `CREATE INDEX IF NOT EXISTS app_review_subject ON app_review(listing_uri, deleted_at)`,
-  `CREATE INDEX IF NOT EXISTS app_favorite_listing ON app_favorite(listing_id, deleted_at, created_at)`,
-  `CREATE UNIQUE INDEX IF NOT EXISTS app_mention_listing_post ON app_mention(listing_id, post_uri)`,
-  `CREATE INDEX IF NOT EXISTS app_mention_listing ON app_mention(listing_id, deleted_at, post_created_at)`,
-  `CREATE INDEX IF NOT EXISTS app_mention_subject ON app_mention(listing_uri, deleted_at)`,
-  `CREATE INDEX IF NOT EXISTS app_record_failure_seen ON app_record_failure(last_seen_at DESC)`,
-  `CREATE INDEX IF NOT EXISTS app_record_failure_source ON app_record_failure(source_type, collection)`,
-  `CREATE INDEX IF NOT EXISTS app_directory_job_status ON app_directory_job(status, created_at)`,
-  `CREATE INDEX IF NOT EXISTS app_directory_job_kind_created ON app_directory_job(kind, created_at DESC)`,
-  `CREATE INDEX IF NOT EXISTS app_featured_position ON app_featured(position)`,
   `CREATE INDEX IF NOT EXISTS app_moderation_status ON app_moderation(status)`,
   `CREATE INDEX IF NOT EXISTS login_app_status ON login_app(status)`,
   `CREATE INDEX IF NOT EXISTS login_app_review_status ON login_app(review_status, review_requested_at)`,
@@ -1066,7 +885,7 @@ const POST_MIGRATION_INDEX_STATEMENTS: string[] = [
  * recreates the table cleanly when desired.
  */
 async function applyAdditiveMigrations(
-  c: { execute: (s: string) => Promise<unknown> },
+  c: DbClient,
 ): Promise<void> {
   const additiveColumns: Array<{ table: string; column: string; ddl: string }> =
     [
@@ -1244,21 +1063,6 @@ async function applyAdditiveMigrations(
         table: "profile",
         column: "takedown_at",
         ddl: "ALTER TABLE profile ADD COLUMN takedown_at INTEGER",
-      },
-      {
-        table: "review",
-        column: "review_uri",
-        ddl: "ALTER TABLE review ADD COLUMN review_uri TEXT",
-      },
-      {
-        table: "review",
-        column: "review_cid",
-        ddl: "ALTER TABLE review ADD COLUMN review_cid TEXT",
-      },
-      {
-        table: "review",
-        column: "review_rkey",
-        ddl: "ALTER TABLE review ADD COLUMN review_rkey TEXT",
       },
       {
         table: "app_user",
@@ -1607,8 +1411,19 @@ async function applyAdditiveMigrations(
       );
     }
   }
-  for (const statement of LOGIN_APP_LINK_BACKFILL_STATEMENTS) {
-    await c.execute(statement);
+  const imported = await c.execute(
+    "SELECT id FROM schema_migration WHERE id = '002_login_profile'",
+  );
+  if (!imported.rows.length) {
+    for (const statement of LOGIN_APP_LINK_BACKFILL_STATEMENTS) {
+      await c.execute(statement);
+    }
+    await c.execute(IMPORT_LOGIN_PROFILES);
+    await c.execute({
+      sql:
+        "INSERT INTO schema_migration (id, applied_at) VALUES ('002_login_profile', ?) ON CONFLICT (id) DO NOTHING",
+      args: [Date.now()],
+    });
   }
   for (const statement of LOGIN_APP_ENVIRONMENT_REVISION_BACKFILL_STATEMENTS) {
     await c.execute(statement);

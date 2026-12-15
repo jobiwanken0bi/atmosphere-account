@@ -30,8 +30,8 @@ import {
 import {
   type AccountCreationError,
   isAccountCreationAction,
+  isActiveOAuthActionCapabilityRequest,
   isOAuthAction,
-  isOAuthActionCapabilityRequest,
   type OAuthAction,
   oauthCreateAccountUrl,
   safeOAuthTargetName,
@@ -120,7 +120,7 @@ async function handle(ctx: { req: Request; url: URL }): Promise<Response> {
   if (!capabilities) {
     return new Response("invalid capability", { status: 400 });
   }
-  if (!isOAuthActionCapabilityRequest(action, capabilities)) {
+  if (!isActiveOAuthActionCapabilityRequest(action, capabilities)) {
     return new Response("invalid action capability combination", {
       status: 400,
     });
@@ -272,7 +272,7 @@ export function accountCreationProxyFailureRedirect(url: URL): string | null {
     if (
       !capabilities || (rawAction !== null && !isOAuthAction(rawAction)) ||
       !isAccountCreationAction(action) ||
-      !isOAuthActionCapabilityRequest(action, capabilities)
+      !isActiveOAuthActionCapabilityRequest(action, capabilities)
     ) return null;
     return createAccountRetryUrl({
       returnTo,

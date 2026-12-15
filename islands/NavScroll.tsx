@@ -9,9 +9,7 @@ export default function NavScroll() {
     nav.querySelectorAll<HTMLAnchorElement>(".nav-links .nav-btn").forEach(
       (link) => {
         const href = link.getAttribute("href");
-        const active = href === "/apps"
-          ? path === "/apps" || path.startsWith("/apps/")
-          : href === "/hosts"
+        const active = href === "/hosts"
           ? path === "/hosts" || path.startsWith("/hosts/")
           : href === "/docs"
           ? path === "/docs" || path.startsWith("/docs/")

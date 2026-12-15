@@ -1,3 +1,4 @@
+import { ATSTORE_URL } from "../lib/app-discovery.ts";
 import type { ComponentChildren } from "preact";
 import AtmosphereHandle from "../components/AtmosphereHandle.tsx";
 import AccountHostDetailsDialog, {
@@ -20,7 +21,7 @@ export type SignInMode = "signin" | "create";
 
 interface Props {
   /** Optional path to redirect to after successful login (defaults to
-   *  `/account` for users and `/apps/manage` for projects). */
+   *  `/account` for users and `/account/developer/apps` for projects). */
   returnTo?: string;
   /**
    * Account-type hint carried through OAuth. When `"project"` is set
@@ -145,7 +146,9 @@ export default function SignInForm(
             <p>
               Your host is where your account lives. Create an account with a
               host and you’ll return here when it’s ready. You can use the same
-              account with any <a href="/apps">app</a> in the Atmosphere.
+              account with any <a href={ATSTORE_URL} rel="noreferrer">app</a>
+              {" "}
+              in the Atmosphere.
             </p>
           </article>
           <article class="signin-create-explainer-card">
@@ -308,8 +311,8 @@ export default function SignInForm(
             class="signin-form"
             onSubmit={onAuthorizationStart}
             data-signin-preview={lockInitialHandle ? undefined : "true"}
-            data-preview-loading={t.explore.create.previewLoading}
-            data-preview-not-found={t.explore.create.previewNotFound}
+            data-preview-loading={t.signin.previewLoading}
+            data-preview-not-found={t.signin.previewNotFound}
             data-submit-label={continueLabel}
             data-submitting-label="Redirecting…"
             data-error-label="Login with Atmosphere could not be started. Check the handle or try again shortly."
@@ -341,7 +344,7 @@ export default function SignInForm(
                 class={rich ? "sr-only" : "signin-form-label"}
                 for={handleId}
               >
-                {rich ? "Atmosphere handle" : t.explore.create.signInLabel}
+                {rich ? "Atmosphere handle" : t.signin.signInLabel}
               </label>
               <div class="signin-form-row">
                 <div class="signin-handle-field">
@@ -364,7 +367,7 @@ export default function SignInForm(
                     readOnly={lockInitialHandle}
                     placeholder={rich
                       ? "your-handle.example"
-                      : t.explore.create.handlePlaceholder}
+                      : t.signin.handlePlaceholder}
                     class="signin-form-input"
                     data-signin-preview-id={lockInitialHandle
                       ? undefined

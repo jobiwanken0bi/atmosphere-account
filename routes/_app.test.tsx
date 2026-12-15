@@ -44,7 +44,7 @@ function renderAppShell(
 }
 
 Deno.test("app shell uses page-specific preview titles and descriptions", () => {
-  const html = renderAppShell("/apps", false, false, {
+  const html = renderAppShell("/hosts", false, false, {
     title: "Apps",
     description: "Discover apps and services in the Atmosphere.",
   });
@@ -81,8 +81,6 @@ Deno.test("global app eagerly loads sign-in enhancement only for initial forms",
     const pathname of [
       "/signin",
       "/login/select",
-      "/apps/create",
-      "/apps/migrate-from-legacy",
       "/account",
     ]
   ) {
@@ -105,14 +103,14 @@ Deno.test("global app eagerly loads sign-in enhancement only for initial forms",
 });
 
 Deno.test("public app shell defers contextual sign-in modules", () => {
-  const html = renderAppShell("/apps");
+  const html = renderAppShell("/hosts");
 
   assertOmits(html, "signin-preview-runtime");
   assertOmits(html, "login-handoff-runtime");
   assertIncludes(html, 'id="submit-once-runtime"');
   assertOmits(html, "fonts.googleapis.com");
   assertOmits(html, "fonts.gstatic.com");
-  assertIncludes(html, 'src="/app-media-fallback.js?__frsh_c=');
+  assertOmits(html, "app-media-fallback.js");
 });
 
 Deno.test("app shell preserves eager sign-in and saved-account handoff", () => {
@@ -120,7 +118,7 @@ Deno.test("app shell preserves eager sign-in and saved-account handoff", () => {
   assertIncludes(signinHtml, 'id="signin-preview-runtime"');
   assertIncludes(signinHtml, 'id="login-handoff-runtime"');
 
-  const signedInDirectoryHtml = renderAppShell("/apps", true);
+  const signedInDirectoryHtml = renderAppShell("/hosts", true);
   assertOmits(signedInDirectoryHtml, "signin-preview-runtime");
   assertIncludes(signedInDirectoryHtml, 'id="login-handoff-runtime"');
 
@@ -128,7 +126,7 @@ Deno.test("app shell preserves eager sign-in and saved-account handoff", () => {
   assertOmits(signedInAccountHtml, "signin-preview-runtime");
   assertIncludes(signedInAccountHtml, 'id="login-handoff-runtime"');
 
-  const rememberedDirectoryHtml = renderAppShell("/apps", false, true);
+  const rememberedDirectoryHtml = renderAppShell("/hosts", false, true);
   assertOmits(rememberedDirectoryHtml, "signin-preview-runtime");
   assertIncludes(rememberedDirectoryHtml, 'id="login-handoff-runtime"');
 });

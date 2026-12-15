@@ -1,28 +1,59 @@
-import { listManagedAppListingsByAccountDid } from "./app-directory.ts";
+import { withDb } from "./db.ts";
+import {
+  LoginRequestError,
+  normalizeLoginIdentityUrl,
+} from "./atmosphere-login.ts";
+import { validLoginName, writeLoginIdentity } from "./login-identity.ts";
 
-type ManagedAppLoader = (did: string) => Promise<readonly unknown[]>;
-
-/**
- * Developer settings are subordinate to exactly one app profile. A DID with
- * no app starts in the public directory; grandfathered multi-app DIDs resolve
- * their portfolio before a login environment can be selected safely.
- */
-export async function developerAppAccessRedirect(
-  did: string,
-  loadManagedApps: ManagedAppLoader = listManagedAppListingsByAccountDid,
-): Promise<Response | null> {
-  const apps = await loadManagedApps(did);
-  if (apps.length === 1) return null;
-  return developerAppAccessRedirectForCount(apps.length);
+export interface IdentityFields {
+  name: string;
+  homepage: string;
+  logo: string;
+  version: string;
+  owner: string;
 }
 
-export function developerAppAccessRedirectForCount(count: number): Response {
-  const location = count > 1 ? "/account/apps-hosts" : "/apps";
-  return new Response(null, {
-    status: 303,
-    headers: {
-      location,
-      "cache-control": "no-store",
-    },
-  });
+export async function saveDeveloperIdentity(
+  ownerDid: string,
+  fields: IdentityFields,
+) {
+  const edit = validateDeveloperIdentity(ownerDid, fields);
+  const saved = await withDb((c) => writeLoginIdentity(c, ownerDid, edit));
+  if (!saved) {
+    throw new LoginRequestError(
+      "This identity changed or is unavailable. Reload your developer settings before saving.",
+      409,
+    );
+  }
+}
+
+export function validateDeveloperIdentity(
+  ownerDid: string,
+  fields: IdentityFields,
+) {
+  if (!ownerDid.startsWith("did:") || fields.owner !== ownerDid) {
+    throw new LoginRequestError(
+      "Your signed-in account changed. Reload before saving.",
+      409,
+    );
+  }
+  const name = fields.name.trim();
+  if (!validLoginName(name)) {
+    throw new LoginRequestError(
+      "Use a name of 1 to 80 characters without control characters.",
+    );
+  }
+  const expectedVersion = fields.version ? Number(fields.version) : null;
+  if (
+    expectedVersion !== null &&
+    (!Number.isSafeInteger(expectedVersion) || expectedVersion <= 0)
+  ) {
+    throw new LoginRequestError("Reload your identity before saving.", 409);
+  }
+  return {
+    name,
+    expectedVersion,
+    homepage: normalizeLoginIdentityUrl(fields.homepage, "Homepage"),
+    logoUri: normalizeLoginIdentityUrl(fields.logo, "Logo URL"),
+  };
 }

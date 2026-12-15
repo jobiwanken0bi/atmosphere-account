@@ -1,13 +1,8 @@
-/**
- * Typed query helpers around the registry tables. Used by Fresh routes
- * (read APIs and SSR pages) and the indexer worker (writes).
- */
+/** Archived media, profile access controls and the host worker cursor. */
 import type { InValue } from "@libsql/client";
-import { isPostgresBackend, withDb } from "./db.ts";
+import { withDb } from "./db.ts";
 import type {
   AccountIndicator,
-  FeaturedBadge,
-  LexiconInterop,
   LinkEntry,
   ProfileType,
   ScreenshotEntry,
@@ -24,31 +19,10 @@ import type {
  */
 export type IconStatus = "pending" | "approved" | "rejected";
 
-/**
- * Per-project verification gate for SVG icon uploads. The icon section
- * in the profile form (and the PUT /api/registry/profile API) refuses
- * any icon write unless the project is `granted`.
- *
- *   - `null`        — never requested. Form shows "Request Verification".
- *   - `requested`   — user submitted a request with a contact email,
- *                     awaiting admin review. Form shows "Pending review".
- *   - `granted`     — admin approved; icon uploads accepted. Sanitiser
- *                     still runs server-side.
- *   - `denied`      — admin denied (or revoked previously-granted access).
- *                     Form shows the appeal email; only an admin can
- *                     re-open.
- */
+/** Historical icon access is still required to serve approved SVGs. */
 export type IconAccessStatus = "requested" | "granted" | "denied";
 
-/**
- * Moderation state for the *whole profile*. Distinct from icon status —
- * a takedown removes the profile from public reads (search, /explore,
- * /api/registry/*) regardless of icon state. The user's PDS record is
- * untouched; only this AppView refuses to serve it.
- *
- *   - `null`         — live and visible.
- *   - `taken_down`   — admin removed it; reason in `takedownReason`.
- */
+/** A takedown hides all public media, regardless of icon approval. */
 export type TakedownStatus = "taken_down";
 
 export interface ProfileRow {
@@ -116,11 +90,6 @@ export interface ProfileRow {
   recordRev: string;
   createdAt: number;
   indexedAt: number;
-  /** Populated when joined with the featured table. */
-  featured?: {
-    badges: FeaturedBadge[] | string[];
-    position: number;
-  };
 }
 
 interface RawProfileRow {
@@ -169,8 +138,6 @@ interface RawProfileRow {
   record_rev: string;
   created_at: number;
   indexed_at: number;
-  featured_badges?: string | null;
-  featured_position?: number | null;
 }
 
 function safeJsonArray(text: string | null | undefined): string[] {
@@ -360,254 +327,7 @@ function rowToProfile(r: RawProfileRow): ProfileRow {
     createdAt: Number(r.created_at),
     indexedAt: Number(r.indexed_at),
   };
-  if (r.featured_badges != null || r.featured_position != null) {
-    out.featured = {
-      badges: safeJsonArray(r.featured_badges),
-      position: Number(r.featured_position ?? 0),
-    };
-  }
   return out;
-}
-
-export interface UpsertProfileInput {
-  did: string;
-  handle: string;
-  profileType?: ProfileType;
-  name: string;
-  description: string;
-  /** Optional: nullable for legacy records that pre-date the field.
-   *  Stored as the textual URL; the registry UI/API enforce required-ness
-   *  + URL shape on writes. */
-  mainLink?: string | null;
-  iosLink?: string | null;
-  androidLink?: string | null;
-  /** Required for project profiles; empty for user profiles. */
-  categories: string[];
-  subcategories: string[];
-  links?: LinkEntry[] | null;
-  lexicons?: LexiconInterop | null;
-  accountIndicators?: AccountIndicator[] | null;
-  screenshots?: ScreenshotEntry[] | null;
-  avatarCid?: string | null;
-  avatarMime?: string | null;
-  bannerCid?: string | null;
-  bannerMime?: string | null;
-  /** Pre-generated 1200×630 JPEG for og:image, stored as raw bytes.
-   *  Generated at write time so the og-banner route can return it instantly
-   *  (< 10 ms) without fetching from the PDS on every request. */
-  ogJpeg?: Uint8Array | null;
-  iconCid?: string | null;
-  iconMime?: string | null;
-  iconBwCid?: string | null;
-  iconBwMime?: string | null;
-  pdsUrl: string;
-  recordCid: string;
-  recordRev: string;
-  createdAt: number;
-}
-
-export async function upsertProfile(input: UpsertProfileInput): Promise<void> {
-  const now = Date.now();
-  const profileType = input.profileType ?? "project";
-  // Defensive dedupe + drop empties; the lexicon validator already does
-  // this but the worker also calls upsertProfile from the Jetstream path,
-  // and the registry invariant (categories non-empty) is worth enforcing
-  // close to the SQL.
-  const cats = (() => {
-    const seen = new Set<string>();
-    const out: string[] = [];
-    for (const c of input.categories) {
-      if (typeof c === "string" && c && !seen.has(c)) {
-        seen.add(c);
-        out.push(c);
-      }
-    }
-    return out;
-  })();
-  if (profileType === "project" && cats.length === 0) {
-    throw new Error("upsertProfile: categories[] is required and non-empty");
-  }
-  /**
-   * Initial icon_status for the INSERT branch only (i.e. brand-new
-   * profile rows): always NULL because per-project verification can't
-   * possibly have happened yet — the user has to publish the profile,
-   * then request access. The ON CONFLICT branch below decides the
-   * status by reading the existing row's icon_access_status.
-   */
-  const initialIconStatus: string | null = null;
-  await withDb(async (c) => {
-    await c.execute({
-      sql: `
-        INSERT INTO profile (
-          did, handle, profile_type, name, description, main_link, ios_link, android_link,
-          categories, subcategories, links, lexicons_json, account_indicators_json, screenshots,
-          avatar_cid, avatar_mime, banner_cid, banner_mime, og_jpeg,
-          icon_cid, icon_mime, icon_status,
-          icon_reviewed_by, icon_reviewed_at, icon_rejected_reason,
-          icon_bw_cid, icon_bw_mime, icon_bw_status,
-          icon_bw_reviewed_by, icon_bw_reviewed_at, icon_bw_rejected_reason,
-          icon_access_status, icon_access_email, icon_access_requested_at,
-          icon_access_reviewed_at, icon_access_reviewed_by,
-          icon_access_denied_reason,
-          takedown_status, takedown_reason, takedown_by, takedown_at,
-          pds_url, record_cid, record_rev, created_at, indexed_at
-        ) VALUES (
-          ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-          NULL, NULL, NULL,
-          ?, ?, ?,
-          NULL, NULL, NULL,
-          NULL, NULL, NULL, NULL, NULL, NULL,
-          NULL, NULL, NULL, NULL,
-          ?, ?, ?, ?, ?
-        )
-        ON CONFLICT(did) DO UPDATE SET
-          handle=excluded.handle,
-          profile_type=excluded.profile_type,
-          name=excluded.name,
-          description=excluded.description,
-          main_link=excluded.main_link,
-          ios_link=excluded.ios_link,
-          android_link=excluded.android_link,
-          categories=excluded.categories,
-          subcategories=excluded.subcategories,
-          links=excluded.links,
-          lexicons_json=excluded.lexicons_json,
-          account_indicators_json=excluded.account_indicators_json,
-          screenshots=excluded.screenshots,
-          avatar_cid=excluded.avatar_cid,
-          avatar_mime=excluded.avatar_mime,
-          banner_cid=excluded.banner_cid,
-          banner_mime=excluded.banner_mime,
-          og_jpeg=CASE
-            WHEN excluded.og_jpeg IS NOT NULL THEN excluded.og_jpeg
-            ELSE profile.og_jpeg
-          END,
-          icon_cid=excluded.icon_cid,
-          icon_mime=excluded.icon_mime,
-          /**
-           * Per-project verification gate.
-           *   - No icon → NULL (nothing to review).
-           *   - Same icon as before → preserve existing status.
-           *   - New icon AND project verified → auto-approve (the
-           *     gate is at the project level, not per-icon).
-           *   - New icon AND project NOT verified → 'pending'. The
-           *     PUT API refuses unverified uploads server-side, so
-           *     this branch only fires for firehose writes from a
-           *     PDS path that bypasses our gate; serving still
-           *     refuses to render it because access != 'granted'.
-           */
-          icon_status = CASE
-            WHEN excluded.icon_cid IS NULL THEN NULL
-            WHEN profile.icon_cid IS NOT NULL AND profile.icon_cid = excluded.icon_cid THEN profile.icon_status
-            WHEN profile.icon_access_status = 'granted' THEN 'approved'
-            ELSE 'pending'
-          END,
-          icon_reviewed_by = CASE
-            WHEN excluded.icon_cid IS NULL THEN NULL
-            WHEN profile.icon_cid IS NOT NULL AND profile.icon_cid = excluded.icon_cid THEN profile.icon_reviewed_by
-            ELSE NULL
-          END,
-          icon_reviewed_at = CASE
-            WHEN excluded.icon_cid IS NULL THEN NULL
-            WHEN profile.icon_cid IS NOT NULL AND profile.icon_cid = excluded.icon_cid THEN profile.icon_reviewed_at
-            ELSE NULL
-          END,
-          icon_rejected_reason = CASE
-            WHEN excluded.icon_cid IS NULL THEN NULL
-            WHEN profile.icon_cid IS NOT NULL AND profile.icon_cid = excluded.icon_cid THEN profile.icon_rejected_reason
-            ELSE NULL
-          END,
-          /**
-           * Black-and-white companion icon — same per-project gate
-           * and lifecycle as the color icon. Tracked independently so
-           * a project can swap one variant without revoking the other.
-           */
-          icon_bw_cid=excluded.icon_bw_cid,
-          icon_bw_mime=excluded.icon_bw_mime,
-          icon_bw_status = CASE
-            WHEN excluded.icon_bw_cid IS NULL THEN NULL
-            WHEN profile.icon_bw_cid IS NOT NULL AND profile.icon_bw_cid = excluded.icon_bw_cid THEN profile.icon_bw_status
-            WHEN profile.icon_access_status = 'granted' THEN 'approved'
-            ELSE 'pending'
-          END,
-          icon_bw_reviewed_by = CASE
-            WHEN excluded.icon_bw_cid IS NULL THEN NULL
-            WHEN profile.icon_bw_cid IS NOT NULL AND profile.icon_bw_cid = excluded.icon_bw_cid THEN profile.icon_bw_reviewed_by
-            ELSE NULL
-          END,
-          icon_bw_reviewed_at = CASE
-            WHEN excluded.icon_bw_cid IS NULL THEN NULL
-            WHEN profile.icon_bw_cid IS NOT NULL AND profile.icon_bw_cid = excluded.icon_bw_cid THEN profile.icon_bw_reviewed_at
-            ELSE NULL
-          END,
-          icon_bw_rejected_reason = CASE
-            WHEN excluded.icon_bw_cid IS NULL THEN NULL
-            WHEN profile.icon_bw_cid IS NOT NULL AND profile.icon_bw_cid = excluded.icon_bw_cid THEN profile.icon_bw_rejected_reason
-            ELSE NULL
-          END,
-          /**
-           * Per-project verification state is admin-managed and must
-           * survive any firehose-driven re-upsert. Same shape as the
-           * takedown columns: only mutated by the dedicated grant /
-           * deny / request helpers.
-           */
-          icon_access_status = profile.icon_access_status,
-          icon_access_email = profile.icon_access_email,
-          icon_access_requested_at = profile.icon_access_requested_at,
-          icon_access_reviewed_at = profile.icon_access_reviewed_at,
-          icon_access_reviewed_by = profile.icon_access_reviewed_by,
-          icon_access_denied_reason = profile.icon_access_denied_reason,
-          /**
-           * Takedown columns are admin-only state and must survive any
-           * firehose-driven re-upsert. We never overwrite them from the
-           * INSERT branch's NULLs — they're only ever cleared explicitly
-           * by restoreProfile() (or by the user deleting their record,
-           * which DELETEs the row entirely).
-           */
-          takedown_status = profile.takedown_status,
-          takedown_reason = profile.takedown_reason,
-          takedown_by = profile.takedown_by,
-          takedown_at = profile.takedown_at,
-          pds_url=excluded.pds_url,
-          record_cid=excluded.record_cid,
-          record_rev=excluded.record_rev,
-          created_at=excluded.created_at,
-          indexed_at=excluded.indexed_at
-      `,
-      args: [
-        input.did,
-        input.handle,
-        profileType,
-        input.name,
-        input.description,
-        input.mainLink ?? null,
-        input.iosLink ?? null,
-        input.androidLink ?? null,
-        JSON.stringify(cats),
-        JSON.stringify(input.subcategories ?? []),
-        JSON.stringify(input.links ?? []),
-        JSON.stringify(input.lexicons ?? {}),
-        JSON.stringify(input.accountIndicators ?? []),
-        JSON.stringify(input.screenshots ?? []),
-        input.avatarCid ?? null,
-        input.avatarMime ?? null,
-        input.bannerCid ?? null,
-        input.bannerMime ?? null,
-        input.ogJpeg ?? null,
-        input.iconCid ?? null,
-        input.iconMime ?? null,
-        initialIconStatus,
-        input.iconBwCid ?? null,
-        input.iconBwMime ?? null,
-        initialIconStatus,
-        input.pdsUrl,
-        input.recordCid,
-        input.recordRev,
-        input.createdAt,
-        now,
-      ],
-    });
-  });
 }
 
 /**
@@ -936,12 +656,6 @@ export async function listGrantedIconAccess(): Promise<GrantedIconAccessRow[]> {
   });
 }
 
-export async function deleteProfile(did: string): Promise<void> {
-  await withDb(async (c) => {
-    await c.execute({ sql: `DELETE FROM profile WHERE did = ?`, args: [did] });
-  });
-}
-
 /* -------------------------------------------------------------------------- *
  * Profile-level moderation (takedowns)                                        *
  * -------------------------------------------------------------------------- */
@@ -955,12 +669,7 @@ export interface TakenDownProfileRow {
   takedownAt: number;
 }
 
-/**
- * Mark a profile as taken down. The row stays in the DB (so the
- * indexer can preserve the takedown across firehose updates), but
- * default-filtered read paths exclude it. Idempotent — re-applying
- * just refreshes the reason/by/at fields.
- */
+/** Hide the archived profile while preserving its media for restoration. */
 export async function takedownProfile(
   did: string,
   reason: string,
@@ -1082,18 +791,11 @@ const SELECT_PROFILE = `
     p.record_cid,
     p.record_rev,
     p.created_at,
-    p.indexed_at,
-    f.badges AS featured_badges,
-    f.position AS featured_position
+    p.indexed_at
   FROM profile p
-  LEFT JOIN featured f ON f.did = p.did
 `;
 
-/**
- * Public read paths default to hiding taken-down profiles. Pass
- * `includeTakenDown: true` from owner-aware UI (e.g. /explore/manage)
- * and admin tooling that needs to inspect or restore the row.
- */
+/** Only owner and admin tooling may explicitly include hidden profiles. */
 export interface ProfileLookupOptions {
   includeTakenDown?: boolean;
   profileType?: ProfileType | "any";
@@ -1120,34 +822,6 @@ export async function getProfileByDid(
   });
 }
 
-export async function listProfilesByDids(
-  dids: string[],
-  opts: ProfileLookupOptions = {},
-): Promise<Map<string, ProfileRow>> {
-  const uniqueDids = [
-    ...new Set(dids.map((did) => did.trim()).filter(Boolean)),
-  ];
-  if (uniqueDids.length === 0) return new Map();
-  const type = opts.profileType ?? "project";
-  const where = [
-    `p.did IN (${uniqueDids.map(() => "?").join(",")})`,
-    ...(opts.includeTakenDown ? [] : ["p.takedown_status IS NULL"]),
-    ...(type === "any" ? [] : ["p.profile_type = ?"]),
-  ];
-  const args: InValue[] = type === "any" ? uniqueDids : [...uniqueDids, type];
-  return await withDb(async (c) => {
-    const r = await c.execute({
-      sql: `${SELECT_PROFILE} WHERE ${where.join(" AND ")}`,
-      args,
-    });
-    return new Map(
-      r.rows
-        .map((row) => rowToProfile(row as unknown as RawProfileRow))
-        .map((row) => [row.did, row]),
-    );
-  });
-}
-
 export async function getProfileByHandle(
   handle: string,
   opts: ProfileLookupOptions = {},
@@ -1166,136 +840,6 @@ export async function getProfileByHandle(
     });
     if (r.rows.length === 0) return null;
     return rowToProfile(r.rows[0] as unknown as RawProfileRow);
-  });
-}
-
-export interface SearchOptions {
-  query?: string;
-  category?: string;
-  subcategory?: string;
-  page?: number;
-  pageSize?: number;
-}
-
-export interface SearchResult {
-  profiles: ProfileRow[];
-  total: number;
-  page: number;
-  pageSize: number;
-}
-
-export async function searchProfiles(
-  opts: SearchOptions,
-): Promise<SearchResult> {
-  const page = Math.max(1, opts.page ?? 1);
-  const pageSize = Math.min(48, Math.max(1, opts.pageSize ?? 24));
-  const offset = (page - 1) * pageSize;
-
-  /**
-   * Default-exclude taken-down profiles. There is no opt-in path for
-   * search because surfacing taken-down rows in /explore would defeat
-   * the purpose of the takedown; admin tooling reads via
-   * `listTakenDownProfiles` instead.
-   */
-  const where: string[] = [
-    "p.takedown_status IS NULL",
-    "p.profile_type = 'project'",
-  ];
-  const args: InValue[] = [];
-
-  if (opts.query && opts.query.trim()) {
-    const q = opts.query.trim().replace(/["']/g, "");
-    if (isPostgresBackend()) {
-      where.push(`p.search_vector @@ plainto_tsquery('simple', ?)`);
-      args.push(q);
-    } else {
-      where.push(
-        `p.rowid IN (SELECT rowid FROM profile_fts WHERE profile_fts MATCH ?)`,
-      );
-      args.push(`${q}*`);
-    }
-  }
-  if (opts.category) {
-    where.push(
-      isPostgresBackend()
-        ? `EXISTS (
-          SELECT 1
-          FROM jsonb_array_elements_text(p.categories::jsonb) AS category(value)
-          WHERE category.value = ?
-        )`
-        : `EXISTS (SELECT 1 FROM json_each(p.categories) WHERE value = ?)`,
-    );
-    args.push(opts.category);
-  }
-  if (opts.subcategory) {
-    where.push(
-      isPostgresBackend()
-        ? `EXISTS (
-          SELECT 1
-          FROM jsonb_array_elements_text(p.subcategories::jsonb) AS subcategory(value)
-          WHERE subcategory.value = ?
-        )`
-        : `EXISTS (SELECT 1 FROM json_each(p.subcategories) WHERE value = ?)`,
-    );
-    args.push(opts.subcategory);
-  }
-
-  const whereClause = `WHERE ${where.join(" AND ")}`;
-
-  return await withDb(async (c) => {
-    const countRes = await c.execute({
-      sql: `SELECT COUNT(*) AS n FROM profile p ${whereClause}`,
-      args,
-    });
-    const total = Number((countRes.rows[0] as Record<string, unknown>).n ?? 0);
-
-    const rowsRes = await c.execute({
-      sql: `
-        ${SELECT_PROFILE}
-        ${whereClause}
-        ORDER BY
-          CASE WHEN f.did IS NOT NULL THEN 0 ELSE 1 END,
-          COALESCE(f.position, 999999) ASC,
-          p.indexed_at DESC
-        LIMIT ? OFFSET ?
-      `,
-      args: [...args, pageSize, offset],
-    });
-
-    return {
-      profiles: rowsRes.rows.map((r) =>
-        rowToProfile(r as unknown as RawProfileRow)
-      ),
-      total,
-      page,
-      pageSize,
-    };
-  });
-}
-
-/**
- * Lightweight projection of every profile in the registry, used by
- * admin curation UIs (featured picker, etc.). Skips JSON fields that
- * the picker doesn't need so the payload stays small even with
- * hundreds of entries.
- */
-export interface ProfilePickerRow {
-  did: string;
-  handle: string;
-  name: string;
-}
-
-export async function listAllProfilesForPicker(): Promise<ProfilePickerRow[]> {
-  return await withDb(async (c) => {
-    const r = await c.execute(
-      `SELECT did, handle, name FROM profile
-       WHERE takedown_status IS NULL AND profile_type = 'project'
-       ORDER BY handle ASC`,
-    );
-    return r.rows.map((row) => {
-      const x = row as unknown as { did: string; handle: string; name: string };
-      return { did: x.did, handle: x.handle, name: x.name };
-    });
   });
 }
 
@@ -1326,44 +870,6 @@ export async function listApprovedSvgIconProfiles(): Promise<ProfileRow[]> {
       args: [],
     });
     return r.rows.map((row) => rowToProfile(row as unknown as RawProfileRow));
-  });
-}
-
-export async function listFeaturedProfiles(limit = 12): Promise<ProfileRow[]> {
-  return await withDb(async (c) => {
-    const r = await c.execute({
-      sql: `
-        ${SELECT_PROFILE}
-        WHERE f.did IS NOT NULL AND p.takedown_status IS NULL
-          AND p.profile_type = 'project'
-        ORDER BY COALESCE(f.position, 999999) ASC, p.indexed_at DESC
-        LIMIT ?
-      `,
-      args: [limit],
-    });
-    return r.rows.map((row) => rowToProfile(row as unknown as RawProfileRow));
-  });
-}
-
-export interface UpsertFeaturedInput {
-  did: string;
-  badges: string[];
-  position: number;
-}
-
-export async function replaceFeatured(
-  entries: UpsertFeaturedInput[],
-): Promise<void> {
-  const now = Date.now();
-  await withDb(async (c) => {
-    await c.execute(`DELETE FROM featured`);
-    for (const e of entries) {
-      await c.execute({
-        sql:
-          `INSERT INTO featured (did, badges, position, added_at) VALUES (?, ?, ?, ?)`,
-        args: [e.did, JSON.stringify(e.badges ?? []), e.position, now],
-      });
-    }
   });
 }
 

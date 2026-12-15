@@ -64,8 +64,7 @@ const CAPABILITY_SCOPES: Record<OAuthCapability, readonly string[]> = {
 
 /**
  * Scopes requested by the pre-progressive implementation. Keep this constant
- * for recognizing and sanitizing inherited grants and, temporarily, in the
- * rollout-safe metadata ceiling. Do not request the legacy union in new
+ * for recognizing and sanitizing inherited grants. Do not request the legacy union in new
  * authorization flows.
  */
 export const LEGACY_OAUTH_SCOPE =
@@ -74,21 +73,20 @@ export const LEGACY_OAUTH_SCOPE =
 /** Default for a flow with no action attached: identity authentication only. */
 export const DEFAULT_OAUTH_SCOPE = IDENTITY_OAUTH_SCOPE;
 
-/**
- * Maximum scope union advertised in the OAuth client metadata.
- *
- * The public shell and authoritative AppView deploy independently, and OAuth
- * authorization servers cache this document. The expanded ceiling must go live
- * before an AppView starts requesting the new tokens. Once it has converged,
- * retaining the previous exact tokens keeps both AppView generations valid
- * during the rest of the rollout. Contextual authorization requests still use
- * only the current capability scopes, and inherited grants are sanitized by
- * inheritedScopeForCapabilities().
- */
-export const OAUTH_CLIENT_METADATA_SCOPE = unionScopeStrings(
-  LEGACY_OAUTH_SCOPE,
-  ...Object.values(CAPABILITY_SCOPES).map((tokens) => tokens.join(" ")),
-);
+/** Only active first-party write operations belong in the metadata ceiling.
+ * Recognizing a historical grant never authorizes a new request for it. */
+export const OAUTH_CLIENT_METADATA_SCOPE = [
+  IDENTITY_OAUTH_SCOPE,
+  ...CAPABILITY_SCOPES.host,
+  ...CAPABILITY_SCOPES.media,
+].join(" ");
+
+export function assertCurrentOAuthScope(scope: string) {
+  const ceiling = scopeTokens(OAUTH_CLIENT_METADATA_SCOPE);
+  if (!scopeTokens(scope).every((token) => ceiling.includes(token))) {
+    throw new TypeError("Unsupported OAuth permission");
+  }
+}
 
 export function isOAuthCapability(value: unknown): value is OAuthCapability {
   return typeof value === "string" &&
@@ -111,6 +109,21 @@ export function scopeForCapabilities(
   capabilities: readonly OAuthCapability[],
   existingScope?: string | null,
 ): string {
+  // Active upgrades request exactly the host action bundle. Old sessions may
+  // contain directory grants, which must never be forwarded to the provider.
+  if (
+    capabilities.every((capability) =>
+      capability === "host" || capability === "media" ||
+      capability === "identity"
+    )
+  ) {
+    return unionScopeStrings(
+      IDENTITY_OAUTH_SCOPE,
+      ...capabilities.map((capability) =>
+        CAPABILITY_SCOPES[capability].join(" ")
+      ),
+    );
+  }
   const additions = capabilities.flatMap((capability) =>
     CAPABILITY_SCOPES[capability]
   );
@@ -140,6 +153,18 @@ export function inheritedScopeForCapabilities(
     return tokens.join(" ");
   }
 
+  // Ignore only the retired permissions this client used to request when
+  // comparing a host callback with a legacy session. Preserve conflicts for
+  // unrelated permissions gained by another concurrent authorization.
+  if (capabilities.includes("host") || capabilities.includes("media")) {
+    const retired = new Set([
+      ...scopeTokens(LEGACY_OAUTH_SCOPE),
+      ...Object.values(CAPABILITY_SCOPES).flat(),
+    ]);
+    const current = new Set(scopeTokens(OAUTH_CLIENT_METADATA_SCOPE));
+    return tokens.filter((token) => current.has(token) || !retired.has(token))
+      .join(" ");
+  }
   const retained: string[] = [];
   for (const token of tokens) {
     if (token.split("?", 1)[0] === LEGACY_REGISTRY_FULL_PERMISSIONS_SCOPE) {

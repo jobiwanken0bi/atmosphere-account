@@ -1,13 +1,7 @@
+import { closePostgresExecuteClient } from "../lib/postgres.ts";
 import { loadDotEnvIfPresent } from "../lib/cli-env.ts";
 import { checkDbHealth, type DatabaseBackend, withDb } from "../lib/db.ts";
 import { NEON_APP_TABLES } from "../lib/neon-migration.ts";
-import {
-  clearAppDirectorySearchCache,
-  getAppListingByIdentifier,
-  listAppAliasesForListing,
-  listAppReviewsForListing,
-  searchAppDirectory,
-} from "../lib/app-directory.ts";
 import {
   getAccountHost,
   listAccountHosts,
@@ -18,7 +12,6 @@ import {
   getLoginApp,
   listLoginAppsForOwner,
 } from "../lib/atmosphere-login.ts";
-import { searchProfiles } from "../lib/registry.ts";
 
 type SmokeStatus = "ok" | "failed" | "skipped";
 
@@ -35,8 +28,8 @@ function usage(exitCode = 2): never {
     [
       "Usage: deno task db:smoke [--backend=turso|neon|postgres|both]",
       "",
-      "Runs route-shaped DB reads against Turso and/or Neon.",
-      "Default backend is both when Neon env exists, otherwise turso.",
+      "Checks host and login reads against the selected database.",
+      "Defaults to local SQLite or Turso plus any configured Postgres or Neon database.",
     ].join("\n"),
   );
   Deno.exit(exitCode);
@@ -126,7 +119,7 @@ async function tableCounts(): Promise<string> {
 
 async function smokeBackend(backend: DatabaseBackend): Promise<SmokeStep[]> {
   Deno.env.set("ATMOSPHERE_DB_BACKEND", backend);
-  clearAppDirectorySearchCache();
+
   const steps: SmokeStep[] = [];
 
   steps.push(
@@ -152,67 +145,6 @@ async function smokeBackend(backend: DatabaseBackend): Promise<SmokeStep[]> {
   );
 
   steps.push(
-    await step("apps directory home", async () => {
-      const result = await searchAppDirectory({
-        pageSize: 6,
-        includeSections: true,
-        syncLegacy: false,
-      });
-      return `apps=${result.apps.length}, total=${result.total}, featured=${result.featured.length}, trending=${result.trending.length}, fresh=${result.fresh.length}`;
-    }),
-  );
-
-  steps.push(
-    await step("apps collection filter", async () => {
-      const result = await searchAppDirectory({
-        tag: "social",
-        pageSize: 6,
-        includeSections: false,
-        syncLegacy: false,
-      });
-      return `apps=${result.apps.length}, total=${result.total}`;
-    }),
-  );
-
-  steps.push(
-    await step("apps search", async () => {
-      const result = await searchAppDirectory({
-        query: "spark",
-        pageSize: 6,
-        includeSections: false,
-        syncLegacy: false,
-      });
-      return `apps=${result.apps.length}, total=${result.total}`;
-    }),
-  );
-
-  steps.push(
-    await step("app detail aliases/reviews", async () => {
-      const result = await searchAppDirectory({
-        pageSize: 1,
-        includeSections: false,
-        syncLegacy: false,
-      });
-      const app = result.apps[0];
-      if (!app) return "skipped: no app listings";
-      const detail = await getAppListingByIdentifier(app.slug);
-      if (!detail) throw new Error(`detail lookup failed for ${app.slug}`);
-      const [aliases, reviews] = await Promise.all([
-        listAppAliasesForListing(detail.id),
-        listAppReviewsForListing(detail.id, { limit: 3 }),
-      ]);
-      return `${detail.slug}, aliases=${aliases.length}, reviews=${reviews.length}`;
-    }),
-  );
-
-  steps.push(
-    await step("legacy profile search", async () => {
-      const result = await searchProfiles({ page: 1, pageSize: 6 });
-      return `profiles=${result.profiles.length}, total=${result.total}`;
-    }),
-  );
-
-  steps.push(
     await step("login apps", async () => {
       const [trustReviewCount, ownerApps, unknown] = await Promise.all([
         countLoginAppsForTrustReview(),
@@ -233,7 +165,9 @@ await loadDotEnvIfPresent();
 let failed = false;
 for (const backend of selectedBackends()) {
   console.log(`[db:smoke] backend=${backend}`);
-  const steps = await smokeBackend(backend);
+  const steps = await smokeBackend(backend).finally(async () => {
+    if (backend === "postgres") await withDb(closePostgresExecuteClient);
+  });
   for (const result of steps) {
     if (result.status === "ok") {
       console.log(`[db:smoke] ok ${result.name}: ${result.detail}`);

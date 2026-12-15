@@ -290,18 +290,6 @@ export const ATPROTO_FETCH_TIMEOUT_MS = positiveIntEnv(
   10_000,
 );
 
-export const ATSTORE_REPO_DID = safeGet("ATSTORE_REPO_DID");
-
-export const ATSTORE_SOCIAL_REPO_DIDS: string[] =
-  (safeGet("ATSTORE_SOCIAL_REPO_DIDS") ?? "")
-    .split(",")
-    .map((s) => s.trim())
-    .filter((s) => s.length > 0);
-
-export const COMMUNITY_APP_LEXICON_ENABLED =
-  safeGet("COMMUNITY_APP_LEXICON_ENABLED") === "1" ||
-  safeGet("COMMUNITY_APP_LEXICON_ENABLED") === "true";
-
 export function siteOrigin(): string {
   return SITE_URL.replace(/\/$/, "");
 }

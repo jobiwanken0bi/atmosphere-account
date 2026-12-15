@@ -14,17 +14,16 @@ export default defineConfig({
   },
   build: {
     rollupOptions: {
-      external: ["sharp"],
+      external: ["sharp", "@libsql/client"],
     },
   },
   ssr: {
     /**
-     * Sharp's CommonJS dependency graph is not safe to flatten into Vite's
-     * SSR chunks (its semver cycle can execute before initialization). Keep
-     * the native package external so Deno loads it through node_modules at
-     * runtime, matching the development and worker paths.
+     * Load native dependencies from their installed packages. Bundling
+     * Sharp can break its semver cycle and bundling libSQL loses the
+     * platform binding required by local file databases.
      */
-    external: ["sharp"],
+    external: ["sharp", "@libsql/client"],
   },
   plugins: [
     fresh(),

@@ -1,4 +1,5 @@
 /// <reference path="./types/jsx-custom.d.ts" />
+import { retiredAppRoute } from "./lib/app-discovery.ts";
 import { App, staticFiles } from "fresh";
 import type { State } from "./utils.ts";
 import { localeMiddleware } from "./i18n/mod.ts";
@@ -32,6 +33,9 @@ app.use(csrfMiddleware);
 app.use(slowRequestLoggingMiddleware);
 app.use(runtimeMemoryLoggingMiddleware);
 app.use(loginDomainMiddleware);
+app.use((ctx) =>
+  retiredAppRoute(ctx.req.method, ctx.url.pathname) ?? ctx.next()
+);
 app.use(sdkAssetMiddleware);
 app.use(appviewAssetProxyMiddleware);
 app.use(staticFiles());

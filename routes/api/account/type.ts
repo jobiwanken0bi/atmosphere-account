@@ -98,7 +98,7 @@ export const handler = define.handlers({
       status: 303,
       headers: {
         location: accountType === "project"
-          ? next ?? "/apps/manage"
+          ? next ?? "/account/developer/apps"
           : next ?? "/account",
       },
     });

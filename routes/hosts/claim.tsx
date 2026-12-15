@@ -17,7 +17,6 @@ import {
   type ResolvedAppHostLinkIntent,
 } from "../../lib/app-host-link-intent.ts";
 import {
-  APP_MANAGEMENT_CAPABILITIES,
   HOST_MANAGEMENT_CAPABILITIES,
   oauthSigninUrl,
 } from "../../lib/oauth-action.ts";
@@ -34,7 +33,7 @@ export const handler = define.handlers({
     const linkContext = await loadOptionalLinkIntent(rawLinkIntent);
     if (linkContext instanceof Response) return linkContext;
     const requiredCapabilities = linkContext
-      ? APP_MANAGEMENT_CAPABILITIES
+      ? ["identity"] as const
       : HOST_MANAGEMENT_CAPABILITIES;
     if (!ctx.state.user) {
       return redirectToSignin(ctx.url, linkContext);
@@ -144,14 +143,10 @@ function DetectedHostClaimPage(
         >
           <div class="container signin-page-container">
             <a
-              href={linkContext
-                ? `/apps/manage/host?app=${
-                  encodeURIComponent(linkContext.app.id)
-                }`
-                : "/hosts"}
+              href={linkContext ? "/account/apps-hosts" : "/hosts"}
               class="text-link-button"
             >
-              {linkContext ? "Back to app hosting" : "Back to hosts"}
+              {linkContext ? "Back to account settings" : "Back to hosts"}
             </a>
             <div class="glass signin-page-card host-claim-card">
               <p class="text-eyebrow">
@@ -270,9 +265,9 @@ export function detectedHostClaimAuthorizationHref(
   const domain = url.searchParams.get("domain")?.trim();
   return oauthSigninUrl({
     next: `/hosts/claim${url.search}`,
-    action: linkContext ? "app" : "host_claim",
+    action: linkContext ? "relationship_confirm" : "host_claim",
     capabilities: linkContext
-      ? APP_MANAGEMENT_CAPABILITIES
+      ? ["identity"] as const
       : HOST_MANAGEMENT_CAPABILITIES,
     name: linkContext?.app.name ?? domain ?? "an account host",
   });

@@ -221,3 +221,28 @@ Deno.test("token responses require one consistent normative scope field", () => 
     "inconsistent scope fields",
   );
 });
+
+Deno.test("host upgrades can shed expired catalog access without overwriting a competing grant", () => {
+  const incoming = scopeForCapabilities(["host", "media"], LEGACY_OAUTH_SCOPE);
+  assertEquals(
+    classifySessionScopeReplacementForTest(LEGACY_OAUTH_SCOPE, incoming, [
+      "host",
+      "media",
+    ]),
+    "replace",
+  );
+  assertEquals(
+    classifySessionScopeReplacementForTest(
+      LEGACY_OAUTH_SCOPE + " repo:example.concurrent",
+      incoming,
+      ["host", "media"],
+    ),
+    "narrower",
+  );
+  assertEquals(
+    classifySessionScopeReplacementForTest(LEGACY_OAUTH_SCOPE, "atproto", [
+      "identity",
+    ]),
+    "narrower",
+  );
+});

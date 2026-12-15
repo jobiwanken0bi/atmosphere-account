@@ -54,7 +54,7 @@ import {
   resolveHostOwnerTransferIntent,
 } from "../../../lib/host-owner-transfer-intent.ts";
 import { enforceDurableRateLimit } from "../../../lib/rate-limit.ts";
-import { type AppListing } from "../../../lib/app-directory.ts";
+import { type AppListing } from "../../../lib/legacy-app-bindings.ts";
 import {
   establishDirectoryEntityLinkFromIntent,
 } from "../../../lib/directory-entity-links.ts";
@@ -1413,7 +1413,7 @@ function HostClaimPage(props: ClaimPageProps) {
               class="text-link-button"
             >
               ← {detectedLookup && linkContext
-                ? "Back to app hosting"
+                ? "Back to account settings"
                 : detectedLookup
                 ? "Back to PDS lookup"
                 : host
@@ -2676,7 +2676,5 @@ function linkContextFromResolvedIntent(
 }
 
 function detectedClaimHref(linkContext: HostClaimLinkContext | null): string {
-  return linkContext
-    ? `/apps/manage/host?app=${encodeURIComponent(linkContext.app.id)}`
-    : "/hosts/claim";
+  return linkContext ? "/account/apps-hosts" : "/hosts/claim";
 }

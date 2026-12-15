@@ -9,26 +9,42 @@ footprint.
 
 | Component     | Runtime          | Responsibility                                          |
 | ------------- | ---------------- | ------------------------------------------------------- |
-| Public shell  | Deno Deploy      | Website, docs, login picker, OAuth metadata, SDK assets |
+| Public shell  | Railway          | Website, docs, login picker, OAuth metadata, SDK assets |
 | Web/appview   | Railway          | Postgres-backed APIs, authenticated writes, readiness   |
-| Indexer       | Railway          | Jetstream records, worker lease, derived directory data |
+| Indexer       | Railway          | Host profiles and services from Jetstream, worker lease |
 | PDS inventory | Railway cron     | Relay `listHosts` scan and complete-scan heartbeat      |
 | Database      | Railway Postgres | Appview records, leases, cursors, conformance results   |
 
-The public shell calls the Railway appview through its public API. It must not
-receive a permanent Railway Postgres URL. Production provenance is exposed by
-the health endpoints and verified with an exact-commit smoke test.
+The public website and login domain use the Railway web service. The shell can
+also proxy to a separate AppView, as in the Deno fallback. Both configurations
+share the same host and login contracts.
 
 ## Request and data flow
 
-1. A browser requests the Deno shell or the dedicated login domain.
-2. Public directory reads are served or proxied through the Railway appview.
+1. A browser requests the public shell or the dedicated login domain.
+2. The AppView serves host discovery. Explore apps links go straight to
+   [ATStore](https://atstore.fyi/).
 3. Account selection produces a short-lived, signed, audience-bound handoff.
 4. The relying app verifies that handoff and starts its own AT Protocol OAuth
    flow directly with the selected account's authorization server.
-5. Jetstream and scheduled relay inventory update the Postgres-backed appview.
+5. Jetstream and scheduled relay inventory update the Postgres-backed host
+   directory.
 
 Login with Atmosphere never exchanges or stores the relying app's OAuth token.
+
+## Login identity and app discovery
+
+An account owns one login identity and can register several clients in
+[Developer settings](https://atmosphereaccount.com/account/developer/apps). The
+picker loads the identity from `login_profile` and checks the exact client and
+return URI in `login_app`. ATStore listings have no effect on owner, trust,
+permissions or client metadata. Login and host discovery work during an ATStore
+outage.
+
+Old app URLs lead to the ATStore homepage without passing on query parameters or
+fragments. The retired directory APIs return HTTP 410. See the
+[upgrade notes](./INFRASTRUCTURE.md#app-discovery-retirement) for compatibility
+with historical host grants and publication proofs.
 
 ## Repository map
 

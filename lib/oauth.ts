@@ -38,6 +38,7 @@ import {
   redirectUri as defaultRedirectUri,
 } from "./env.ts";
 import {
+  assertCurrentOAuthScope,
   DEFAULT_OAUTH_SCOPE,
   hasOAuthCapabilities,
   IDENTITY_OAUTH_SCOPE,
@@ -712,6 +713,7 @@ export async function startLogin(
       existing ? grantedScopeForSession(existing) : null,
     )
     : DEFAULT_OAUTH_SCOPE);
+  assertCurrentOAuthScope(requestedScope);
   const config = oauthClientConfig({ ...options, scope: requestedScope });
   const asMeta = await discoverAuthServer(id.pdsUrl);
   const clientId = oauthClientId(config);
@@ -792,6 +794,7 @@ export async function startHostAccountCreation(
     : undefined;
   const requestedScope = options?.scope ?? requiredScope ??
     DEFAULT_OAUTH_SCOPE;
+  assertCurrentOAuthScope(requestedScope);
   const config = oauthClientConfig({ ...options, scope: requestedScope });
   const pdsUrl = normalizeServiceEndpoint(serviceEndpoint);
   const asMeta = await discoverAccountCreationAuthServer(pdsUrl);

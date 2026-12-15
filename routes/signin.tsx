@@ -24,8 +24,8 @@ import AtmosphereHandle from "../components/AtmosphereHandle.tsx";
 import {
   accountCreationErrorMessage,
   isAccountCreationError,
+  isActiveOAuthActionCapabilityRequest,
   isOAuthAction,
-  isOAuthActionCapabilityRequest,
   type OAuthAction,
   safeOAuthTargetName,
 } from "../lib/oauth-action.ts";
@@ -226,7 +226,7 @@ export function readSignInAuthorizationRequest(url: URL) {
     throw new InvalidOAuthRequestInputError();
   }
   const action = safeAuthAction(rawAction);
-  if (!isOAuthActionCapabilityRequest(action, capabilities)) {
+  if (!isActiveOAuthActionCapabilityRequest(action, capabilities)) {
     throw new InvalidOAuthRequestInputError();
   }
   if (

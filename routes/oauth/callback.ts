@@ -299,7 +299,7 @@ export const handler = define.handlers({
         ? result.returnTo
         : null;
       const defaultLanding = accountType === "project"
-        ? "/apps/manage"
+        ? "/account/developer/apps"
         : "/account";
       let destination = returnTo ?? defaultLanding;
       if (result.continuation === "login_selection" && returnTo) {

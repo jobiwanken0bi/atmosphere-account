@@ -1,32 +1,18 @@
 # Infrastructure
 
-October 2026 direction: move the public website and login to the existing
-Railway web service, then evaluate a separate Node.js runtime migration. DNS is
-still on Deno Deploy while access and certificate verification are pending.
-Follow [Public hosting migration](./RAILWAY_PUBLIC_HOSTING.md) for the approved
-target, DNS records, monitoring switch, acceptance checks, and rollback. The
-split-provider setup below describes the current transition and fallback.
+The public website and login domain use the Railway web service. See
+[Public hosting migration](./RAILWAY_PUBLIC_HOSTING.md) for certificates,
+deployment checks, monitoring and rollback to the Deno fallback.
 
-Atmosphere Account is an AT Protocol appview plus a public web app. Production
-is intentionally split into a public shell, an appview/API runtime, an indexer,
-and a relational Postgres store for appview data plus off-protocol control-plane
-state:
-
-- **Public web shell:** Fresh/Deno server on Deno Deploy for public pages, docs,
-  OAuth metadata, the hosted login picker, static SDK assets, and light edge
-  rendering.
-- **Appview/API runtime:** Fresh/Deno server on Railway for DB-backed app, host,
-  account, login, review/favorite, developer, admin, and generated-asset routes.
-  The Railway service may still be named `web` in the Railway UI, but
-  architecturally it is the appview/API service.
-- **Indexer worker:** one always-on Railway process that consumes Jetstream,
-  fetches authoritative PDS records, and updates the local appview projection.
-- **Database:** Railway Postgres as the current relational store. It stores the
-  appview read model, including source records, deduped listings, aggregates,
-  account hosts, moderation state, and the worker lease. It also stores
-  off-protocol control-plane state for hosted sign-in, including OAuth/session
-  state, registered login apps, exact return URI policy, picker connections,
-  replay protection, durable rate limits, and trust review state.
+- The Fresh server serves the explainer, docs, host directory, account
+  management, OAuth metadata, login picker, static SDK assets and APIs.
+- The AppView reads and writes Railway Postgres. It manages host profiles,
+  claims, developer identities, login environments, exact return URLs, picker
+  connections, OAuth sessions, replay protection, rate limits and trust reviews.
+- The Railway worker holds a lease, consumes host profile and service events
+  from Jetstream and reads the authoritative records from PDSes.
+- The relay inventory job tracks PDSes and host counts. App discovery lives on
+  [ATStore](https://atstore.fyi/).
 
 ## OAuth signing-key rotation
 
@@ -64,17 +50,16 @@ retirement, recover using the new signer and a compatible release.
 
 ## Provider Direction
 
-The MVP provider split is still sound, but the next product stage changes the
-database requirements. Atmosphere Account is no longer only a small directory:
-it is becoming a control plane for hosted sign-in, app registration, ATStore
-interop, host claims, moderation, jobs, and admin observability.
+Atmosphere Account operates hosted sign-in, developer registration and the host
+directory. Visitors go directly to [ATStore](https://atstore.fyi/) for app
+discovery. Neither the picker nor the AppView calls ATStore.
 
 Recommended target:
 
 - **Public web and login:** the existing Railway web service serves the full
   Fresh app under the existing public domains. Deno Deploy remains a temporary
   fallback during the hosting move, with its appview proxy configuration intact.
-- **Appview runtime:** Railway. DB-backed routes for apps, hosts, login state,
+- **Appview runtime:** Railway. DB-backed routes for hosts, login state,
   developer registration, admin jobs, and account surfaces should run in Railway
   when they need direct database access. This lets Postgres traffic stay on
   Railway private networking.
@@ -92,8 +77,8 @@ Recommended target:
   `profile.og_jpeg` should be the exception, not the pattern.
 - **Cache/rate-limit layer:** add Redis/Valkey only when hosted login traffic
   grows beyond DB-backed sessions and signed stateless selection tokens. Good
-  candidates: rate limits, token replay guards, short-lived app metadata cache,
-  and popular `/apps` fragments.
+  candidates: rate limits, token replay guards, short-lived host metadata and
+  popular host pages.
 
 Railway migration state lives in [RAILWAY_MIGRATION.md](./RAILWAY_MIGRATION.md).
 
@@ -103,8 +88,8 @@ the public domains.
 
 Why Railway Postgres now:
 
-- The app directory and login app tables are relational read models with dedupe,
-  aggregates, review/favorite counts, admin queues, and backfill jobs.
+- Login identities, client environments, host claims and approvals use
+  relational ownership checks.
 - Hosted sign-in can create bursty request traffic from many third-party apps.
   Postgres plus pooled connections is a better fit than request-time SQLite
   migrations and raw FTS tables.
@@ -205,10 +190,10 @@ Cutover acceptance checks:
 - Railway Postgres contains the copied appview rows.
 - Railway indexer owns a fresh `worker_lease` heartbeat and writes to Railway
   Postgres.
-- `/apps`, `/hosts`, app detail pages, login app registration, and account
-  surfaces pass route-shaped smoke checks against the Postgres backend.
-- Production web traffic stays on Deno Deploy and calls a Railway appview API.
-  Avoid a permanent Deno Deploy to Railway public database connection.
+- `/hosts`, host detail pages, login app registration, and account surfaces pass
+  route-shaped smoke checks against the Postgres backend.
+- The Deno fallback calls the Railway AppView API. Avoid a permanent Deno Deploy
+  to Railway public database connection.
 - Neon and Turso env vars are removed only after the production web/appview
   runtime has been verified on Railway Postgres through one release window.
 
@@ -382,8 +367,8 @@ Historical Neon cutover sequence:
    preserving primary keys and AT URIs.
 6. Compare row counts and primary-key sets with `deno task db:diff:neon`, then
    run the Jetstream worker in dual-write mode and compare aggregates, cursor
-   movement, and sample app detail pages.
-7. Flip reads for low-risk admin/status surfaces first, then `/apps`, then
+   movement, and sample host detail pages.
+7. Flip reads for low-risk admin/status surfaces first, then `/hosts`, then
    login/session paths.
 8. Flip writes after the login picker and OAuth state tests pass against Neon.
 9. Keep Turso read-only for rollback through one full release window.
@@ -392,10 +377,9 @@ Acceptance checks before any Postgres production cutover:
 
 - `/signin`, `https://login.atmosphereaccount.com/login/select`, and
   selection-token verification pass end to end.
-- `/apps`, `/apps/all`, app detail pages, review sorting, favorite counts, and
-  admin backfill pages match Turso for sampled rows.
-- Jetstream cursor, worker lease, job status, and failed-record inspector work
-  under Postgres.
+- Host profiles, owner controls and login environments match the source data.
+- Legacy app URLs redirect to ATStore and old directory APIs return 410.
+- Jetstream cursor, host records and worker lease advance under Postgres.
 - Migration is run explicitly during deploy; request-time migrations are off in
   hosted production.
 - Backups/restore are tested from a disposable branch or copy before the
@@ -410,8 +394,6 @@ Strengths:
 - The worker fetches authoritative records from PDSes instead of trusting only
   relay event payloads.
 - Worker leasing prevents duplicate long-lived consumers.
-- Admin backfill and failure tables now exist, which is the right observability
-  direction for ATStore ingestion.
 
 Risks to address while operating on Postgres:
 
@@ -419,9 +401,6 @@ Risks to address while operating on Postgres:
   checks in one file. Split schema migrations from runtime clients.
 - Lazy request migrations should stay local-only. Production deploys should run
   explicit migrations.
-- App-directory background jobs are queued from the admin UI. Hosted web refuses
-  to run them in-process by default, so Railway or an operator should drain
-  queued work with `deno task app-directory:run-jobs`.
 - Heavy one-shot backfills, including OG JPEG generation, should run from
   Railway/local CLI tasks such as `deno task backfill:og-jpegs`, not from Deno
   Deploy. Hosted web has an emergency override env var, but the safe default is
@@ -534,24 +513,23 @@ rerun it to finish cleanup and vacuum. Rerun if its final count still shows
 expired rows. Ordinary vacuum makes deleted space reusable; container memory can
 remain elevated until the OS reclaims filesystem cache.
 
-Backfill ATStore listings and configured review/favorite repos:
+### App discovery retirement
 
-```sh
-deno task backfill:atstore
-```
+Run the existing Postgres migration before serving the updated web and AppView
+builds. Migration `002_login_profile` copies unambiguous owner-bound identities
+once and carries over safety restrictions. Inspect unlinked environments in
+Developer settings. Keep old listing and approval rows for rollback, outstanding
+publication proofs and historical host connections. A rollback to old binaries
+cannot read newly created login identities, so preserve the new tables.
 
-Rescore app trending aggregates:
-
-```sh
-deno task rescore:app-trending
-```
-
-Drain queued admin app-directory jobs outside the hosted web process:
-
-```sh
-deno task app-directory:run-jobs
-deno task app-directory:run-jobs -- --limit=3
-```
+The worker subscribes only to host service and profile records. Stop any
+independent catalog backfill, ranking or job-drain schedules before deploying
+the worker. Fresh installs omit catalog ingestion, review and ranking tables.
+Existing tables remain in the original database and are excluded from
+active-table copies. Retain a full database backup for historical records. Old
+public links redirect to the ATStore homepage without passing query strings or
+fragments. Catalog endpoints return HTTP 410. Login uses owner-bound records,
+exact return URLs and the existing trust review.
 
 Backfill generated OG JPEG cache outside the hosted web process:
 
@@ -620,9 +598,8 @@ of more than 5% in the PDS instance count. After verifying a legitimate large
 removal, an operator can rerun with `--allow-large-drop`.
 
 Run this as a short scheduled job, initially daily. It does not belong in the
-always-on Jetstream process. The Jetstream worker still consumes Atmosphere's
-app, profile, review, and host protocol records, but no longer performs extra
-per-account DB writes merely to count PDS membership.
+always-on Jetstream process. The Jetstream worker subscribes only to host
+service and profile records.
 
 The previous PLC export walker and per-DID discovery tables were removed after
 the relay inventory completed successfully in production. A complete PLC history

@@ -61,14 +61,12 @@ Deno.test("public host detail propagates authoritative read failures", async () 
 Deno.test("early appview proxy covers DB-backed app surfaces before session hydration", () => {
   for (
     const path of [
-      "/apps/grain",
-      "/apps/create",
       "/hosts/bsky.network",
       "/hosts/register",
       "/account",
       "/account/apps-hosts",
-      "/account/reviews",
-      "/admin/app-directory",
+      "/account/developer/apps",
+      "/admin/login-apps",
       "/login/select",
       "/oauth/add-account",
       "/oauth/callback",
@@ -114,6 +112,10 @@ Deno.test("public directory shell pages render on the Deno edge", () => {
       "/apps",
       "/apps/all",
       "/apps/categories",
+      "/apps/grain",
+      "/apps/create",
+      "/api/apps/grain/favorite",
+      "/api/appview/apps/home",
       "/hosts",
     ]
   ) {
@@ -122,7 +124,7 @@ Deno.test("public directory shell pages render on the Deno edge", () => {
 });
 
 Deno.test("active-session documents use the authoritative appview session", () => {
-  for (const path of ["/", "/apps", "/hosts", "/docs", "/terms"]) {
+  for (const path of ["/", "/hosts", "/docs", "/terms"]) {
     const request = new Request(`https://atmosphereaccount.com${path}`, {
       headers: {
         accept: "text/html,application/xhtml+xml",
@@ -364,14 +366,12 @@ Deno.test("seeded host detail fallback only resolves exact curated hosts", () =>
 Deno.test("early appview proxy covers DB-backed APIs before session hydration", () => {
   for (
     const path of [
-      "/api/apps/grain/favorite",
       "/api/hosts/location/infer",
       "/api/account/microblog-viewer",
-      "/api/admin/app-directory/rescore",
+      "/api/appview/hosts",
       "/api/login/selection",
       "/api/login/account-hosts",
-      "/api/registry/profile",
-      "/api/appview/apps/home",
+      "/api/registry/avatar/did:plc:example",
       "/api/atproto/blob",
       "/api/identity/preview",
       "/api/me/avatar",
@@ -801,7 +801,7 @@ Deno.test("appview proxy bounds every streamed request body by route", async () 
   );
   assertEquals(
     appviewRequestBodyLimitForTest("/api/registry/profile"),
-    36_000_000,
+    256 * 1024,
   );
 
   const url = new URL("https://atmosphereaccount.com/api/account/type");

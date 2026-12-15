@@ -559,28 +559,7 @@ async function smokeSdkAsset(origin: string): Promise<void> {
   console.log(`[smoke:public-shell] ok sdk ${url}`);
 }
 
-function assertAppSection(
-  body: Record<string, unknown>,
-  section: string,
-  url: URL,
-): number {
-  const items = assertArray(body[section], `${url} ${section}`);
-  if (items.length === 0) throw new Error(`${url} ${section} is empty`);
-  const first = assertObject(items[0], `${url} ${section}[0]`);
-  assertString(first.slug, `${url} ${section}[0].slug`);
-  assertString(first.name, `${url} ${section}[0].name`);
-  return items.length;
-}
-
 async function smokeAppviewData(origin: string): Promise<void> {
-  const appsUrl = new URL("/api/appview/apps/home", origin);
-  const { response: appsResponse, body: appsBody } = await fetchJson(appsUrl);
-  assertStatus(appsResponse, appsUrl);
-  assertContentType(appsResponse, appsUrl, "json");
-  const featuredCount = assertAppSection(appsBody, "featured", appsUrl);
-  const trendingCount = assertAppSection(appsBody, "trending", appsUrl);
-  const freshCount = assertAppSection(appsBody, "fresh", appsUrl);
-
   const hostsUrl = new URL("/api/appview/hosts", origin);
   const { response: hostsResponse, body: hostsBody } = await fetchUnknownJson(
     hostsUrl,
@@ -605,7 +584,7 @@ async function smokeAppviewData(origin: string): Promise<void> {
   assertString(firstHost.displayName, `${hostsUrl} host[0].displayName`);
 
   console.log(
-    `[smoke:public-shell] ok appview data apps featured=${featuredCount} trending=${trendingCount} fresh=${freshCount} hosts=${hosts.length}/${hostTotal}`,
+    `[smoke:public-shell] ok appview data hosts=${hosts.length}/${hostTotal}`,
   );
 }
 
@@ -638,20 +617,18 @@ export async function main(): Promise<void> {
   await smokeHtml(options.siteOrigin, "/", {
     expectedText: "Atmosphere Account",
   });
-  await smokeHtml(options.siteOrigin, "/apps", {
-    expectedText: ["Apps", "Popular right now", "Fresh apps just added"],
-  });
-  await smokeHtml(options.siteOrigin, "/apps/bluesky", {
-    expectedText: ["Bluesky on Atmosphere Apps", "Bluesky"],
-    forbiddenText: ["up.railway.app"],
-    canonicalPath: "/apps/bluesky/",
-  });
-  await smokeHydrationAssets(options.siteOrigin, "/apps", "/assets/");
-  await smokeHydrationAssets(
-    options.siteOrigin,
-    "/apps/bluesky/",
-    options.publicHosting === "railway" ? "/assets/" : "/_appview/assets/",
-  );
+  for (const path of ["/apps", "/apps/bluesky", "/explore"]) {
+    const res = await fetch(new URL(path, options.siteOrigin), {
+      redirect: "manual",
+      signal: AbortSignal.timeout(10000),
+    });
+    await res.body?.cancel();
+    if (
+      res.status !== 302 ||
+      res.headers.get("location") !== "https://atstore.fyi/#"
+    ) throw new Error("Incorrect ATStore redirect for " + path);
+  }
+  await smokeHydrationAssets(options.siteOrigin, "/hosts", "/assets/");
   await smokeHtml(options.siteOrigin, "/hosts", {
     expectedText: ["Account hosts", "bsky.network"],
     forbiddenText: [
