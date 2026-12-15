@@ -493,16 +493,14 @@ async function smokeReadiness(
 async function smokeOauthMetadata(
   origin: string,
   legalOrigin: string,
+  appPath: "" | "/examples/atmosphere-login" = "",
 ): Promise<void> {
-  const url = new URL("/oauth/client-metadata.json", origin);
+  const url = new URL(`${appPath}/oauth/client-metadata.json`, origin);
   const { response, body } = await fetchJson(url);
   assertStatus(response, url);
   assertContentType(response, url, "json");
-  assertEquals(
-    body.client_id,
-    new URL("/oauth/client-metadata.json", origin).toString(),
-    `${url} client_id`,
-  );
+  assertEquals(body.client_id, url.href, `${url} client_id`);
+  assertEquals(body.client_uri, new URL("/", origin).href, `${url} client_uri`);
   assertEquals(body.application_type, "web", `${url} application_type`);
   assertEquals(
     body.token_endpoint_auth_method,
@@ -515,7 +513,12 @@ async function smokeOauthMetadata(
     `${url} dpop_bound_access_tokens`,
   );
   const redirectUris = assertArray(body.redirect_uris, `${url} redirect_uris`);
-  if (!redirectUris.includes(new URL("/oauth/callback", origin).toString())) {
+  if (appPath) {
+    assertEquals(body.scope, "atproto", `${url} scope`);
+    assertEquals(redirectUris.length, 1, `${url} redirect_uris count`);
+  }
+  const callback = new URL(`${appPath}/oauth/callback`, origin);
+  if (!redirectUris.includes(callback.href)) {
     throw new Error(`${url} missing origin callback redirect_uri`);
   }
   assertEquals(
@@ -683,6 +686,11 @@ export async function main(): Promise<void> {
     forbiddenText: ["Login with Atmosphere..."],
   });
 
+  await smokeOauthMetadata(
+    options.siteOrigin,
+    options.siteOrigin,
+    "/examples/atmosphere-login",
+  );
   for (const origin of [options.siteOrigin, options.loginOrigin]) {
     await smokeOauthMetadata(origin, options.siteOrigin);
     await smokeJwks(origin);

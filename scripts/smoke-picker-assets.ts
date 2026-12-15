@@ -264,10 +264,8 @@ async function smokeGeneratedAssets(
   return seen.size;
 }
 
-export async function main(): Promise<void> {
-  const options = parseOptions();
+async function fetchPickerHtml(options: Options): Promise<string> {
   const loginUrl = pickerUrl(options);
-  console.log(`[smoke:picker-assets] picker=${loginUrl}`);
 
   const { response: pickerResponse, text: pickerHtml } = await fetchText(
     loginUrl,
@@ -295,6 +293,28 @@ export async function main(): Promise<void> {
     "/app-icon.svg",
     "picker canonical app-profile identity",
   );
+
+  assertContains(pickerHtml, "login-picker-cancel", "picker cancel link");
+  return pickerHtml;
+}
+
+export async function main(): Promise<void> {
+  const options = parseOptions();
+  const pickerHtml = await fetchPickerHtml(options);
+  console.log(`[smoke:picker-assets] picker ok on ${options.pickerOrigin}`);
+
+  // A published popup URL can still be missing from the live registration.
+  // Only the reference client is known to support both callback variants.
+  if (
+    options.clientId === DEFAULT_CLIENT_ID &&
+    options.returnUri === DEFAULT_RETURN_URI
+  ) {
+    await fetchPickerHtml({
+      ...options,
+      returnUri: `${DEFAULT_RETURN_URI}?mode=popup`,
+    });
+    console.log("[smoke:picker-assets] reference popup picker ok");
+  }
 
   const hostSearchUrl = new URL(
     "/api/login/account-hosts",
