@@ -67,6 +67,9 @@ jobs:
       - name: Install dependencies
         run: deno install --frozen
 
+      - name: Install the pinned Railway SDK for configuration checks
+        run: npm ci --prefix .railway --ignore-scripts --no-fund --no-audit
+
       - name: Audit dependencies
         run: deno task audit
 

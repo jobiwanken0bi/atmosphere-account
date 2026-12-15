@@ -41,12 +41,13 @@ not store app OAuth tokens, recovery material, private keys, or PDS backups.
 ### Prerequisites
 
 - [Deno](https://docs.deno.com/runtime/getting_started/installation) 2.8.3.
-- Node/npm only for the Chromium browser installation used by the login E2E.
+- Node/npm for the Railway configuration checks and Chromium login tests.
 
 ```sh
 git clone https://github.com/jobiwanken0bi/atmosphere-account.git
 cd atmosphere-account
 deno install
+npm ci --prefix .railway --ignore-scripts
 cp .env.example .env
 deno task dev:local
 ```

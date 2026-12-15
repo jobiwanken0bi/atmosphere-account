@@ -14,3 +14,6 @@ _fresh/
 # npm + other dependencies
 node_modules/
 vendor/
+
+# Machine-local Railway recovery snapshot
+.railway/.cac-migration.json
