@@ -77,7 +77,7 @@ function requestShutdown(signal: string): void {
   shuttingDown = true;
   console.log("[indexer] received %s; shutting down", signal);
   try {
-    activeSocket?.close(1001, "shutdown");
+    activeSocket?.close(1000, "shutdown");
   } catch {
     // Already closed.
   }
@@ -195,8 +195,54 @@ export function jetstreamBacklogIsFull(
   return pendingEvents >= maxPendingEvents;
 }
 
+class HostBacklogError extends Error {}
+
+/**
+ * Jetstream includes identity and account events even on a filtered stream.
+ * Track their timestamps without allocating queue entries. A checkpoint may
+ * only pass a host commit once the serial handler has finished that commit.
+ */
+export class HostReplayCursor {
+  private pending = 0;
+  private latest: number;
+  private processed: number;
+
+  constructor(cursor: number | null, private readonly limit: number) {
+    this.processed = this.latest = cursor ?? 0;
+  }
+
+  get checkpoint(): number {
+    return this.processed;
+  }
+
+  accept(event: JetstreamEvent): boolean {
+    const host = event.kind === "commit" && !!event.commit &&
+      COLLECTIONS.includes(event.commit.collection);
+    if (host) {
+      if (jetstreamBacklogIsFull(this.pending, this.limit)) {
+        throw new HostBacklogError("Host record backlog exceeded");
+      }
+      this.pending++;
+    }
+    if (event.time_us > this.latest) this.latest = event.time_us;
+    if (!this.pending) this.processed = this.latest;
+    return host;
+  }
+
+  /** Called in receive order, only after a successful host write. */
+  complete(event: JetstreamEvent): void {
+    this.pending--;
+    if (!this.pending) this.processed = this.latest;
+    else if (event.time_us > this.processed) this.processed = event.time_us;
+  }
+}
+
 export interface IndexerFailureLogFields {
-  kind: "public_record_fetch" | "unexpected_error" | "unexpected_value";
+  kind:
+    | "public_record_fetch"
+    | "host_backlog"
+    | "unexpected_error"
+    | "unexpected_value";
   httpStatus: number | null;
 }
 
@@ -265,6 +311,9 @@ function flushIndexerSuccesses(
 export function indexerFailureLogFields(
   error: unknown,
 ): IndexerFailureLogFields {
+  if (error instanceof HostBacklogError) {
+    return { kind: "host_backlog", httpStatus: null };
+  }
   if (error instanceof PublicRecordFetchError) {
     const httpStatus = Number.isInteger(error.status) &&
         error.status >= 100 && error.status <= 599
@@ -456,8 +505,23 @@ async function runOnce(logConnectionLifecycle: boolean): Promise<never> {
 
   const ws = new WebSocket(url);
   activeSocket = ws;
-  let lastPersistedAt = 0;
-  let processedCursor = cursor ?? 0;
+  const progress = new HostReplayCursor(cursor, MAX_PENDING_EVENTS);
+  let lastSavedCursor = cursor ?? 0;
+  let saving: Promise<void> | null = null;
+  // One write at a time. A slow database must not stall WebSocket intake
+  // or queue a promise for every unrelated account on the network.
+  const saveTimer = setInterval(() => {
+    const checkpoint = progress.checkpoint;
+    if (saving || checkpoint <= lastSavedCursor) return;
+    saving = setJetstreamCursor(checkpoint)
+      .then(() => {
+        lastSavedCursor = checkpoint;
+      })
+      .catch(() => console.warn("[indexer] cursor persist failed"))
+      .finally(() => {
+        saving = null;
+      });
+  }, CURSOR_PERSIST_INTERVAL_MS);
   let renewTimer: ReturnType<typeof setInterval> | undefined;
   let connectedAt: number | null = null;
   let processingQueue = Promise.resolve();
@@ -465,13 +529,12 @@ async function runOnce(logConnectionLifecycle: boolean): Promise<never> {
   try {
     return await new Promise<never>((_, reject) => {
       let stopped = false;
-      let pendingEvents = 0;
 
       const stopWithError = (err: unknown) => {
         if (stopped) return;
         stopped = true;
         try {
-          ws.close(1011, "handler error");
+          ws.close(4000, "handler error");
         } catch {
           // The socket may already be closed.
         }
@@ -490,26 +553,18 @@ async function runOnce(logConnectionLifecycle: boolean): Promise<never> {
       });
       ws.addEventListener("message", (msg) => {
         if (stopped) return;
-        if (jetstreamBacklogIsFull(pendingEvents, MAX_PENDING_EVENTS)) {
-          stopWithError(
-            new Error(
-              `Jetstream event backlog exceeded ${MAX_PENDING_EVENTS}; reconnecting from persisted cursor`,
-            ),
-          );
+        let event: JetstreamEvent;
+        try {
+          event = JSON.parse(String(msg.data)) as JetstreamEvent;
+          if (!progress.accept(event)) return;
+        } catch (err) {
+          stopWithError(err);
           return;
         }
-        pendingEvents++;
         processingQueue = processingQueue.then(async () => {
           if (stopped) return;
-          const event = JSON.parse(String(msg.data)) as JetstreamEvent;
           await processEvent(event);
-          if (event.time_us > processedCursor) processedCursor = event.time_us;
-          if (Date.now() - lastPersistedAt > CURSOR_PERSIST_INTERVAL_MS) {
-            lastPersistedAt = Date.now();
-            await setJetstreamCursor(processedCursor).catch(() =>
-              console.warn("[indexer] cursor persist failed")
-            );
-          }
+          progress.complete(event);
         }).catch((err) => {
           const failure = indexerFailureLogFields(err);
           console.error(
@@ -518,8 +573,6 @@ async function runOnce(logConnectionLifecycle: boolean): Promise<never> {
             failure.httpStatus ?? "none",
           );
           stopWithError(err);
-        }).finally(() => {
-          pendingEvents--;
         });
       });
       ws.addEventListener("close", (ev) => {
@@ -546,11 +599,13 @@ async function runOnce(logConnectionLifecycle: boolean): Promise<never> {
       });
     });
   } finally {
+    clearInterval(saveTimer);
     if (renewTimer !== undefined) clearInterval(renewTimer);
     if (activeSocket === ws) activeSocket = null;
     // Do not release the distributed lease while an event that already began
     // may still be writing. Queued events become no-ops once `stopped` is set.
     await processingQueue.catch(() => {});
+    await saving;
     await releaseWorkerLease(LEASE_NAME, workerId).catch(() => {
       console.warn("[indexer] lease release failed");
     });
