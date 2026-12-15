@@ -83,10 +83,7 @@ Deno.test("public immutable media bypasses session database hydration", () => {
 Deno.test("session lookup carries indexed app and operational host ownership", () => {
   for (
     const fragment of [
-      "listing.deleted_at IS NULL",
-      "listing.product_did = s.did",
-      "listing.profile_did = s.did",
-      "listing.legacy_profile_did = s.did",
+      "FROM login_profile WHERE owner_did = s.did",
       "claim.claimant_did = s.did",
       "claim.verified_at IS NOT NULL",
       "INNER JOIN account_host host ON host.host = claim.host",

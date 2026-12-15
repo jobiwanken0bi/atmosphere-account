@@ -57,10 +57,10 @@ Deno.test("translated catalogs may change text while preserving shape", () => {
   assert(translated.meta.title === "Translated title", "translation rejected");
 });
 
-Deno.test("account navigation names the listings workspace clearly", () => {
+Deno.test("account navigation names host and login settings", () => {
   assert(
-    getMessages("en").nav.account.managedProducts === "Manage listings",
-    "listing management label drifted",
+    getMessages("en").nav.account.managedProducts === "Hosts and login",
+    "account management label drifted",
   );
 });
 
@@ -73,21 +73,16 @@ Deno.test("host preview account totals use compact numbers", () => {
 Deno.test("contextual account actions use the universal login product name", () => {
   const messages = getMessages("en");
   assert(
-    messages.reviews.app.like.signInTitle === "Login with Atmosphere",
-    "favorite login title drifted from the product name",
-  );
-  assert(
     messages.developerResources.badgeAlt === "Login with Atmosphere",
     "developer badge label drifted from the product name",
   );
   assert(
-    messages.explore.create.signInLabel === "Atmosphere handle",
+    messages.signin.signInLabel === "Atmosphere handle",
     "the handle field should be labelled as a field, not a competing action",
   );
   assert(
-    messages.reviews.app.like.signIn ===
-      "Login with Atmosphere to like this app",
-    "contextual login triggers drifted back to Sign in",
+    messages.lottie.exploreApps === "Explore apps on ATStore",
+    "the external destination should be clear before following the link",
   );
 });
 

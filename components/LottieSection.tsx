@@ -1,3 +1,4 @@
+import { ATSTORE_URL } from "../lib/app-discovery.ts";
 import { useT } from "../i18n/mod.ts";
 
 export const atmosphereApps = [
@@ -135,7 +136,8 @@ export default function LottieSection() {
         </div>
       </div>
       <a
-        href="/apps"
+        href={ATSTORE_URL}
+        rel="noreferrer"
         class="explore-cta-primary home-section-cta-button lottie-section-cta"
       >
         {t.lottie.exploreApps}
@@ -151,7 +153,7 @@ export default function LottieSection() {
           stroke-linejoin="round"
           aria-hidden="true"
         >
-          <path d="M5 12h14M13 5l7 7-7 7" />
+          <path d="M5 19 19 5M6 5h13v13" />
         </svg>
       </a>
     </div>

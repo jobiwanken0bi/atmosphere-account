@@ -12,12 +12,7 @@ Deno.test("page skeleton reads a stable form action attribute", async () => {
 Deno.test("page skeletons match current public and management routes", () => {
   const cases = new Map<string, string>([
     ["/", "home"],
-    ["/apps", "apps-home"],
-    ["/apps/all", "apps-browse"],
-    ["/apps/tangled", "app-detail"],
-    ["/apps/manage", "form"],
-    ["/apps/manage/host", "form"],
-    ["/apps/migrate-from-legacy", "form"],
+    ["/apps", "default"],
     ["/hosts", "hosts"],
     ["/hosts/atproto.brid.gy", "host-detail"],
     ["/hosts/claim", "form"],

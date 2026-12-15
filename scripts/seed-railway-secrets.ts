@@ -79,7 +79,6 @@ await setVars("web", [
   "POSTGRES_SSL_MODE=disable",
   "JETSTREAM_URL=wss://jetstream2.us-east.bsky.network/subscribe",
   "ATPROTO_FETCH_TIMEOUT_MS=10000",
-  "COMMUNITY_APP_LEXICON_ENABLED=false",
   ...entriesFor([
     "TURSO_DATABASE_URL",
     "TURSO_AUTH_TOKEN",
@@ -90,8 +89,6 @@ await setVars("web", [
     "OAUTH_PUBLIC_JWK",
     "OAUTH_KID",
     "SESSION_SECRET",
-    "ATSTORE_REPO_DID",
-    "ATSTORE_SOCIAL_REPO_DIDS",
   ]),
 ]);
 
@@ -102,12 +99,9 @@ await setVars("indexer", [
   "POSTGRES_SSL_MODE=disable",
   "JETSTREAM_URL=wss://jetstream2.us-east.bsky.network/subscribe",
   "ATPROTO_FETCH_TIMEOUT_MS=10000",
-  "COMMUNITY_APP_LEXICON_ENABLED=false",
   ...entriesFor([
     "TURSO_DATABASE_URL",
     "TURSO_AUTH_TOKEN",
     "ATMOSPHERE_DID",
-    "ATSTORE_REPO_DID",
-    "ATSTORE_SOCIAL_REPO_DIDS",
   ]),
 ]);

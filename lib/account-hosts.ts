@@ -127,7 +127,6 @@ export type AccountHostSort =
 
 export interface AccountHostDirectoryOptions {
   query?: string;
-  includeLinkedApps?: boolean;
   verificationStatus?: HostVerificationStatus | "all";
   signupStatus?: HostSignupStatus | "all";
   signupStatuses?: HostSignupStatus[];
@@ -142,20 +141,10 @@ export interface AccountHostDirectoryOptions {
 
 export interface AccountHostDirectoryResult {
   hosts: AccountHost[];
-  /** Explicit or inferred host-to-app matches keyed by account-host domain. */
-  linkedApps?: Record<string, AccountHostLinkedApp[]>;
-  /** Rolling-deploy compatibility with the original one-app projection. */
-  linkedAppSlugs?: Record<string, string>;
   total: number;
   page: number;
   pageSize: number;
   sort: AccountHostSort;
-}
-
-export interface AccountHostLinkedApp {
-  slug: string;
-  name: string;
-  relationship: "same_product" | "same_operator" | "inferred";
 }
 
 export interface AccountHostLookup {
@@ -4606,6 +4595,18 @@ export function accountHostName(pdsUrl: string | null | undefined): string {
   const seed = seedForEndpoint(pdsUrl);
   if (seed) return seed.displayName;
   return endpointHost(pdsUrl);
+}
+
+// A saved endpoint is a display hint. Never substitute the account handle or
+// expose a raw server address when the provider is unknown.
+export function knownAccountHostForPicker(pdsUrl?: string | null) {
+  const url = normalizeEndpoint(pdsUrl);
+  if (
+    !url || url.protocol !== "https:" || url.username || url.password ||
+    url.port || url.pathname !== "/" || url.search || url.hash
+  ) return null;
+  const seed = seedForEndpoint(url.origin);
+  return seed ? { host: seed.host, displayName: seed.displayName } : null;
 }
 
 export function accountHostKeyForEndpoint(

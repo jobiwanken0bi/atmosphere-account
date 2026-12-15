@@ -1,3 +1,4 @@
+import { ATSTORE_URL } from "../lib/app-discovery.ts";
 import { useT } from "../i18n/mod.ts";
 import AccountMenu from "../islands/AccountMenu.tsx";
 
@@ -25,7 +26,7 @@ interface NavProps {
     rememberedAccounts?: { did: string; handle: string }[];
   };
   disableScrollEffects?: boolean;
-  active?: "hosts" | "apps" | null;
+  active?: "hosts" | null;
 }
 
 export default function Nav(
@@ -47,9 +48,6 @@ export default function Nav(
   const hasAccountControl = Boolean(accountProps.user) ||
     rememberedAccounts.length > 0;
   const hostsCurrent = active === "hosts"
-    ? { "aria-current": "page" as const, "data-current": "true" }
-    : {};
-  const appsCurrent = active === "apps"
     ? { "aria-current": "page" as const, "data-current": "true" }
     : {};
   return (
@@ -75,9 +73,11 @@ export default function Nav(
             {t.nav.hosts}
           </a>
           <a
-            href="/apps"
+            href={ATSTORE_URL}
+            aria-label="Apps on ATStore"
+            title="Apps on ATStore"
+            rel="noreferrer"
             class="nav-btn nav-btn-ghost"
-            {...appsCurrent}
           >
             {t.nav.apps}
           </a>

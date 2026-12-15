@@ -25,7 +25,7 @@ export const DEV_HOST_CLAIM_ACCOUNTS = {
     handle: "field-notes.test",
     displayName: "Field Notes",
     accountType: "project",
-    capabilities: ["app", "host", "media"],
+    capabilities: ["host", "media"],
   },
   host: {
     did: "did:plc:localdevharborhost",

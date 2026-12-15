@@ -50,8 +50,8 @@ Deno.test("indexer failure log fields omit upstream bodies and error messages", 
 Deno.test("indexer batches routine successes without record identifiers", () => {
   let now = 1_000;
   const batch = new IndexerSuccessBatch(() => now);
-  batch.record("profile_upsert");
-  batch.record("profile_upsert");
+  batch.record("host_upsert");
+  batch.record("host_upsert");
   batch.record("host_delete");
   now = 61_000;
 
@@ -60,7 +60,7 @@ Deno.test("indexer batches routine successes without record identifiers", () => 
     reason: "interval",
     intervalMs: 60_000,
     total: 3,
-    counts: { host_delete: 1, profile_upsert: 2 },
+    counts: { host_delete: 1, host_upsert: 2 },
   });
   assertEquals(batch.drain("interval"), null);
 });

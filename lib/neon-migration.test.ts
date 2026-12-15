@@ -474,3 +474,35 @@ function createTableColumns(
       .filter((column) => !tableConstraintKeywords.has(column)),
   }));
 }
+
+Deno.test("bootstrap skips retired catalog storage and preserves historical tables in place", async () => {
+  const [pg, local] = await Promise.all([
+    Deno.readTextFile("sql/neon/001_initial.sql"),
+    Deno.readTextFile("lib/db.ts"),
+  ]);
+  for (
+    const table of [
+      "app_alias",
+      "app_directory_job",
+      "app_favorite",
+      "app_featured",
+      "app_mention",
+      "app_record",
+      "app_record_failure",
+      "app_review",
+      "featured",
+      "review",
+      "review_report",
+      "review_response",
+    ]
+  ) {
+    for (const schema of [pg, local]) {
+      if (
+        schema.includes("CREATE TABLE IF NOT EXISTS " + table + " (") ||
+        new RegExp("DROP TABLE (?:IF EXISTS )?" + table + "\\b", "i").test(
+          schema,
+        )
+      ) throw new Error("Unexpected catalog DDL for " + table);
+    }
+  }
+});

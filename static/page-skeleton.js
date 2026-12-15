@@ -10,19 +10,6 @@ function isSkeletonPage(url) {
 function routeKind(pathname) {
   if (pathname === "/") return "home";
   if (pathname === "/developer-resources") return "developer";
-  if (pathname === "/apps" || pathname === "/explore") return "apps-home";
-  if (pathname === "/apps/categories") return "apps-categories";
-  if (pathname === "/apps/all") return "apps-browse";
-  if (
-    pathname === "/apps/create" || pathname === "/apps/manage" ||
-    pathname.startsWith("/apps/manage/") ||
-    pathname === "/apps/migrate-from-legacy" ||
-    pathname === "/explore/create" || pathname === "/explore/manage" ||
-    pathname.startsWith("/explore/manage/")
-  ) return "form";
-  if (pathname.startsWith("/apps/") || pathname.startsWith("/explore/")) {
-    return "app-detail";
-  }
   if (pathname === "/hosts") return "hosts";
   if (
     pathname === "/hosts/claim" || pathname === "/hosts/register" ||
@@ -57,25 +44,6 @@ function card(className = "") {
 
 function filledCard(className = "", inner = "") {
   return `<span class="page-skeleton-card ${className}">${inner}</span>`;
-}
-
-function appCardContent() {
-  return `
-      <span class="page-skeleton-avatar page-skeleton-avatar--app"></span>
-      <span class="page-skeleton-card-lines">
-        ${line("page-skeleton-block--card-title")}
-        ${line("page-skeleton-block--micro")}
-        ${line("page-skeleton-block--body")}
-        <span class="page-skeleton-row page-skeleton-row--chips">
-          ${line("page-skeleton-block--chip")}
-          ${line("page-skeleton-block--chip page-skeleton-block--chip-short")}
-        </span>
-      </span>
-    `;
-}
-
-function appCard() {
-  return filledCard("page-skeleton-card--app", appCardContent());
 }
 
 function hostCard() {
@@ -122,136 +90,6 @@ function templateFor(kind) {
     `;
   }
 
-  if (kind === "apps-home") {
-    return `
-      ${navMarkup()}
-      <main class="page-skeleton-main page-skeleton-main--apps">
-        <section class="page-skeleton-hero-center">
-          ${line("page-skeleton-block--eyebrow")}
-          ${line("page-skeleton-block--title page-skeleton-block--wide")}
-          ${line("page-skeleton-block--body")}
-          ${line("page-skeleton-block--body page-skeleton-block--short")}
-          <span class="page-skeleton-search"></span>
-        </section>
-        <section class="page-skeleton-section-heading">
-          <span>
-            ${line("page-skeleton-block--eyebrow")}
-            ${line("page-skeleton-block--title page-skeleton-block--heading")}
-          </span>
-          ${
-      line("page-skeleton-block--button page-skeleton-block--button-small")
-    }
-        </section>
-        <section class="page-skeleton-app-spotlight">
-          ${
-      filledCard(
-        "page-skeleton-card--spotlight",
-        `
-            <span class="page-skeleton-spotlight-copy">
-              ${line("page-skeleton-block--micro")}
-              ${line("page-skeleton-block--title page-skeleton-block--wide")}
-              ${line("page-skeleton-block--body")}
-              <span class="page-skeleton-row page-skeleton-row--chips">
-                ${line("page-skeleton-block--chip")}
-                ${
-          line("page-skeleton-block--chip page-skeleton-block--chip-short")
-        }
-              </span>
-              ${line("page-skeleton-block--button")}
-            </span>
-            <span class="page-skeleton-media"></span>
-          `,
-      )
-    }
-          <span class="page-skeleton-promo-stack">
-            ${filledCard("page-skeleton-card--promo", appCardContent())}
-            ${filledCard("page-skeleton-card--promo", appCardContent())}
-          </span>
-        </section>
-        <section class="page-skeleton-grid page-skeleton-grid--categories">
-          ${card("page-skeleton-card--category")}
-          ${card("page-skeleton-card--category")}
-          ${card("page-skeleton-card--category")}
-        </section>
-        <section class="page-skeleton-grid page-skeleton-grid--ranked">
-          ${card("page-skeleton-card--ranked")}
-          ${card("page-skeleton-card--ranked")}
-          ${card("page-skeleton-card--ranked")}
-          ${card("page-skeleton-card--ranked")}
-        </section>
-      </main>
-    `;
-  }
-
-  if (kind === "apps-browse") {
-    return `
-      ${navMarkup()}
-      <main class="page-skeleton-main page-skeleton-main--apps">
-        <section class="page-skeleton-top-link">
-          ${
-      line("page-skeleton-block--button page-skeleton-block--button-small")
-    }
-        </section>
-        <section class="page-skeleton-hero-center page-skeleton-hero-center--compact">
-          ${line("page-skeleton-block--eyebrow")}
-          ${line("page-skeleton-block--title page-skeleton-block--wide")}
-          ${line("page-skeleton-block--body")}
-          <span class="page-skeleton-browse-controls">
-            <span class="page-skeleton-search"></span>
-            <span class="page-skeleton-filter-pill"></span>
-          </span>
-        </section>
-        <section class="page-skeleton-section-heading">
-          <span>
-            ${line("page-skeleton-block--eyebrow")}
-            ${line("page-skeleton-block--title page-skeleton-block--heading")}
-          </span>
-        </section>
-        <section class="page-skeleton-grid page-skeleton-grid--profiles">
-          ${appCard()}
-          ${appCard()}
-          ${appCard()}
-          ${appCard()}
-          ${appCard()}
-          ${appCard()}
-        </section>
-      </main>
-    `;
-  }
-
-  if (kind === "apps-categories") {
-    return `
-      ${navMarkup()}
-      <main class="page-skeleton-main page-skeleton-main--apps">
-        <section class="page-skeleton-top-link">
-          ${
-      line("page-skeleton-block--button page-skeleton-block--button-small")
-    }
-        </section>
-        <section class="page-skeleton-hero-center page-skeleton-hero-center--compact">
-          ${line("page-skeleton-block--eyebrow")}
-          ${line("page-skeleton-block--title page-skeleton-block--wide")}
-          ${line("page-skeleton-block--body")}
-          <span class="page-skeleton-search"></span>
-        </section>
-        <section class="page-skeleton-section-heading">
-          <span>
-            ${line("page-skeleton-block--eyebrow")}
-            ${line("page-skeleton-block--title page-skeleton-block--heading")}
-          </span>
-        </section>
-        <section class="page-skeleton-grid page-skeleton-grid--categories">
-          ${card("page-skeleton-card--category")}
-          ${card("page-skeleton-card--category")}
-          ${card("page-skeleton-card--category")}
-          ${card("page-skeleton-card--category")}
-          ${card("page-skeleton-card--category")}
-          ${card("page-skeleton-card--category")}
-        </section>
-      </main>
-    `;
-  }
-
   if (kind === "hosts") {
     return `
       ${navMarkup()}
@@ -277,7 +115,7 @@ function templateFor(kind) {
     `;
   }
 
-  if (kind === "app-detail" || kind === "user" || kind === "host-detail") {
+  if (kind === "user" || kind === "host-detail") {
     return `
       ${navMarkup()}
       <main class="page-skeleton-main page-skeleton-main--profile">
@@ -303,15 +141,7 @@ function templateFor(kind) {
           ${kind === "user" ? "" : card("page-skeleton-card--actions")}
         </section>
         ${
-      kind === "app-detail"
-        ? `
-          <section class="page-skeleton-grid page-skeleton-grid--screenshots">
-            ${card("page-skeleton-card--screenshot")}
-            ${card("page-skeleton-card--screenshot")}
-          </section>
-          ${card("page-skeleton-card--reviews")}
-        `
-        : kind === "host-detail"
+      kind === "host-detail"
         ? `
           <section class="page-skeleton-grid page-skeleton-grid--host-detail">
             ${card("page-skeleton-card--detail")}

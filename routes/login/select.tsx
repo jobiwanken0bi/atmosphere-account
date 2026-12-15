@@ -1,6 +1,6 @@
 import { define, type State } from "../../utils.ts";
 import { normalizeSignInHandleHint } from "../../lib/signin-handle.ts";
-import AtmosphereHandle from "../../components/AtmosphereHandle.tsx";
+import PickerAccountRow from "../../components/PickerAccountRow.tsx";
 import SignInForm from "../../islands/SignInForm.tsx";
 import AccountEntryDisclosure from "../../components/AccountEntryDisclosure.tsx";
 import {
@@ -577,33 +577,11 @@ function LoginPickerBody(
               aria-label="Saved accounts"
             >
               {pickerAccounts.map((account) => (
-                <a
-                  href={account.selectionPath}
-                  class="login-picker-account-row"
-                  rel="nofollow"
+                <PickerAccountRow
                   key={account.did}
-                >
-                  <span class="login-picker-avatar" aria-hidden="true">
-                    <span>{account.handle.slice(0, 1).toUpperCase()}</span>
-                    <img
-                      src={`/api/registry/avatar/${
-                        encodeURIComponent(account.did)
-                      }`}
-                      alt=""
-                      width="48"
-                      height="48"
-                      loading="lazy"
-                      decoding="async"
-                    />
-                  </span>
-                  <span class="login-picker-account-copy">
-                    <strong>
-                      <AtmosphereHandle handle={account.handle} />
-                    </strong>
-                    <span>Use this account with {app.appName}</span>
-                  </span>
-                  <span class="login-picker-account-action">Continue</span>
-                </a>
+                  account={account}
+                  appName={app.appName}
+                />
               ))}
             </div>
             <AccountEntryDisclosure open={accountEntryOpen}>

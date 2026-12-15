@@ -58,34 +58,21 @@ Deno.test("host preview cards always show compact account counts", async () => {
 });
 
 Deno.test("host detail orders primary actions before related profiles", async () => {
-  const [hostSource, appSource, styles] = await Promise.all([
+  const [hostSource, styles] = await Promise.all([
     Deno.readTextFile(new URL("./[host].tsx", import.meta.url)),
-    Deno.readTextFile(new URL("../apps/[handle].tsx", import.meta.url)),
     Deno.readTextFile(new URL("../../static/styles.css", import.meta.url)),
   ]);
 
   const signup = hostSource.indexOf("{canOfferSignup && (");
   const explore = hostSource.indexOf("{host.homepageUrl && (");
-  const relatedApp = hostSource.indexOf("{linkedApps.map((app) => (");
   assert(signup >= 0);
   assert(explore > signup);
-  assert(relatedApp > explore);
   assertStringIncludes(hostSource, "primary\n                  />");
   assertStringIncludes(
     styles,
     ".host-detail-hero .profile-hero-action--primary",
   );
-  assertStringIncludes(
-    hostSource,
-    'label={linkedApps.length > 1 ? `${app.name} app` : "App"}',
-  );
-
-  const destinations = appSource.indexOf(
-    "{destinationLinks.map(renderAppAction)}",
-  );
-  const relatedHost = appSource.indexOf("{hostHref && (");
-  assert(destinations >= 0);
-  assert(relatedHost > destinations);
+  assert(!hostSource.includes("getResolvedAppLinksForHost"));
 });
 
 Deno.test("host management uses site-specific copy and labelled controls", async () => {

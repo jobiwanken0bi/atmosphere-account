@@ -32,7 +32,7 @@ Deno.test({
       await db.withTransaction(async (client) => {
         // Temporary tables stay on this connection and disappear at commit.
         // No persistent app data is read or modified, even with a wrong test URL.
-        for (const table of ["login_app", "app_listing"]) {
+        for (const table of ["login_app", "login_profile"]) {
           const statement = schema.match(
             new RegExp(
               `CREATE TABLE IF NOT EXISTS ${table} \\([\\s\\S]*?\\n\\);`,
@@ -73,11 +73,10 @@ Deno.test({
           ]
         ) {
           await client.execute({
-            sql: `INSERT INTO app_listing (
-              id, slug, name, canonical_source, canonical_uri,
-              product_did, updated_at, indexed_at
-            ) VALUES (?, ?, ?, 'atstore', ?, ?, ?, ?)`,
-            args: [id, id, id, uri, did, now, now],
+            sql:
+              `INSERT INTO login_profile (id,name,profile_uri,owner_did,updated_at)
+                 VALUES(?,?,?,?,?)`,
+            args: [id, id, uri, did, now],
           });
         }
         const save = (input: Parameters<typeof upsertLoginAppWithClient>[1]) =>

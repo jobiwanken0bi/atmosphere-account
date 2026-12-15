@@ -31,7 +31,6 @@ const en = {
     hosts: "Hosts",
     apps: "Apps",
     docs: "Docs",
-    exploreComingSoon: "Coming soon",
     protocol: "Protocol",
     account: {
       menuLabel: "Account menu",
@@ -46,14 +45,9 @@ const en = {
       savedAccountHint:
         "You’re signed out. Continue with an account saved on this device.",
       signIn: "Login with Atmosphere",
-      signInHint:
-        "Sign in with your Atmosphere account to publish an app listing.",
       hostedBy: (host: string): string => `Hosted by ${host}`,
       manageAccount: "Manage account",
-      managedProducts: "Manage listings",
-      manageProfile: "Manage app listing",
-      manageReviews: "Your reviews",
-      viewProfile: "View app listing",
+      managedProducts: "Hosts and login",
       signOut: "Sign out",
       avatarAlt: "Account",
       switchHeading: "Switch account",
@@ -365,8 +359,7 @@ const en = {
     links: {
       atProtocol: "AT Protocol",
       exploreHosts: "Hosts",
-      exploreApps: "Apps",
-      exploreAppsTitle: "Coming soon",
+      exploreApps: "Apps on ATStore",
       developerResources: "Developer resources",
       terms: "Terms",
       privacy: "Privacy",
@@ -433,118 +426,12 @@ const en = {
       variantColor: "Color",
       variantBw: "B/W",
     },
-    schemaHeading: "Profile schema",
-    schemaBody:
-      "The registry profile schema is maintained in the open source repo. View the canonical AT Protocol lexicon on Tangled.",
-    viewSchema: "View schema on Tangled",
-    api: {
-      heading: "Profile API",
-      intro:
-        "Pull registry profiles into your app — sign-in flows, discovery, info pages. All endpoints are public, JSON, and cached at the edge. Soft-rate-limited at ~60 requests per minute per IP.",
-      tabs: {
-        profile: "By handle / DID",
-        search: "Search",
-        featured: "Featured",
-      },
-      fields: {
-        profileId: "Handle or DID",
-        searchQuery: "Search query",
-        category: "Category",
-        anyCategory: "Any category",
-        subcategory: "Subcategory",
-        anySubcategory: "Any subcategory",
-        page: "Page",
-        pageSize: "Page size",
-        limit: "Limit",
-      },
-      placeholders: {
-        profileId: "alice.bsky.social  or  did:plc:…",
-        searchQuery: "e.g. photo",
-      },
-      fetch: "Send request",
-      fetching: "Sending…",
-      response: "Response",
-      copy: "Copy",
-      copied: "Copied",
-      errors: {
-        missingId: "Enter a handle or DID first.",
-      },
-      endpointsHeading: "Endpoints",
-      paramsLabel: "Parameters",
-      paramDefault: "default",
-      endpoints: {
-        profile: {
-          method: "GET",
-          path: "/api/registry/profile/:handleOrDid",
-          summary:
-            "Single profile by handle or DID. Public fields only: identity, listing content, avatarUrl, optional iconUrl, verified boolean, and indexing metadata. Does not include moderation or verification workflow fields.",
-          cache: "public, max-age=30, s-maxage=120",
-        },
-        search: {
-          method: "GET",
-          path: "/api/registry/search",
-          summary:
-            "Paginated profile search. Filter by free-text query, category, and subcategory. Returns { profiles, total, page, pageSize } with the same public profile shape as the single-profile endpoint.",
-          params: [
-            { name: "q", desc: "Free-text search query." },
-            {
-              name: "category",
-              desc:
-                "One of app, accountProvider, moderator, infrastructure, developerTool.",
-            },
-            {
-              name: "subcategory",
-              desc: "Subcategory string, e.g. photo or microblog.",
-            },
-            { name: "page", desc: "Page number.", default: "1" },
-            {
-              name: "pageSize",
-              desc: "Results per page (max 48).",
-              default: "24",
-            },
-          ],
-          cache: "public, max-age=10, s-maxage=30",
-        },
-        featured: {
-          method: "GET",
-          path: "/api/registry/featured",
-          summary:
-            "Curated featured list, ordered by position. Returns { profiles } using the same public profile shape as the other read endpoints.",
-          params: [
-            {
-              name: "limit",
-              desc: "Number of profiles to return (max 48).",
-              default: "12",
-            },
-          ],
-          cache: "public, max-age=30, s-maxage=120",
-        },
-        avatar: {
-          method: "GET",
-          path: "/api/registry/avatar/:did",
-          summary:
-            "Avatar bytes for the given DID — proxied + cached from the user’s PDS. Long cache headers; safe to use directly in <img src>.",
-          cache: "public, max-age=3600, s-maxage=86400",
-        },
-        icon: {
-          method: "GET",
-          path: "/api/registry/icon/:did",
-          summary:
-            "Optional vector icon (SVG) provided by the project for developer use — sign-in badges, app showcases, programmatic listings. Sanitised on upload and served with strict CSP + nosniff so it’s safe to embed via <img src>. Returns 404 when the project hasn’t supplied an icon.",
-          cache: "public, max-age=3600, s-maxage=86400",
-        },
-      },
-      schemaHeading: "Schema",
-      schemaBody:
-        "Profiles originate as AT Protocol records; the lexicon below is the canonical on-repo schema. Public HTTP responses add derived fields (avatarUrl, iconUrl, verified) and omit AppView-only moderation and verification workflow data — use the live JSON from the playground as the reference for what the API returns.",
-      downloadLexicon: "Download lexicon (JSON)",
-    },
   },
 
   lottie: {
     logoAlt: "Atmosphere logo",
     networkAlt: "Atmosphere logo surrounded by app icons",
-    exploreApps: "Explore apps",
+    exploreApps: "Explore apps on ATStore",
   },
 
   localeSwitcher: {
@@ -613,233 +500,11 @@ const en = {
     custom: "Link",
   },
 
-  explore: {
-    metaTitle: "Apps",
-    metaDescription: "Discover apps and services in the Atmosphere.",
-    heroEyebrow: "Apps",
-    heroHeadline: "Atmosphere apps, all in one place.",
-    heroSubhead:
-      "Apps in the Atmosphere — built by the community, listed by the people who make them.",
-    searchPlaceholder: "Search apps…",
-    searchSubmit: "Search",
-    appFilterLabel: "Collection",
-    appFilterAll: "All apps",
-    appFilterSubmit: "Apply",
-    clearFilter: "Clear filter",
-    submitYourProject: "Register an app",
-    manageYourProfile: "Manage app listing",
-    featured: "Featured",
-    browseBy: "Browse by",
-    nothingHere: "Nothing here yet.",
-    nothingHereSubtle: "Be the first to add a project in this category.",
-    noMatch: "No apps match your search.",
-    noMatchSubtle:
-      "Try a different search, or clear the filters to see everything.",
-    clearFilters: "Clear filters",
-    viewProfile: "View project page",
-    by: "by",
-    poweredByYou:
-      "Powered by you — every entry is created and signed by the app’s own Atmosphere account.",
-    detail: {
-      openOn: "Open on",
-      lastUpdated: "Last updated",
-      hostedOn: "Account Host",
-      editProfile: "Edit app listing",
-      missingProfile: "We couldn’t find a project page for that handle.",
-      backToExplore: "Back to Apps",
-      categoryLabel: "Category",
-      whatsNew: {
-        heading: "What’s New",
-        empty: "No updates yet.",
-        versionHistory: "Version History",
-        viewCommit: "View commit",
-        readFullUpdate: "Read full update",
-      },
-      notFoundTitle: "404",
-      notFoundBody: "We couldn’t find a project page for that handle.",
-      share: {
-        button: "Share",
-        copyLink: "Copy link",
-        copied: "Link copied",
-        copyFailed: "Couldn’t copy. Long-press the URL bar to copy it.",
-        shareTitle: (name: string) => `${name} on Atmosphere Apps`,
-        bannerAlt: (name: string) => `${name} project banner`,
-      },
-    },
-    create: {
-      eyebrow: "Add to Apps",
-      headline: "Register an app",
-      body:
-        "Sign in with the app’s Atmosphere account. New app listings publish as shared ATStore records so reviews, favorites, and discovery can work across compatible directories.",
-      signInLabel: "Atmosphere handle",
-      handlePlaceholder: "yourhandle.com",
-      signIn: "Login",
-      configError:
-        "OAuth isn’t configured on this deployment yet. Try again shortly.",
-      previewLoading: "Looking up account…",
-      previewNotFound: "No account found for that handle.",
-    },
-    manage: {
-      headline: "Your app listing",
-      subhead:
-        "Your listing appears in Apps and is published as a shared ATStore app record. The form is pre-filled from your Bluesky profile if you have one — change anything you like.",
-      pulledFromBsky: "Pulled in from your Bluesky profile.",
-      publishButton: "Publish app listing",
-      updateButton: "Update app listing",
-      savingButton: "Publishing…",
-      savedToast: "Saved. It’ll appear in Apps shortly.",
-      savedAtstoreToast:
-        "Published to shared records and visible in Atmosphere Apps. Other directories index and review listings independently.",
-      savedAtstorePartialToast:
-        "Published in Atmosphere, but the companion community app profile could not be synced. Publish again to retry.",
-      deleteButton: "Remove from Apps",
-      deletingButton: "Removing…",
-      deletedToast: "Removed from Apps.",
-      statusLiveTitle: "Live in Apps",
-      statusLiveSub: "Your app listing is visible in Atmosphere Apps.",
-      statusInactiveTitle: "Not listed yet",
-      statusInactiveSub:
-        "Publish to add this app listing to Apps. Nothing is shared until you do.",
-      signOut: "Sign out",
-      signedInAs: "Signed in as",
-      viewPublicProfile: "View project page",
-    },
-  },
-
-  forms: {
-    profile: {
-      handleLabel: "Signed in as",
-      nameLabel: "App name",
-      namePlaceholder: "e.g. Bluesky",
-      descriptionLabel: "Short description",
-      descriptionPlaceholder: "What does it do? Who’s it for?",
-      subcategoriesLabel: "App categories (optional)",
-      subcategoriesHint: "Pick up to a few to help people discover your app.",
-      avatarLabel: "App icon",
-      avatarHint: "PNG, JPEG, or WebP. 1MB max. Square works best.",
-      avatarAtstoreHint:
-        "Required for app listings. PNG, JPEG, or WebP. 1MB max. Square works best.",
-      avatarReplace: "Replace icon",
-      avatarRemove: "Remove icon",
-      avatarRequiredForAtstore:
-        "Add an app icon before publishing. Shared ATStore app listings require one.",
-      bannerLabel: "Add banner image",
-      bannerHint:
-        "Optional. Used on your app page and link previews. Recommended 1200×630; PNG, JPEG, or WebP; 3MB max.",
-      bannerReplace: "Replace banner",
-      bannerRemove: "Remove banner",
-      bannerInvalidType: "Banner must be PNG, JPEG, or WebP.",
-      bannerTooLarge: "Banner must be 3MB or smaller.",
-      requiredHint: "Required",
-      avatarTooLarge: "Avatar must be 1MB or smaller.",
-      confirmDelete: "Remove this app listing from Apps?",
-      atmosphereLinks: {
-        sectionLabel: "Atmosphere links",
-        sectionHint: (handle: string): VNode => (
-          <>
-            Toggle which services to show on your page. Links are generated from
-            your handle <strong>@{handle}</strong>.
-          </>
-        ),
-        bskyDescription: "Decentralised social network",
-        tangledDescription: "Social coding platform",
-        supperDescription: "AT Protocol native support page",
-        configureBskyLabel: "Configure Bluesky clients",
-        configureUrlLabel: "Configure URL",
-        usingDefault: "Using default URL",
-        usingOverride: "Using custom URL",
-      },
-      linkOverride: {
-        title: (service: string): string => `${service} URL`,
-        body: (service: string, defaultUrl: string): string =>
-          `By default, ${service} uses your handle (${defaultUrl}). ` +
-          `Override below to point at a specific page or repository instead.`,
-        inputLabel: "Custom URL",
-        placeholder: "https://…",
-        save: "Save",
-        cancel: "Cancel",
-        reset: "Reset to default",
-      },
-      bskyPicker: {
-        title: "Bluesky clients",
-        body:
-          "Pick the client(s) that open when visitors click the Bluesky button on your app listing. Your handle works on all of them — you can show more than one.",
-        empty: "Pick at least one client to keep the Bluesky toggle enabled.",
-        done: "Done",
-        cancel: "Cancel",
-      },
-      mainLink: {
-        sectionLabel: "Web link (optional)",
-        placeholder: "https://yourapp.com",
-        groupHint: "Add at least one destination: Web, iOS, or Android.",
-        required: "Add at least one Web, iOS, or Android link.",
-        invalid: "Web link must be a valid http(s) URL.",
-      },
-      appLinks: {
-        iosLabel: "iOS link (optional)",
-        iosPlaceholder: "https://apps.apple.com/app/…",
-        iosHint: "Add this if your project has an iPhone or iPad app.",
-        iosInvalid: "iOS link must be a valid http(s) URL.",
-        androidLabel: "Android link (optional)",
-        androidPlaceholder: "https://play.google.com/store/apps/details?id=…",
-        androidHint: "Add this if your project has an Android app.",
-        androidInvalid: "Android link must be a valid http(s) URL.",
-      },
-      screenshots: {
-        sectionLabel: "Screenshots",
-        hint: "Optional. Add up to 4 PNG, JPEG, or WebP screenshots, 5MB each.",
-        upload: "Add screenshots",
-        addMore: "Add more screenshots",
-        invalidType: "Screenshots must be PNG, JPEG, or WebP images.",
-        tooLarge: "Each screenshot must be 5MB or smaller.",
-        maxReached: "You can add up to 4 screenshots.",
-        added: (n: number) =>
-          `${n} screenshot${
-            n === 1 ? "" : "s"
-          } ready. Click Update app listing to save.`,
-        partialAdded: (added: number, skipped: number) =>
-          `${added} screenshot${added === 1 ? "" : "s"} ready. ${skipped} file${
-            skipped === 1 ? " was" : "s were"
-          } skipped because screenshots must be PNG, JPEG, or WebP and 5MB or smaller.`,
-        noneAdded:
-          "No screenshots were added. Use PNG, JPEG, or WebP images that are 5MB or smaller.",
-        removeAriaLabel: (n: number) => `Remove screenshot ${n}`,
-      },
-      customLinks: {
-        sectionLabel: "Custom links",
-        addButton: "Add custom link",
-        labelPlaceholder: "Label",
-        urlPlaceholder: "https://…",
-        urlInvalid: "Custom link URLs must be valid http(s) URLs.",
-        removeAriaLabel: "Remove link",
-      },
-      profileUpdates: {
-        eyebrow: "What’s New",
-        title: "App updates",
-        body:
-          "Post release notes for your app. Updates use Standard.site records so they can appear here and in ATStore.",
-        titleLabel: "Update title",
-        titlePlaceholder: "e.g. New beta release",
-        versionLabel: "Version (optional)",
-        versionPlaceholder: "e.g. 1.2.0",
-        notesLabel: "Update notes",
-        notesPlaceholder: "What’s changed?",
-        commitLabel: "Tangled commit link (optional)",
-        commitPlaceholder: "https://tangled.org/…",
-        publishButton: "Publish update",
-        updateButton: "Update note",
-        saving: "Saving…",
-        saved: "Update saved.",
-        saveError: "Could not save update.",
-        delete: "Delete",
-        deleting: "Deleting…",
-        deleted: "Update deleted.",
-        deleteError: "Could not delete update.",
-        edit: "Edit",
-        cancelEdit: "Cancel edit",
-        confirmDelete: "Delete this update?",
-      },
-    },
+  signin: {
+    signInLabel: "Atmosphere handle",
+    handlePlaceholder: "yourhandle.com",
+    previewLoading: "Looking up account…",
+    previewNotFound: "No account found for that handle.",
   },
 
   /**
@@ -851,20 +516,13 @@ const en = {
     errorPrefix: "Error",
     overview: {
       headline: "Admin",
-      subhead: "Verify projects, triage reports, and curate the featured rail.",
+      subhead:
+        "Review login identities and manage access to archived project media.",
       iconAccessTitle: "Verification requests",
       iconAccessBody:
-        "Projects asking to be verified — grants a checkmark on their listing and unlocks SVG icon uploads for the developer API.",
-      reportsTitle: "Open reports",
-      reportsBody: "User-submitted reports against profiles in Explore.",
-      reviewReportsTitle: "Review reports",
-      reviewReportsBody: "Reports against user reviews and ratings.",
-      featuredTitle: "Featured",
-      featuredBody:
-        "Curate the projects that appear in the featured rail at the top of Explore.",
+        "Review project requests for access to the developer icon API.",
       takedownsTitle: "Taken down",
-      takedownsBody:
-        "Profiles removed from Explore. Restorable at any time — the user’s PDS record is untouched.",
+      takedownsBody: "Manage visibility for archived profiles and their media.",
     },
     statusBadge: {
       pending: "Pending review",
@@ -905,266 +563,17 @@ const en = {
       emailLabel: "Contact email",
       viewProfile: "View project page",
     },
-    reports: {
-      headline: "Open reports",
-      subhead:
-        "Reports submitted against Explore profiles. Mark actioned or dismiss to close the report; take down to remove the profile from Explore (auto-resolves all other reports against it).",
-      empty: "No open reports.",
-      action: "Mark actioned",
-      dismiss: "Dismiss",
-      takedown: "Take down profile",
-      takedownPrompt:
-        "Take this profile down. Why? (saved with the takedown record)",
-      takedownDoneLabel: "Taken down",
-      actionedLabel: "Actioned",
-      dismissedLabel: "Dismissed",
-      noteLabel: "Notes (optional)",
-      notePlaceholder: "What did you do?",
-      reasonLabel: "Reason",
-      reporterLabel: "Reporter",
-      anonymousReporter: "Anonymous",
-      detailsLabel: "Details",
-      submittedAt: "Submitted",
-      reasons: {
-        not_a_project: "Not a project",
-        harmful: "Harmful or hateful",
-        impersonation: "Impersonation",
-        spam: "Spam",
-        other: "Other",
-      },
-    },
-    reviewReports: {
-      headline: "Review reports",
-      subhead:
-        "Reports submitted against user reviews. Hide or remove a review to close the report, or dismiss reports that don’t need action.",
-      empty: "No open review reports.",
-      action: "Mark actioned",
-      dismiss: "Dismiss",
-      hide: "Hide review",
-      remove: "Remove review",
-      restore: "Restore review",
-      actionedLabel: "Actioned",
-      dismissedLabel: "Dismissed",
-      hiddenLabel: "Hidden",
-      removedLabel: "Removed",
-      restoredLabel: "Restored",
-      notePlaceholder: "What did you do?",
-      reasonLabel: "Reason",
-      reporterLabel: "Reporter",
-      reviewerLabel: "Reviewer",
-      detailsLabel: "Details",
-      reviewLabel: "Review",
-      submittedAt: "Submitted",
-      reasons: {
-        harmful: "Harmful or hateful",
-        spam: "Spam",
-        off_topic: "Off-topic",
-        other: "Other",
-      },
-    },
     takedowns: {
       headline: "Taken-down profiles",
       subhead:
-        "Profiles currently hidden from Explore and the public registry API. Restore returns them to /explore immediately. The user’s PDS record is never touched.",
+        "These profiles are hidden from the public media API. Restoring a profile keeps the original PDS record intact.",
       empty: "No profiles are currently taken down.",
       reasonLabel: "Reason",
       byLabel: "Taken down by",
       atLabel: "Taken down on",
       restore: "Restore",
-      confirmRestore:
-        "Restore this profile? It will reappear in Explore immediately.",
+      confirmRestore: "Restore public access to this profile’s media?",
       restored: "Restored",
-    },
-    featured: {
-      headline: "Curate featured",
-      subhead:
-        "Pick the projects that appear in the featured rail. Drag to reorder. Save & publish writes the canonical record on the Atmosphere account’s PDS.",
-      saveAndPublish: "Save & publish",
-      saving: "Publishing…",
-      saved: "Published.",
-      filterPlaceholder: "Filter by name, handle, or DID…",
-      featuredHeading: "Featured (in order)",
-      candidatesHeading: "All projects",
-      empty: "No projects in the registry yet.",
-      moveUp: "Move up",
-      moveDown: "Move down",
-      remove: "Remove",
-      add: "Feature",
-      badgesLabel: "Badges",
-      badgeVerified: "Verified",
-      badgeOfficial: "Official",
-    },
-  },
-
-  /**
-   * Banner shown on /explore/manage when the owner’s profile has been
-   * taken down by an admin. Explains the state and surfaces the
-   * recorded reason; the Publish button below also returns 403 from
-   * the API so the user gets a consistent message either way.
-   */
-  manageTakedown: {
-    title: "Your profile has been removed from Explore",
-    body:
-      "An Atmosphere admin took your profile down. Updates won’t be published until it’s restored. The record on your PDS is untouched — you can delete it from your PDS at any time.",
-    reasonLabel: "Reason given",
-  },
-
-  /**
-   * User-facing report flow on /explore/<handle>. The button mounts
-   * the modal; modal handles submission to /api/registry/profile/:id/report.
-   */
-  report: {
-    button: "Report profile",
-    buttonShort: "Report",
-    modalTitle: "Report this profile",
-    modalBody:
-      "Tell this directory about a problem with this profile. Reports are anonymous unless you’re signed in.",
-    reasonLabel: "What’s wrong?",
-    detailsLabel: "Add details (optional)",
-    detailsPlaceholder: "Anything we should know?",
-    submit: "Send report",
-    submitting: "Sending…",
-    cancel: "Cancel",
-    done: "Close",
-    sentTitle: "Report sent",
-    sentBody: "Thanks. An admin will review it shortly.",
-    duplicate:
-      "You’ve already submitted this report recently. We’ll review the existing one.",
-    error: "Couldn’t send the report. Please try again.",
-    reasons: {
-      not_a_project: "Not a real project",
-      harmful: "Harmful or hateful content",
-      impersonation: "Impersonating someone",
-      spam: "Spam",
-      other: "Other",
-    },
-  },
-
-  accountType: {
-    title: "How will you use Atmosphere?",
-    body: (handle: string): string =>
-      `You’re signed in as @${handle}. Choose whether this account represents you as a person or a project you want listed in Explore.`,
-    userTitle: "I’m a user",
-    userBody: "Use this account to review and like apps.",
-    projectTitle: "I’m a project",
-    projectBody:
-      "Create and manage a public project profile in Explore with app links, screenshots, and developer details.",
-  },
-
-  accountReviews: {
-    eyebrow: "Reviews",
-    headline: "Your reviews",
-    subhead: (handle: string): string => `Reviews written from @${handle}.`,
-    reviewsHeading: "Review history",
-    empty: "You haven’t reviewed any apps yet.",
-    explore: "Browse apps",
-    viewProject: "View app",
-    delete: "Delete review",
-    confirmDelete: "Delete this review? This can’t be undone.",
-    deleting: "Deleting…",
-    deleted: "Review deleted.",
-    error: "Couldn’t update the review",
-  },
-
-  reviews: {
-    summary: {
-      heading: "Ratings & Reviews",
-      threshold: (count: number, needed: number): string =>
-        count === 0
-          ? "Ratings appear after 5 reviews."
-          : `${count} review${
-            count === 1 ? "" : "s"
-          } so far. ${needed} more until the average rating appears.`,
-      average: (rating: string, count: number): string =>
-        `${rating} average from ${count} review${count === 1 ? "" : "s"}`,
-      distributionLabel: (stars: number, count: number): string =>
-        `${count} ${stars}-star review${count === 1 ? "" : "s"}`,
-    },
-    composer: {
-      heading: "Write a review",
-      modalBody: "Rate this app and add a short note for other people.",
-      ownerNote: "You can’t review your own app.",
-      ratingLabel: "Rating",
-      bodyLabel: "Review (optional)",
-      bodyPlaceholder: "What should other people know?",
-      charsRemaining: (n: number): string => `${n} characters remaining`,
-      charsRemainingSuffix: "characters remaining",
-      submit: "Post review",
-      update: "Update review",
-      submitting: "Saving…",
-      delete: "Delete review",
-      cancel: "Cancel",
-      saved: "Review saved.",
-      deleted: "Review deleted.",
-      error: "Couldn’t save the review. Please try again.",
-    },
-    list: {
-      heading: "Reviews",
-      empty: "No reviews yet.",
-      reviewerFallback: "Atmosphere user",
-      edited: "edited",
-      ownerResponse: "Developer response",
-    },
-    app: {
-      sharedRecordPending:
-        "Reviews will be available after this app moves to the shared app record.",
-      likeCount: (count: number): string =>
-        `${count.toLocaleString()} like${count === 1 ? "" : "s"}`,
-      like: {
-        like: "Like",
-        unlike: "Unlike this app",
-        signIn: "Login with Atmosphere to like this app",
-        signInTitle: "Login with Atmosphere",
-        signInBody:
-          "Choose the Atmosphere account that will save this app. We’ll only request permission to create or remove its AT Store favorite record.",
-        cancel: "Cancel",
-        error: "Couldn’t update your like. Please try again.",
-        countOne: "{count} like",
-        countMany: "{count} likes",
-      },
-      sort: {
-        label: "Review sorting",
-        newest: "Newest",
-        highest: "Highest",
-        lowest: "Lowest",
-        sorting: "Sorting reviews…",
-        error: "Could not sort reviews.",
-      },
-      stars: "stars",
-    },
-    report: {
-      button: "Report review",
-      modalTitle: "Report this review",
-      modalBody: "Tell this directory about a problem with this review.",
-      reasonLabel: "What’s wrong?",
-      detailsLabel: "Add details (optional)",
-      detailsPlaceholder: "Anything we should know?",
-      submit: "Send report",
-      submitting: "Sending…",
-      cancel: "Cancel",
-      done: "Close",
-      sentTitle: "Report sent",
-      sentBody: "Thanks. We’ll review it shortly.",
-      signInRequired: "Use Login with Atmosphere to report reviews.",
-      error: "Couldn’t send the report. Please try again.",
-      reasons: {
-        harmful: "Harmful or hateful content",
-        spam: "Spam",
-        off_topic: "Off-topic or not useful",
-        other: "Other",
-      },
-    },
-    response: {
-      button: "Respond as developer",
-      updateButton: "Edit developer response",
-      deleteButton: "Delete response",
-      confirmDelete: "Delete this developer response? This can’t be undone.",
-      bodyLabel: "Developer response",
-      placeholder: "Add a short developer response…",
-      submit: "Save response",
-      submitting: "Saving…",
-      cancel: "Cancel",
-      error: "Couldn’t save the response",
     },
   },
 

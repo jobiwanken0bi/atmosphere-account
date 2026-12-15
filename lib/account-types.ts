@@ -1,8 +1,4 @@
-/**
- * App-level account classification. A signed-in DID can be a normal
- * user (reviewing projects) or a project account (publishing a registry
- * profile). The choice is local to this AppView.
- */
+/** Legacy account classification. Login identity is maintained separately. */
 import { withDb } from "./db.ts";
 import { DEFAULT_BSKY_CLIENT_ID, getBskyClient } from "./bsky-clients.ts";
 import { getProfileByDid } from "./registry.ts";

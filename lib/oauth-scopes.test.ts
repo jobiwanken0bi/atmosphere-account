@@ -1,5 +1,9 @@
-import { assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
 import {
+  assertEquals,
+  assertThrows,
+} from "https://deno.land/std@0.224.0/assert/mod.ts";
+import {
+  assertCurrentOAuthScope,
   DEFAULT_OAUTH_SCOPE,
   hasOAuthCapabilities,
   IDENTITY_OAUTH_SCOPE,
@@ -17,49 +21,26 @@ import {
 Deno.test("OAuth defaults to identity-only while metadata advertises the maximum", () => {
   assertEquals(DEFAULT_OAUTH_SCOPE, "atproto");
   assertEquals(IDENTITY_OAUTH_SCOPE, "atproto");
-  const metadataTokens = scopeTokens(OAUTH_CLIENT_METADATA_SCOPE);
+  assertEquals(scopeTokens(OAUTH_CLIENT_METADATA_SCOPE), [
+    "atproto",
+    "repo:account.atmosphere.host.profile",
+    "repo:account.atmosphere.host.service",
+    "blob:image/*",
+  ]);
   assertEquals(
-    metadataTokens.includes(
-      "include:fyi.atstore.authThirdPartyReviews",
-    ),
-    true,
-  );
-  assertEquals(
-    metadataTokens.includes("include:fyi.atstore.authBasic"),
-    true,
-  );
-  assertEquals(
-    metadataTokens.includes(
-      "repo:account.atmosphere.host.service",
-    ),
-    true,
-  );
-  assertEquals(metadataTokens.includes("blob:image/*"), true);
-  assertEquals(
-    metadataTokens.includes(
-      "repo:site.standard.document?action=create&action=update&action=delete",
-    ),
-    true,
+    scopeForCapabilities(["identity"], LEGACY_OAUTH_SCOPE),
+    "atproto",
   );
   assertEquals(
-    metadataTokens.some((token) =>
-      token.includes("com.atmosphereaccount.registry.update") ||
-      token.includes("com.atmosphereaccount.registry.fullPermissions")
-    ),
-    true,
-    "the rollout ceiling must accept both independently deployed runtimes",
+    scopeForCapabilities(["host", "media"], LEGACY_OAUTH_SCOPE),
+    OAUTH_CLIENT_METADATA_SCOPE,
   );
-  const currentUpdateRequest = scopeTokens(
-    scopeForCapabilities(["app_updates"]),
+  assertThrows(() => assertCurrentOAuthScope(LEGACY_OAUTH_SCOPE));
+  assertThrows(() => assertCurrentOAuthScope("atproto repo:*"));
+  assertThrows(() =>
+    assertCurrentOAuthScope("atproto include:fyi.atstore.authBasic")
   );
-  assertEquals(
-    currentUpdateRequest.some((token) =>
-      token.includes("com.atmosphereaccount.registry.update") ||
-      token.includes("com.atmosphereaccount.registry.fullPermissions")
-    ),
-    false,
-    "current authorization requests must not revive retired permissions",
-  );
+  assertCurrentOAuthScope(OAUTH_CLIENT_METADATA_SCOPE);
 });
 
 Deno.test("capability parser rejects raw or unknown browser values", () => {
@@ -81,10 +62,11 @@ Deno.test("review scope is narrow and media remains opt-in", () => {
   assertEquals(hasOAuthCapabilities(scope, ["media"]), false);
 });
 
-Deno.test("scope upgrades retain existing capabilities without using metadata maximum", () => {
+Deno.test("host upgrades drop directory grants and request only the selected capabilities", () => {
   const app = scopeForCapabilities(["app"]);
   const upgraded = scopeForCapabilities(["host"], app);
-  assertEquals(hasOAuthCapabilities(upgraded, ["app", "host"]), true);
+  assertEquals(hasOAuthCapabilities(upgraded, ["host"]), true);
+  assertEquals(hasOAuthCapabilities(upgraded, ["app"]), false);
   assertEquals(hasOAuthCapabilities(upgraded, ["review", "favorite"]), false);
   assertEquals(scopeTokens(upgraded).includes("blob:image/*"), false);
   assertEquals(
@@ -117,20 +99,13 @@ Deno.test("What's New upgrades translate deprecated legacy grants without losing
   const updateScope = scopeForCapabilities(["app_updates"], LEGACY_OAUTH_SCOPE);
   const tokens = scopeTokens(updateScope);
 
+  // Historical grants are still readable for old callbacks, but are outside
+  // this client's live authorization ceiling.
   assertEquals(
     scopeCoversScope(OAUTH_CLIENT_METADATA_SCOPE, updateScope),
-    true,
-    "the metadata ceiling must cover every retained upgrade permission",
+    false,
   );
-  const metadataTokens = new Set(scopeTokens(OAUTH_CLIENT_METADATA_SCOPE));
-  for (const token of tokens) {
-    assertEquals(
-      metadataTokens.has(token),
-      true,
-      `the authorization server requires exact metadata membership for ${token}`,
-    );
-  }
-
+  assertThrows(() => assertCurrentOAuthScope(updateScope));
   assertEquals(
     tokens.some((token) =>
       token.split("?", 1)[0] ===

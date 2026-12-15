@@ -363,15 +363,6 @@ function SignedInMenu(
           >
             {t.manageAccount}
           </a>
-          <a
-            href="/account/reviews"
-            class="account-menu-item"
-            onClick={() => {
-              open.value = false;
-            }}
-          >
-            {t.manageReviews}
-          </a>
           {appsHostsHref && (
             <a
               href={appsHostsHref}

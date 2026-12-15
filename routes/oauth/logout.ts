@@ -13,7 +13,7 @@ async function handle(ctx: { req: Request; url: URL }): Promise<Response> {
   if (proxied) return proxied;
 
   await destroySession(ctx.req);
-  const headers = new Headers({ location: "/apps" });
+  const headers = new Headers({ location: "/" });
   headers.append("set-cookie", clearSessionCookie());
   return new Response(null, {
     status: 303,

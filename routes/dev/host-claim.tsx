@@ -1,7 +1,7 @@
 import Footer from "../../components/Footer.tsx";
 import Nav from "../../components/Nav.tsx";
 import { buildAccountMenuProps } from "../../lib/account-menu-props.ts";
-import { getManagedAppListingByAccountDid } from "../../lib/app-directory.ts";
+import { getManagedAppListingByAccountDid } from "../../lib/legacy-app-bindings.ts";
 import { createBoundAppHostLinkIntent } from "../../lib/app-host-link-intent.ts";
 import {
   activateDevHostClaimAccount,

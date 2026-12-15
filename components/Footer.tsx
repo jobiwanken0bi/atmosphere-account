@@ -1,3 +1,4 @@
+import { ATSTORE_URL } from "../lib/app-discovery.ts";
 import { useT } from "../i18n/mod.ts";
 import LocaleSwitcher from "./LocaleSwitcher.tsx";
 
@@ -31,7 +32,7 @@ export default function Footer({ variant = "default" }: FooterProps = {}) {
           }}
         />
         {!compact && <p class="text-subsection mb-3">{t.footer.tagline}</p>}
-        <div class="footer-links">
+        <nav class="footer-links" aria-label="Footer">
           <a
             href="https://atproto.com"
             target="_blank"
@@ -39,16 +40,16 @@ export default function Footer({ variant = "default" }: FooterProps = {}) {
           >
             {t.footer.links.atProtocol}
           </a>
-          {
-            /* Hide on the explore section — visitors are already there,
-            * so the link would just point at the page they're on. */
-          }
           {!compact && <a href="/hosts">{t.footer.links.exploreHosts}</a>}
-          {!compact && <a href="/apps">{t.footer.links.exploreApps}</a>}
+          {!compact && (
+            <a href={ATSTORE_URL} rel="noreferrer">
+              {t.footer.links.exploreApps}
+            </a>
+          )}
           <a href="/docs">Docs</a>
           <a href="/terms">{t.footer.links.terms}</a>
           <a href="/privacy">{t.footer.links.privacy}</a>
-        </div>
+        </nav>
         {!compact && <p class="footer-quote">{t.footer.quote()}</p>}
         <a href="#page-top" class="back-to-top mt-4">
           <svg

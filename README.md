@@ -4,10 +4,10 @@
 [![CodeQL](https://github.com/jobiwanken0bi/atmosphere-account/actions/workflows/codeql.yml/badge.svg)](https://github.com/jobiwanken0bi/atmosphere-account/actions/workflows/codeql.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 
-Atmosphere Account is an open-source account, app-directory, host-registry, and
-login interoperability service for the AT Protocol ecosystem. It provides the
-shared "Login with Atmosphere" account picker without becoming an OAuth token
-broker or taking control away from a user's account host.
+Atmosphere Account is an open-source account, host-registry, and login
+interoperability service for the AT Protocol ecosystem. It provides the shared
+"Login with Atmosphere" account picker without becoming an OAuth token broker or
+taking control away from a user's account host.
 
 - **Live site:** [atmosphereaccount.com](https://atmosphereaccount.com)
 - **Login picker:**
@@ -25,7 +25,10 @@ marked draft may still change before publication.
 
 - A Fresh/Deno public website and hosted account picker.
 - A signed account-selection handoff with server-side verification helpers.
-- An Atmosphere app directory, reviews, profiles, and shared-record tooling.
+- Owner-managed login identities and exact callback registration in
+  [Developer settings](https://atmosphereaccount.com/account/developer/apps).
+- Direct links to [ATStore](https://atstore.fyi/) for app discovery. The picker
+  and host indexer work independently of ATStore.
 - A host directory with relay-based PDS inventory and conformance badges.
 - A Railway appview, Jetstream indexer, and scheduled PDS inventory importer.
 - Mock-host, conformance, OAuth, plain HTML, Fresh, and Next.js examples.

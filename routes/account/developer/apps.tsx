@@ -2,8 +2,8 @@ import Nav from "../../../components/Nav.tsx";
 import Footer from "../../../components/Footer.tsx";
 import AtmosphereHandle from "../../../components/AtmosphereHandle.tsx";
 import ConfirmedActionForm from "../../../islands/ConfirmedActionForm.tsx";
-import type { FreshContext } from "fresh";
-import { define, type State } from "../../../utils.ts";
+
+import { define } from "../../../utils.ts";
 import { proxyAppviewPageResponse } from "../../../lib/appview-client.ts";
 import { buildAccountMenuProps } from "../../../lib/account-menu-props.ts";
 import {
@@ -24,11 +24,11 @@ import {
   RequestBodyTooLargeError,
 } from "../../../lib/security.ts";
 import { enforceDurableRateLimit } from "../../../lib/rate-limit.ts";
+import { type AccountHost } from "../../../lib/account-hosts.ts";
 import {
-  type AccountHost,
-  listManagedAccountHosts,
-} from "../../../lib/account-hosts.ts";
-import { developerAppAccessRedirect } from "../../../lib/developer-app-access.ts";
+  type IdentityFields,
+  saveDeveloperIdentity,
+} from "../../../lib/developer-app-access.ts";
 import { developerAuthorizationHref } from "../../../lib/oauth-entry-context.ts";
 import {
   loginEnvironmentLabel,
@@ -54,18 +54,14 @@ interface DeveloperAppsPageProps {
   values: DeveloperAppFormValues;
   error: string | null;
   saved: boolean;
+  identitySaved?: boolean;
   deleted?: boolean;
 }
-
-export type DeveloperAccessRecoveryReason =
-  | "no_app"
-  | "host_only"
-  | "ambiguous";
 
 interface DeveloperAccessRecoveryProps {
   account: ReturnType<typeof buildAccountMenuProps>;
   handle: string;
-  reason?: DeveloperAccessRecoveryReason;
+
   orphanApps?: LoginApp[];
   deleted?: boolean;
 }
@@ -82,24 +78,35 @@ export const handler = define.handlers({
     const user = ctx.state.user;
     if (!user) return redirectToSignin(ctx.url);
 
-    const accessResponse = await developerAccessResponse(
-      ctx,
-      user.handle,
-    ).catch(() => appviewUnavailable());
-    if (accessResponse) return accessResponse;
-
     let profile: LoginAppProfile | null;
     try {
       profile = await getLoginAppProfileForOwner(user.did);
-    } catch (error) {
-      return error instanceof LoginRequestError
-        ? await developerAccessResponse(ctx, user.handle, error).catch(() =>
-          appviewUnavailable()
-        ) ?? appviewUnavailable()
-        : appviewUnavailable();
+      if (!profile) {
+        const orphanApps = await listRecoverableLoginAppsForOwner(user.did);
+        if (orphanApps.length) {
+          return ctx.render(
+            <DeveloperAccessRecovery
+              account={buildAccountMenuProps(ctx.state)}
+              handle={user.handle}
+              orphanApps={orphanApps}
+              deleted={ctx.url.searchParams.get("deleted") === "1"}
+            />,
+          );
+        }
+      }
+      if (!profile || ctx.url.searchParams.get("identity") === "edit") {
+        return ctx.render(
+          <LoginIdentityEditor
+            account={buildAccountMenuProps(ctx.state)}
+            handle={user.handle}
+            profile={profile}
+            deleted={ctx.url.searchParams.get("deleted") === "1"}
+          />,
+        );
+      }
+    } catch {
+      return appviewUnavailable();
     }
-    if (!profile) return appviewUnavailable();
-
     let apps: LoginApp[];
     try {
       apps = await listLoginAppsForOwner(user.did, profile);
@@ -122,6 +129,7 @@ export const handler = define.handlers({
         values={emptyValues()}
         error={null}
         saved={ctx.url.searchParams.get("saved") === "1"}
+        identitySaved={ctx.url.searchParams.get("identity") === "saved"}
         deleted={ctx.url.searchParams.get("deleted") === "1"}
       />,
     );
@@ -186,24 +194,58 @@ export const handler = define.handlers({
       });
     }
 
-    const accessResponse = await developerAccessResponse(
-      ctx,
-      user.handle,
-    ).catch(() => appviewUnavailable());
-    if (accessResponse) return accessResponse;
-
     let profile: LoginAppProfile | null;
     try {
       profile = await getLoginAppProfileForOwner(user.did);
-    } catch (error) {
-      return error instanceof LoginRequestError
-        ? await developerAccessResponse(ctx, user.handle, error).catch(() =>
-          appviewUnavailable()
-        ) ?? appviewUnavailable()
-        : appviewUnavailable();
+    } catch {
+      return appviewUnavailable();
     }
-    if (!profile) return appviewUnavailable();
-
+    if (formText(form, "action") === "identity") {
+      const fields = {
+        owner: formText(form, "owner"),
+        version: formText(form, "identity_version"),
+        name: formText(form, "name"),
+        homepage: formText(form, "homepage"),
+        logo: formText(form, "logo"),
+      };
+      try {
+        await saveDeveloperIdentity(user.did, fields);
+        return new Response(null, {
+          status: 303,
+          headers: {
+            location: "/account/developer/apps?identity=saved",
+            "cache-control": "no-store",
+          },
+        });
+      } catch (error) {
+        if (!(error instanceof LoginRequestError)) return appviewUnavailable();
+        if (error.status === 409) {
+          return recoveryActionError(error.message, 409);
+        }
+        return ctx.render(
+          <LoginIdentityEditor
+            account={buildAccountMenuProps(ctx.state)}
+            handle={user.handle}
+            profile={profile}
+            fields={fields}
+            error={error.message}
+          />,
+          { status: error.status },
+        );
+      }
+    }
+    if (!profile) {
+      return recoveryActionError("Set up your login identity first.", 409);
+    }
+    if (
+      formText(form, "owner") !== user.did ||
+      formText(form, "identity_version") !== String(profile.updatedAt)
+    ) {
+      return recoveryActionError(
+        "The managing account or login identity changed. Reload your developer settings before adding a client.",
+        409,
+      );
+    }
     const values = valuesFromForm(form);
     try {
       await registerLoginAppForOwner(user.did, {
@@ -269,6 +311,7 @@ export function DeveloperAppsPage(
     values,
     error,
     saved,
+    identitySaved,
     deleted = false,
   }: DeveloperAppsPageProps,
 ) {
@@ -276,13 +319,13 @@ export function DeveloperAppsPage(
     <div id="page-top">
       <div class="content-layer">
         <Nav account={account} />
-        <section
+        <main
           id="main-content"
           class="account-home-section account-dashboard-section"
         >
           <div class="container account-dashboard-container">
             <a
-              href="/account/apps-hosts#managed-apps"
+              href="/account"
               class="account-dashboard-text-link"
             >
               <span aria-hidden="true">←</span> Back
@@ -295,8 +338,7 @@ export function DeveloperAppsPage(
                 <h1 class="text-section">Login with Atmosphere</h1>
                 <p class="text-body mt-2">
                   Configure client IDs and exact return URLs for{" "}
-                  {profile.name}. Its public identity comes from the app
-                  profile.
+                  {profile.name}. All environments share one login identity.
                 </p>
               </div>
             </header>
@@ -307,6 +349,12 @@ export function DeveloperAppsPage(
                 class="glass account-developer-form"
                 data-submit-once="true"
               >
+                <input type="hidden" name="owner" value={profile.did} />
+                <input
+                  type="hidden"
+                  name="identity_version"
+                  value={profile.updatedAt}
+                />
                 <div class="account-dashboard-section-head account-developer-form-head">
                   <div>
                     <p class="text-eyebrow">Add environment</p>
@@ -318,13 +366,24 @@ export function DeveloperAppsPage(
                   </div>
                 </div>
 
+                {identitySaved && (
+                  <p
+                    role="status"
+                    class="profile-form-status profile-form-status--ok"
+                  >
+                    Login identity saved.
+                  </p>
+                )}
                 {saved && (
                   <p class="profile-form-status profile-form-status--ok">
                     Login environment added.
                   </p>
                 )}
                 {error && (
-                  <p class="profile-form-status profile-form-status--error">
+                  <p
+                    role="alert"
+                    class="profile-form-status profile-form-status--error"
+                  >
                     {error}
                   </p>
                 )}
@@ -428,7 +487,7 @@ export function DeveloperAppsPage(
                 )}
             </section>
           </div>
-        </section>
+        </main>
         <Footer variant="compact" />
       </div>
     </div>
@@ -439,31 +498,25 @@ export function DeveloperAccessRecovery(
   {
     account,
     handle,
-    reason = "no_app",
+
     orphanApps = [],
     deleted = false,
   }: DeveloperAccessRecoveryProps,
 ) {
-  const ambiguous = reason === "ambiguous";
-  const heading = ambiguous
-    ? "Developer settings need one app"
-    : "These login environments are unlinked";
-  const message = reason === "host_only"
-    ? "This account manages a host but not an app. These older login environments cannot be used here; remove the ones you no longer need, or switch to the app account they belong to."
-    : ambiguous
-    ? "This account has multiple legacy app profiles, so Developer settings cannot safely choose one. Resolve those profiles, or switch to the app account that owns these environments."
-    : "This account does not have an app profile. These older login environments cannot be used here; remove the ones you no longer need, or switch to the app account they belong to.";
+  const heading = "These login environments are unlinked";
+  const message =
+    "We could not verify the original identity for these client IDs. Contact support to restore access, or remove unused environments before setting up a new identity.";
   return (
     <div id="page-top">
       <div class="content-layer">
         <Nav account={account} />
-        <section
+        <main
           id="main-content"
           class="account-home-section account-dashboard-section"
         >
           <div class="container account-dashboard-container">
             <a
-              href={reason === "no_app" ? "/account" : "/account/apps-hosts"}
+              href="/account"
               class="account-dashboard-text-link"
             >
               <span aria-hidden="true">←</span> Back
@@ -482,10 +535,10 @@ export function DeveloperAccessRecovery(
               </div>
               <div class="account-dashboard-empty-actions">
                 <a
-                  href={ambiguous ? "/account/apps-hosts" : "/apps"}
+                  href="/account"
                   class="profile-form-button-primary"
                 >
-                  {ambiguous ? "Manage listings" : "Back to Apps"}
+                  Back to account
                 </a>
                 <form method="post" action="/oauth/add-account">
                   <input
@@ -514,10 +567,8 @@ export function DeveloperAccessRecovery(
                     <p class="text-eyebrow">Cleanup</p>
                     <h2>Unlinked login environments</h2>
                     <p>
-                      These client IDs cannot be used until this account has one
-                      unambiguous app profile. Resolve the app profile to relink
-                      them automatically, or remove environments you no longer
-                      need.
+                      Removing an environment also removes its saved
+                      connections.
                     </p>
                   </div>
                   <span class="account-home-pill">
@@ -577,7 +628,7 @@ export function DeveloperAccessRecovery(
               </section>
             )}
           </div>
-        </section>
+        </main>
         <Footer variant="compact" />
       </div>
     </div>
@@ -589,7 +640,7 @@ function AppProfileIdentity(
 ) {
   return (
     <section class="glass account-developer-state-card">
-      <p class="text-eyebrow">App profile</p>
+      <p class="text-eyebrow">Login identity</p>
       <div class="account-developer-profile-identity">
         <AppProfileMark profile={profile} />
         <div>
@@ -598,8 +649,8 @@ function AppProfileIdentity(
         </div>
       </div>
       <p class="account-developer-review-copy">
-        The picker uses this name, homepage, and logo for every environment.
-        Edit them once in the app profile.
+        The picker uses this name, homepage, and logo for every environment. You
+        can update them here.
       </p>
       <dl class="account-developer-app-details">
         <div>
@@ -609,20 +660,12 @@ function AppProfileIdentity(
           </dd>
         </div>
       </dl>
-      <div class="account-developer-card-actions">
-        <a
-          href={`/apps/manage?app=${encodeURIComponent(profile.listingId)}`}
-          class="account-dashboard-text-link"
-        >
-          Edit app profile
-        </a>
-        <a
-          href={`/apps/${encodeURIComponent(profile.slug)}`}
-          class="account-dashboard-text-link"
-        >
-          View profile
-        </a>
-      </div>
+      <a
+        href="/account/developer/apps?identity=edit"
+        class="account-dashboard-text-link"
+      >
+        Edit login identity
+      </a>
     </section>
   );
 }
@@ -730,48 +773,153 @@ function LoginEnvironmentCard({ app }: { app: LoginApp }) {
   );
 }
 
-async function developerAccessResponse(
-  ctx: FreshContext<State>,
-  handle: string,
-  error?: unknown,
-): Promise<Response | null> {
-  const redirect = await developerAppAccessRedirect(
-    ctx.state.user?.did ?? "",
+export function LoginIdentityEditor(
+  { account, handle, profile, fields, error, deleted = false }: {
+    account: DeveloperAppsPageProps["account"];
+    handle: string;
+    profile: LoginAppProfile | null;
+    fields?: IdentityFields;
+    error?: string;
+    deleted?: boolean;
+  },
+) {
+  const editing = Boolean(profile);
+  const back = editing ? "/account/developer/apps" : "/account";
+  const unavailable = profile && profile.loginAvailability !== "available";
+  return (
+    <div id="page-top">
+      <div class="content-layer">
+        <Nav account={account} />
+        <main
+          id="main-content"
+          class="account-home-section account-dashboard-section"
+        >
+          <div class="container account-dashboard-container">
+            <a href={back} class="account-dashboard-text-link">← Back</a>
+            <div class="account-developer-grid">
+              <form
+                method="post"
+                action="/account/developer/apps"
+                class="glass account-developer-form"
+                data-submit-once="true"
+              >
+                <input type="hidden" name="action" value="identity" />
+                <input type="hidden" name="owner" value={account.user?.did} />
+                <input
+                  type="hidden"
+                  name="identity_version"
+                  value={fields?.version ?? profile?.updatedAt ?? ""}
+                />
+                <div class="account-dashboard-section-head account-developer-form-head">
+                  <div>
+                    <p class="text-eyebrow">Login with Atmosphere</p>
+                    <h1 class="text-section">
+                      {editing ? "Edit login identity" : "Set up login"}
+                    </h1>
+                    <p>
+                      People see this name, website and logo when choosing an
+                      account for your app.
+                    </p>
+                  </div>
+                </div>
+                {deleted && <p role="status">Login environment deleted.</p>}
+                {error && (
+                  <p
+                    class="profile-form-status profile-form-status--error"
+                    role="alert"
+                  >
+                    {error}
+                  </p>
+                )}
+                {unavailable && (
+                  <p role="status">
+                    This identity is unavailable for login. Contact support to
+                    resolve the restriction.
+                  </p>
+                )}
+                <label class="profile-form-field">
+                  <span class="profile-form-label">App name</span>
+                  <input
+                    class="profile-form-input"
+                    name="name"
+                    value={fields?.name ?? profile?.name ?? ""}
+                    required
+                    maxLength={80}
+                    disabled={!!unavailable}
+                  />
+                </label>
+                <label class="profile-form-field">
+                  <span class="profile-form-label">Homepage (optional)</span>
+                  <input
+                    class="profile-form-input"
+                    type="url"
+                    name="homepage"
+                    value={fields?.homepage ?? profile?.homepage ?? ""}
+                    placeholder="https://app.example.com"
+                    autoComplete="url"
+                    maxLength={2048}
+                    disabled={!!unavailable}
+                  />
+                </label>
+                <label class="profile-form-field">
+                  <span class="profile-form-label">Logo URL (optional)</span>
+                  <input
+                    class="profile-form-input"
+                    type="url"
+                    name="logo"
+                    value={fields?.logo ?? profile?.logoUri ?? ""}
+                    placeholder="https://app.example.com/icon.png"
+                    maxLength={2048}
+                    disabled={!!unavailable}
+                  />
+                  <span class="profile-form-hint">
+                    Trust review requires an HTTPS homepage and logo.
+                    {editing &&
+                      " Changes to this identity will reset trust review for every environment."}
+                  </span>
+                </label>
+                {!unavailable && (
+                  <div class="profile-form-actions">
+                    <button
+                      class="profile-form-button-primary"
+                      type="submit"
+                      data-pending-label="Saving…"
+                    >
+                      {editing ? "Save identity" : "Continue to client setup"}
+                    </button>
+                  </div>
+                )}
+              </form>
+              <aside class="account-developer-side">
+                <section class="glass account-developer-state-card">
+                  <p class="text-eyebrow">Managing account</p>
+                  <h2>
+                    <AtmosphereHandle handle={handle} />
+                  </h2>
+                  <p class="account-developer-review-copy">
+                    This account manages one login identity across all its
+                    environments. No public app listing is required.
+                  </p>
+                  <p class="account-developer-review-copy">
+                    {editing
+                      ? "Changing the name, homepage or logo resets trust review for every environment."
+                      : "Next, add a client ID and the exact URLs where people can return after choosing an account."}
+                  </p>
+                  <a
+                    href="/docs/atmosphere-login#register-app"
+                    class="account-dashboard-text-link"
+                  >
+                    Read the integration guide
+                  </a>
+                </section>
+              </aside>
+            </div>
+          </div>
+        </main>
+        <Footer variant="compact" />
+      </div>
+    </div>
   );
-  if (!redirect) return null;
-  const orphanApps = await listRecoverableLoginAppsForOwner(
-    ctx.state.user?.did ?? "",
-  );
-  // Ordinary people and host-only managers never enter developer settings.
-  // The sole exception is a narrow owner-only cleanup surface for legacy
-  // environments that would otherwise become impossible to remove.
-  if (orphanApps.length === 0) return redirect;
-  const reason = await resolveDeveloperAccessRecoveryReason(
-    ctx.state.user?.did ?? "",
-    error,
-  );
-  const status = reason === "ambiguous" ? 409 : 403;
-  return ctx.render(
-    <DeveloperAccessRecovery
-      account={buildAccountMenuProps(ctx.state)}
-      handle={handle}
-      reason={reason}
-      orphanApps={orphanApps}
-      deleted={ctx.url.searchParams.get("deleted") === "1"}
-    />,
-    { status },
-  );
-}
-
-export async function resolveDeveloperAccessRecoveryReason(
-  ownerDid: string,
-  error?: unknown,
-): Promise<DeveloperAccessRecoveryReason> {
-  if (error instanceof LoginRequestError && error.status === 409) {
-    return "ambiguous";
-  }
-  const hosts = await listManagedAccountHosts(ownerDid);
-  return hosts.length > 0 ? "host_only" : "no_app";
 }
 
 function redirectToSignin(url: URL): Response {

@@ -10,7 +10,7 @@ const MIN_COMPRESSIBLE_CONTENT_LENGTH = 256;
 type CompressionEncoding = "br" | "gzip";
 
 interface PublicCacheDescriptor {
-  scope: "home" | "apps" | "hosts" | "docs" | "legal";
+  scope: "home" | "hosts" | "docs" | "legal";
   tags: string[];
   ttlSeconds: number;
 }
@@ -248,34 +248,6 @@ function publicCacheDescriptor(url: URL): PublicCacheDescriptor | null {
   if (path === "/" && hasOnlyQueryKeys(url, [])) {
     return descriptor("home", ["home"], DEFAULT_EDGE_TTL_SECONDS);
   }
-  if (path === "/apps" && hasOnlyQueryKeys(url, [])) {
-    return descriptor("apps", ["apps", "apps-home"], DEFAULT_EDGE_TTL_SECONDS);
-  }
-  if (
-    path === "/apps/all" &&
-    hasOnlyQueryKeys(url, ["q", "tag", "sort", "page"])
-  ) {
-    return descriptor(
-      "apps",
-      ["apps", "apps-directory"],
-      QUERY_EDGE_TTL_SECONDS,
-    );
-  }
-  if (path === "/apps/categories" && hasOnlyQueryKeys(url, [])) {
-    return descriptor(
-      "apps",
-      ["apps", "app-categories"],
-      DEFAULT_EDGE_TTL_SECONDS,
-    );
-  }
-  const app = singlePublicPathIdentifier(path, "/apps/", APP_RESERVED_PATHS);
-  if (app && hasOnlyQueryKeys(url, [])) {
-    return descriptor(
-      "apps",
-      ["apps", `app-${cacheTagPart(app)}`],
-      DEFAULT_EDGE_TTL_SECONDS,
-    );
-  }
   if (
     path === "/hosts" &&
     hasOnlyQueryKeys(url, ["q", "sort", "signup", "verification", "page"])
@@ -295,29 +267,9 @@ function publicCacheDescriptor(url: URL): PublicCacheDescriptor | null {
     );
   }
   if (
-    path === "/api/appview/apps/home" && hasOnlyQueryKeys(url, [])
-  ) {
-    return descriptor(
-      "apps",
-      ["apps", "apps-home-api"],
-      DEFAULT_EDGE_TTL_SECONDS,
-    );
-  }
-  if (
-    path === "/api/appview/apps/search" &&
-    hasOnlyQueryKeys(url, ["q", "tag", "sort", "page"])
-  ) {
-    return descriptor(
-      "apps",
-      ["apps", "apps-search-api"],
-      QUERY_EDGE_TTL_SECONDS,
-    );
-  }
-  if (
     path === "/api/appview/hosts" &&
     hasOnlyQueryKeys(url, [
       "q",
-      "includeApps",
       "sort",
       "signup",
       "verification",
@@ -359,14 +311,6 @@ function publicCacheDescriptor(url: URL): PublicCacheDescriptor | null {
   }
   return null;
 }
-
-const APP_RESERVED_PATHS = new Set([
-  "all",
-  "categories",
-  "create",
-  "manage",
-  "migrate-from-legacy",
-]);
 
 const HOST_RESERVED_PATHS = new Set([
   "claim",

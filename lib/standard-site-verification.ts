@@ -1,4 +1,4 @@
-import { getAppListingByIdentifier } from "./app-directory.ts";
+import { getAppListingBySlug } from "./legacy-app-bindings.ts";
 import { SITE_URL } from "./env.ts";
 import { findPdsEndpoint, resolveDidDocument } from "./identity.ts";
 import { getRecordPublic } from "./pds.ts";
@@ -211,7 +211,7 @@ export async function standardSitePublicationVerificationResponse(
 
 const runtimeDependencies: StandardSiteVerificationDependencies = {
   siteUrl: SITE_URL,
-  getListing: (slug) => getAppListingByIdentifier(slug, { syncLegacy: false }),
+  getListing: (slug) => getAppListingBySlug(slug),
   resolvePds: async (did) => findPdsEndpoint(await resolveDidDocument(did)),
   getPublicationBinding: getStandardSitePublicationBinding,
   getPublicationBindingByUri: getStandardSitePublicationBindingByUri,

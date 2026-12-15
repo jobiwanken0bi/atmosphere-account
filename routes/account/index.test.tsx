@@ -85,7 +85,6 @@ Deno.test("removing connected apps is confirmed and visually destructive", () =>
 Deno.test("app-host connection removals require confirmation and look destructive", async () => {
   for (
     const path of [
-      "../apps/manage/host.tsx",
       "../hosts/[host]/manage/apps.tsx",
     ]
   ) {
@@ -124,10 +123,10 @@ Deno.test("account home management copy does not invent an absent profile type",
       "Edit host details, images, managing-account settings, and app connections.",
   });
   assertEquals(managedProfilesDashboardCopy(1, 0), {
-    description: "Manage the app profile represented by this account.",
-    calloutTitle: "Your app has its own public profile.",
+    description: "Manage Login with Atmosphere for this account.",
+    calloutTitle: "Your login identity",
     calloutBody:
-      "Edit its details, images, host connections, and developer settings.",
+      "Edit the name, homepage and logo people see in the account picker.",
   });
 });
 

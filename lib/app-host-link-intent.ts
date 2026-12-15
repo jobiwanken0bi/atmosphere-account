@@ -1,5 +1,5 @@
-import type { AppListing } from "./app-directory.ts";
-import { getAppListingById } from "./app-directory.ts";
+import type { AppListing } from "./legacy-app-bindings.ts";
+import { getAppListingById } from "./legacy-app-bindings.ts";
 import { userControlsAppListing } from "./directory-entity-links.ts";
 import { sessionSecret } from "./env.ts";
 import {

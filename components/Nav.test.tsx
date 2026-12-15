@@ -8,7 +8,7 @@ import Nav from "./Nav.tsx";
 Deno.test("anonymous navigation shows only remembered accounts", () => {
   const html = renderToString(
     <Nav
-      active="apps"
+      active="hosts"
       account={{
         user: null,
         rememberedAccounts: [{
@@ -22,7 +22,7 @@ Deno.test("anonymous navigation shows only remembered accounts", () => {
   assertStringIncludes(html, 'href="/hosts"');
   assertStringIncludes(html, 'href="#main-content"');
   assertStringIncludes(html, "Skip to main content");
-  assertStringIncludes(html, 'href="/apps"');
+  assertStringIncludes(html, 'href="https://atstore.fyi/"');
   assertEquals(html.includes('href="/docs"'), false);
   assertStringIncludes(html, 'aria-current="page"');
   assertStringIncludes(html, "nav-account");
@@ -90,7 +90,7 @@ Deno.test("narrow navigation keeps every state collision-free and accessible", a
   ) {
     const html = renderToString(<Nav account={account} />);
     assertStringIncludes(html, 'href="/hosts"');
-    assertStringIncludes(html, 'href="/apps"');
+    assertStringIncludes(html, 'href="https://atstore.fyi/"');
     assertEquals(html.includes('href="/docs"'), false);
     assertStringIncludes(html, "nav-account");
   }

@@ -13,12 +13,10 @@ export function needsEagerSigninEnhancer(
 ): boolean {
   return pathname === "/signin" ||
     pathname === "/login/select" ||
-    pathname === "/apps/create" ||
-    pathname === "/apps/migrate-from-legacy" ||
     (pathname === "/account" && !signedIn);
 }
 
-/** Open Graph / social crawlers prefer absolute image URLs. Set FRESH_PUBLIC_SITE_URL on Deno Deploy (e.g. https://atmosphereaccount.com). */
+/** Open Graph / social crawlers prefer absolute image URLs. Set FRESH_PUBLIC_SITE_URL on the web service (e.g. https://atmosphereaccount.com). */
 function socialImageUrl(path: string): string {
   // Already absolute — return as-is so callers that pass a full URL
   // (e.g. pageMeta.imageUrl built with ctx.url.origin) don't get double-prefixed.
@@ -42,10 +40,7 @@ export default define.page(function App(ctx) {
     hasRememberedAccounts;
   const needsDocsScript = url.pathname === "/docs" ||
     url.pathname.startsWith("/docs/");
-  const needsAppMediaFallback = url.pathname === "/apps" ||
-    url.pathname.startsWith("/apps/");
-  const needsBskyCdnPreconnect = url.pathname.startsWith("/apps") ||
-    url.pathname.startsWith("/hosts") ||
+  const needsBskyCdnPreconnect = url.pathname.startsWith("/hosts") ||
     url.pathname.startsWith("/account") ||
     url.pathname.startsWith("/signin") ||
     url.pathname.startsWith("/login") ||
@@ -53,16 +48,12 @@ export default define.page(function App(ctx) {
   const socialImagePath = url.pathname.startsWith("/docs") ||
       url.pathname.startsWith("/developer-resources")
     ? "/og-developer.png"
-    : url.pathname.startsWith("/apps")
-    ? "/og-explore.png"
     : url.pathname.startsWith("/hosts")
     ? "/og-hosts.png"
     : "/og-hero.png";
   const defaultSocialImageAlt = url.pathname.startsWith("/docs") ||
       url.pathname.startsWith("/developer-resources")
     ? "Atmosphere developer resources: tools to make the Atmosphere easier to understand."
-    : url.pathname.startsWith("/apps")
-    ? "Atmosphere apps, profiles, reviews, and updates."
     : url.pathname.startsWith("/hosts")
     ? "Atmosphere account hosts: where your account lives."
     : t.meta.ogImageAlt;
@@ -164,9 +155,6 @@ export default define.page(function App(ctx) {
           <script type="module" src={asset("/nav-scroll.js")} />
         )}
         {needsDocsScript && <script type="module" src={asset("/docs.js")} />}
-        {needsAppMediaFallback && (
-          <script type="module" src={asset("/app-media-fallback.js")} />
-        )}
         {needsSigninPreview && (
           <script
             id="signin-preview-runtime"

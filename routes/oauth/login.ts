@@ -20,8 +20,8 @@ import {
   type OAuthCapability,
 } from "../../lib/oauth-scopes.ts";
 import {
+  isActiveOAuthActionCapabilityRequest,
   isOAuthAction,
-  isOAuthActionCapabilityRequest,
   type OAuthAction,
   safeOAuthTargetName,
 } from "../../lib/oauth-action.ts";
@@ -264,7 +264,8 @@ async function handle(ctx: { req: Request; url: URL }): Promise<Response> {
     );
   }
   if (
-    !capabilities || !isOAuthActionCapabilityRequest(action, capabilities) ||
+    !capabilities ||
+    !isActiveOAuthActionCapabilityRequest(action, capabilities) ||
     !hasValidLoginSelectionContinuationBinding(
       next,
       continuation,

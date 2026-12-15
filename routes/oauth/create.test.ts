@@ -4,16 +4,19 @@ import { accountCreationProxyFailureRedirect } from "./create.ts";
 Deno.test("account creation proxy outages return to the contextual chooser", () => {
   const redirect = accountCreationProxyFailureRedirect(
     new URL(
-      "https://atmosphereaccount.com/oauth/create?host=host.example&next=%2Fapps%2Ftangled%3Freview%3Dcompose&action=review&capability=review&name=Tangled",
+      "https://atmosphereaccount.com/oauth/create?host=host.example&next=%2Fhosts%2Fclaim%3Fdomain%3Dhost.example&action=host_claim&capability=host&capability=media&name=Tangled",
     ),
   );
   const url = new URL(redirect ?? "", "https://atmosphereaccount.com");
   assertEquals(url.pathname, "/signin");
   assertEquals(url.searchParams.get("mode"), "create");
   assertEquals(url.searchParams.get("create_error"), "creation_unavailable");
-  assertEquals(url.searchParams.get("next"), "/apps/tangled?review=compose");
-  assertEquals(url.searchParams.get("action"), "review");
-  assertEquals(url.searchParams.getAll("capability"), ["review"]);
+  assertEquals(
+    url.searchParams.get("next"),
+    "/hosts/claim?domain=host.example",
+  );
+  assertEquals(url.searchParams.get("action"), "host_claim");
+  assertEquals(url.searchParams.getAll("capability"), ["host", "media"]);
   assertEquals(url.searchParams.get("name"), "Tangled");
 });
 

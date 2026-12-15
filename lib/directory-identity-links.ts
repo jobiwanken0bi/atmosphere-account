@@ -1,5 +1,5 @@
 import type { AccountHost } from "./account-hosts.ts";
-import type { AppListing } from "./app-directory.ts";
+import type { AppListing } from "./legacy-app-bindings.ts";
 
 type AppIdentity = Pick<
   AppListing,

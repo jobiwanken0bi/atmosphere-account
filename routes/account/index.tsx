@@ -23,7 +23,7 @@ import {
   getAccountHost,
   listManagedAccountHosts,
 } from "../../lib/account-hosts.ts";
-import { listManagedAppListingsByAccountDid } from "../../lib/app-directory.ts";
+import { getLoginAppProfileForOwner } from "../../lib/atmosphere-login.ts";
 import {
   buildHostAccountRoute,
   type HostAccountRouteState,
@@ -82,18 +82,18 @@ export function managedProfilesDashboardCopy(
 ): { description: string; calloutTitle: string; calloutBody: string } {
   if (appCount > 0 && hostCount > 0) {
     return {
-      description: "Manage the app and host profiles operated by this account.",
-      calloutTitle: "App and host profiles stay separate.",
+      description: "Manage account hosts and Login with Atmosphere.",
+      calloutTitle: "Host and login settings",
       calloutBody:
-        "Edit their details, connections, images, and app developer settings in one place.",
+        "Manage host profiles, login identity and exact return URLs.",
     };
   }
   if (appCount > 0) {
     return {
-      description: "Manage the app profile represented by this account.",
-      calloutTitle: "Your app has its own public profile.",
+      description: "Manage Login with Atmosphere for this account.",
+      calloutTitle: "Your login identity",
       calloutBody:
-        "Edit its details, images, host connections, and developer settings.",
+        "Edit the name, homepage and logo people see in the account picker.",
     };
   }
   return {
@@ -188,13 +188,13 @@ async function AccountPage(
     host: fullHost,
     lookup: accountHost,
   });
-  const [loginConnections, managedHosts, managedApps] = await Promise.all([
+  const [loginConnections, managedHosts, loginIdentity] = await Promise.all([
     listLoginConnectionsForAccount(user.did).catch(() => []),
     listManagedAccountHosts(user.did).catch(() => []),
-    listManagedAppListingsByAccountDid(user.did).catch(() => []),
+    getLoginAppProfileForOwner(user.did).catch(() => null),
   ]);
   const managementFlags = accountManagementNavigationFlags(
-    managedApps.length,
+    Number(Boolean(loginIdentity)),
     managedHosts.length,
   );
   const navigationAccount = {
@@ -203,7 +203,7 @@ async function AccountPage(
   };
   const hasManagedProfiles = managementFlags.hasManagedProfiles;
   const managedProfilesCopy = managedProfilesDashboardCopy(
-    managedApps.length,
+    Number(Boolean(loginIdentity)),
     managedHosts.length,
   );
   const rememberedAccounts = account.rememberedAccounts;
@@ -282,14 +282,16 @@ async function AccountPage(
                 <DashboardSection
                   id="apps-hosts"
                   eyebrow="Profiles"
-                  title="Apps and hosts"
+                  title={loginIdentity && managedHosts.length
+                    ? "Hosts and login"
+                    : loginIdentity
+                    ? "Developer settings"
+                    : "Account hosts"}
                   icon="apps"
                   description={managedProfilesCopy.description}
-                  badge={`${managedApps.length} app${
-                    managedApps.length === 1 ? "" : "s"
-                  } · ${managedHosts.length} host${
-                    managedHosts.length === 1 ? "" : "s"
-                  }`}
+                  badge={loginIdentity?.name ?? (managedHosts.length === 1
+                    ? "1 host"
+                    : managedHosts.length + " hosts")}
                 >
                   <div class="account-dashboard-callout account-dashboard-callout--section-content">
                     <div>
@@ -297,14 +299,24 @@ async function AccountPage(
                       <p>{managedProfilesCopy.calloutBody}</p>
                     </div>
                     <a
-                      href="/account/apps-hosts"
+                      href={managedHosts.length
+                        ? "/account/apps-hosts"
+                        : "/account/developer/apps"}
                       class="account-dashboard-button account-dashboard-button--primary"
                     >
                       <AccountIcon name="apps" />
-                      <span>Manage listings</span>
+                      <span>Manage settings</span>
                     </a>
                   </div>
                 </DashboardSection>
+              )}
+              {!loginIdentity && (
+                <a
+                  href="/account/developer/apps"
+                  class="account-dashboard-text-link"
+                >
+                  Set up Login with Atmosphere for your app
+                </a>
               )}
               <div class="account-dashboard-primary-grid">
                 <HostAccountRouterPanel

@@ -15,8 +15,8 @@ import {
   type OAuthCapability,
 } from "../../lib/oauth-scopes.ts";
 import {
+  isActiveOAuthActionCapabilityRequest,
   isOAuthAction,
-  isOAuthActionCapabilityRequest,
   type OAuthAction,
   safeOAuthTargetName,
 } from "../../lib/oauth-action.ts";
@@ -55,7 +55,9 @@ export function addAccountSigninLocation(
   context: AddAccountAuthorizationContext,
   options: { requireConfirmation?: boolean; chooseAnother?: boolean } = {},
 ): string {
-  if (!isOAuthActionCapabilityRequest(context.action, context.capabilities)) {
+  if (
+    !isActiveOAuthActionCapabilityRequest(context.action, context.capabilities)
+  ) {
     throw new TypeError("invalid action capability combination");
   }
   if (
@@ -174,7 +176,7 @@ export async function handleAddAccountRequest(
   if (!capabilities) {
     return new Response("invalid capability", { status: 400 });
   }
-  if (!isOAuthActionCapabilityRequest(action, capabilities)) {
+  if (!isActiveOAuthActionCapabilityRequest(action, capabilities)) {
     return new Response("invalid action capability combination", {
       status: 400,
     });

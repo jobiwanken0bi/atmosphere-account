@@ -1,42 +1,47 @@
-import {
-  assertEquals,
-  assertRejects,
-} from "https://deno.land/std@0.224.0/assert/mod.ts";
-import {
-  developerAppAccessRedirect,
-  developerAppAccessRedirectForCount,
-} from "./developer-app-access.ts";
+import { assertEquals, assertThrows } from "jsr:@std/assert@1";
+import { validateDeveloperIdentity } from "./developer-app-access.ts";
+import { LoginRequestError } from "./atmosphere-login.ts";
+const owner = "did:plc:owner";
+const fields = {
+  owner,
+  name: "Example",
+  homepage: "https://example.org",
+  logo: "",
+  version: "",
+};
 
-Deno.test("developer settings admit exactly one managed app", async () => {
-  const response = await developerAppAccessRedirect(
-    "did:plc:app",
-    () => Promise.resolve([{}]),
+Deno.test("a signed-in developer can create a login identity independently of ATStore", () => {
+  assertEquals(validateDeveloperIdentity(owner, fields), {
+    name: "Example",
+    homepage: "https://example.org/",
+    logoUri: null,
+    expectedVersion: null,
+  });
+  assertEquals(
+    validateDeveloperIdentity(owner, { ...fields, version: "123" })
+      .expectedVersion,
+    123,
   );
-  assertEquals(response, null);
 });
-
-Deno.test("regular and host-only accounts return to the Apps directory", () => {
-  const response = developerAppAccessRedirectForCount(0);
-  assertEquals(response.status, 303);
-  assertEquals(response.headers.get("location"), "/apps");
-  assertEquals(response.headers.get("cache-control"), "no-store");
-});
-
-Deno.test("ambiguous legacy app portfolios return to Apps and hosts", () => {
-  const response = developerAppAccessRedirectForCount(2);
-  assertEquals(response.status, 303);
-  assertEquals(response.headers.get("location"), "/account/apps-hosts");
-  assertEquals(response.headers.get("cache-control"), "no-store");
-});
-
-Deno.test("developer access lookup fails closed instead of misrouting", async () => {
-  await assertRejects(
-    () =>
-      developerAppAccessRedirect(
-        "did:plc:app",
-        () => Promise.reject(new Error("directory unavailable")),
-      ),
-    Error,
-    "directory unavailable",
-  );
+Deno.test("identity fields reject account switches, unsafe URLs, spoofing and stale versions", () => {
+  for (
+    const override of [
+      { owner: "did:plc:other" },
+      { name: "" },
+      { name: "x".repeat(81) },
+      { name: "x\u202ey" },
+      { version: "NaN" },
+      { version: "-1" },
+      { logo: "data:text/html,foo" },
+      { homepage: "https://bob@example.org" },
+      { homepage: "http://localhost" },
+      { logo: "https://127.0.0.1" },
+      { homepage: "javascript:1" },
+    ]
+  ) {
+    assertThrows(
+      () => validateDeveloperIdentity(owner, { ...fields, ...override }),
+      LoginRequestError,
+    );
+  }
 });

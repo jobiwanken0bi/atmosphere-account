@@ -31,10 +31,10 @@ export function PrivacyPage(
         <h2>1. Scope</h2>
         <p>
           This policy covers atmosphereaccount.com, login.atmosphereaccount.com,
-          and related Atmosphere Account services, including the app and host
-          directories, account management pages, and Login with Atmosphere. It
-          does not cover independent apps, account hosts, personal data servers,
-          or other sites you visit. Those services have their own privacy
+          and related Atmosphere Account services, including the host directory,
+          account management pages, and Login with Atmosphere. It does not cover
+          ATStore, independent apps, account hosts, personal data servers, or
+          other sites you visit. Those services have their own privacy
           practices.
         </p>
       </section>
@@ -59,11 +59,11 @@ export function PrivacyPage(
 
         <h3>Content and activity</h3>
         <p>
-          We process the app and host profiles you manage, app-host
-          relationships, reviews, favorites, reports, directory visibility
-          choices, and Login with Atmosphere developer environments. Some of
-          this information is intentionally public or is read from public AT
-          Protocol records.
+          We process host profiles, host connections, login identities, and
+          developer environments. We retain historical app listings, reviews,
+          favorites, and reports from the former directory. Some of this
+          information is intentionally public or is read from public AT Protocol
+          records.
         </p>
 
         <h3>Operational and security information</h3>
@@ -93,8 +93,7 @@ export function PrivacyPage(
         <ul>
           <li>authenticate you and keep your session working;</li>
           <li>
-            display directories, profiles, relationships, reviews, and
-            favorites;
+            display host profiles and the app identity you see when signing in;
           </li>
           <li>
             let you select an account and return that selection securely to a
@@ -117,8 +116,9 @@ export function PrivacyPage(
         <ul>
           <li>
             <strong>Public records and directory pages.</strong>{" "}
-            Information you publish publicly can be displayed here and
-            distributed through AT Protocol or ATStore infrastructure.
+            Public records may appear here and on other AT Protocol services.
+            App discovery links take you to ATStore, which has its own privacy
+            practices.
           </li>
           <li>
             <strong>Account hosts and requesting apps.</strong>{" "}
@@ -182,8 +182,8 @@ export function PrivacyPage(
         <p>You can:</p>
         <ul>
           <li>
-            manage or remove app profiles, host profiles, reviews, favorites,
-            and developer environments through their relevant controls;
+            manage host profiles, login identities, and developer environments
+            here. Use ATStore for current app listings, reviews, and favorites;
           </li>
           <li>
             remove remembered accounts and clear cookies or browser storage;

@@ -1,9 +1,13 @@
+import { ATSTORE_URL } from "../../lib/app-discovery.ts";
 import { define } from "../../utils.ts";
 import Nav from "../../components/Nav.tsx";
 import Footer from "../../components/Footer.tsx";
 import { buildAccountMenuProps } from "../../lib/account-menu-props.ts";
 import { getAccountHost } from "../../lib/account-hosts.ts";
-import { type AppListing, getAppListingById } from "../../lib/app-directory.ts";
+import {
+  type AppListing,
+  getAppListingById,
+} from "../../lib/legacy-app-bindings.ts";
 import {
   appIdentityDids,
   approveDirectoryEntityLink,
@@ -163,9 +167,10 @@ function RelationshipConfirmationPage(props: {
                       </a>
                       <a
                         class="profile-form-button-secondary"
-                        href={`/apps/${encodeURIComponent(app.slug)}`}
+                        href={ATSTORE_URL}
+                        rel="noreferrer"
                       >
-                        View app
+                        Browse ATStore
                       </a>
                     </div>
                   </div>

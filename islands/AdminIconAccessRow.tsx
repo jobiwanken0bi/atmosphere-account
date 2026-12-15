@@ -110,14 +110,7 @@ export default function AdminIconAccessRow(p: Props) {
         <p class="admin-icon-row-name">
           <strong>{p.name}</strong>
           <span class="admin-icon-row-handle">
-            <a
-              href={`/apps/${encodeURIComponent(p.handle)}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              class="text-link-button text-link-button--inline"
-            >
-              @{p.handle} ↗
-            </a>
+            @{p.handle}
           </span>
         </p>
         <p class="admin-icon-row-did">

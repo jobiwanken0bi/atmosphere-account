@@ -4,7 +4,7 @@ import {
   withDb,
   withDbTransaction,
 } from "./db.ts";
-import type { AppListing } from "./app-directory.ts";
+import type { AppListing } from "./legacy-app-bindings.ts";
 import type { BoundAppHostLinkIntent } from "./app-host-link-intent.ts";
 import {
   getAccountHost,

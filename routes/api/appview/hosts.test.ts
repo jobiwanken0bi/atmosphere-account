@@ -85,14 +85,12 @@ Deno.test("host directory cache key normalizes equivalent public filters", () =>
       signupStatuses: ["open", "invite_required", "open"],
       page: 2,
       pageSize: 24,
-      includeLinkedApps: true,
     }),
     hostDirectoryCacheKey({
       query: "bluesky",
       signupStatuses: ["invite_required", "open"],
       page: 2,
       pageSize: 24,
-      includeLinkedApps: true,
     }),
   );
 });
@@ -130,12 +128,6 @@ Deno.test("host directory cache key keeps result-changing filters separate", () 
     hostDirectoryCacheKey({ query: "other", page: 1, pageSize: 24 }),
     hostDirectoryCacheKey({ query: "bluesky", page: 2, pageSize: 24 }),
     hostDirectoryCacheKey({ query: "bluesky", page: 1, pageSize: 48 }),
-    hostDirectoryCacheKey({
-      query: "bluesky",
-      page: 1,
-      pageSize: 24,
-      includeLinkedApps: true,
-    }),
     hostDirectoryCacheKey({
       query: "bluesky",
       page: 1,

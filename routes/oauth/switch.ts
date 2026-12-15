@@ -48,8 +48,8 @@ import {
   type OAuthCapability,
 } from "../../lib/oauth-scopes.ts";
 import {
+  isActiveOAuthActionCapabilityRequest,
   isOAuthAction,
-  isOAuthActionCapabilityRequest,
   type OAuthAction,
   safeOAuthTargetName,
 } from "../../lib/oauth-action.ts";
@@ -276,7 +276,7 @@ async function handle(ctx: { req: Request }): Promise<Response> {
   if (!capabilities) {
     return browserHandoffError("invalid capability", 400, wantsJson);
   }
-  if (!isOAuthActionCapabilityRequest(action, capabilities)) {
+  if (!isActiveOAuthActionCapabilityRequest(action, capabilities)) {
     return browserHandoffError(
       "invalid action capability combination",
       400,
@@ -370,9 +370,9 @@ async function handle(ctx: { req: Request }): Promise<Response> {
   return browserHandoffResponse(
     next ??
       (intent === "project" && accountType !== "project"
-        ? "/apps/manage?new=1"
+        ? "/account/developer/apps"
         : (accountType === "project"
-          ? "/apps/manage"
+          ? "/account/developer/apps"
           : accountType === "user"
           ? "/account"
           : "/account/type")),

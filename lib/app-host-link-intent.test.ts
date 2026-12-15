@@ -1,4 +1,4 @@
-import type { AppListing } from "./app-directory.ts";
+import type { AppListing } from "./legacy-app-bindings.ts";
 import {
   bindAppHostLinkIntent,
   createAppHostLinkIntent,

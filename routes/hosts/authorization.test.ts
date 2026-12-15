@@ -325,9 +325,9 @@ Deno.test("an app-owned detected-host selector authenticates the app before acco
     {
       next:
         "/hosts/claim?link_intent=signed-selector&domain=pds.example.social",
-      action: "app",
+      action: "relationship_confirm",
       name: "Field Notes",
-      capabilities: ["app", "media"],
+      capabilities: ["identity"],
     },
   );
 

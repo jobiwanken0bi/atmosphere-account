@@ -12,6 +12,9 @@ Deno.test("ordinary profile reads exclude the cached OG image bytes", async () =
   if (/\bog_jpeg\b/.test(projection)) {
     throw new Error("Normal profile reads must not fetch the cached OG JPEG");
   }
+  if (/featured/.test(projection)) {
+    throw new Error("Archived profile reads must not join the retired catalog");
+  }
   for (
     const column of [
       "p.did",
@@ -20,7 +23,6 @@ Deno.test("ordinary profile reads exclude the cached OG image bytes", async () =
       "p.account_indicators_json",
       "p.screenshots",
       "p.indexed_at",
-      "f.badges AS featured_badges",
     ]
   ) {
     if (!projection.includes(column)) {

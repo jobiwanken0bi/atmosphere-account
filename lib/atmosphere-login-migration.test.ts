@@ -1,7 +1,9 @@
 import { createClient } from "@libsql/client";
 import {
+  IMPORT_LOGIN_PROFILES,
   LOGIN_APP_ENVIRONMENT_REVISION_BACKFILL_STATEMENTS,
   LOGIN_APP_LINK_BACKFILL_STATEMENTS,
+  LOGIN_PROFILE_TABLE,
 } from "./atmosphere-login-migration.ts";
 
 function assertEquals(actual: unknown, expected: unknown): void {
@@ -53,7 +55,8 @@ Deno.test("legacy login environments link only to one unambiguous live app profi
           "did:plc:deleted",
           "relink_required",
         ],
-        ["https://fixture.example/client", null, "system_fixture"],
+        // A fixture can have a contact who also owns a real registration.
+        ["https://fixture.example/client", "did:plc:one", "system_fixture"],
       ] as const
     ) {
       await db.execute({
@@ -173,6 +176,70 @@ Deno.test("legacy login environments receive stable owner-edit revisions", async
       rerunWrites += Number(rerun.rowsAffected ?? 0);
     }
     assertEquals(rerunWrites, 0);
+  } finally {
+    db.close();
+  }
+});
+
+Deno.test("login identity import preserves restrictions, skips ambiguous owners and never overwrites edits", async () => {
+  const db = createClient({ url: "file::memory:" });
+  try {
+    await db.executeMultiple(`
+ CREATE TABLE schema_migration(id TEXT PRIMARY KEY);
+ CREATE TABLE app_listing(id TEXT,canonical_uri TEXT,product_did TEXT, profile_did TEXT,legacy_profile_did TEXT,deleted_at INT,name TEXT, primary_url TEXT,icon_url TEXT,updated_at INT);
+ CREATE TABLE app_moderation(listing_id TEXT,status TEXT);
+ CREATE TABLE profile(did TEXT, profile_type TEXT, takedown_status TEXT);
+ CREATE TABLE login_app(app_did TEXT,contact_did TEXT,app_profile_uri TEXT,link_status TEXT);
+ INSERT INTO app_moderation VALUES ('b','hidden');
+ INSERT INTO profile VALUES ('did:c','project','taken_down');
+ `);
+    await db.execute(LOGIN_PROFILE_TABLE);
+    for (const id of ["a", "b", "c", "d", "e", "f", "g"]) {
+      const did = "did:" + id;
+      await db.execute({
+        sql:
+          "INSERT INTO app_listing VALUES (?,?,?,NULL,NULL,?,'Original',NULL,NULL,10)",
+        args: [id, id, did, id === "d" ? 1 : null],
+      });
+      await db.execute({
+        sql: "INSERT INTO login_app VALUES (?,?,?,?)",
+        args: [
+          did,
+          id === "f" ? "did:foreign" : did,
+          id,
+          id === "g" ? "relink_required" : "linked",
+        ],
+      });
+    }
+    await db.execute(
+      "INSERT INTO login_app VALUES ('did:e','did:e','other','linked')",
+    );
+    await db.execute(IMPORT_LOGIN_PROFILES);
+    const migrated = await db.execute(
+      "SELECT owner_did, availability FROM login_profile ORDER BY owner_did",
+    );
+    assertEquals(migrated.rows.map((r) => [r.owner_did, r.availability]), [
+      ["did:a", "available"],
+      ["did:b", "moderated"],
+      ["did:c", "taken_down"],
+      ["did:d", "deleted"],
+    ]);
+    await db.execute("UPDATE login_profile SET name='Edited'");
+    await db.execute(IMPORT_LOGIN_PROFILES);
+    assertEquals(
+      (await db.execute("SELECT DISTINCT name FROM login_profile")).rows[0]
+        .name,
+      "Edited",
+    );
+    await db.execute(
+      "INSERT INTO schema_migration VALUES ('002_login_profile')",
+    );
+    await db.execute("DELETE FROM login_profile");
+    await db.execute(IMPORT_LOGIN_PROFILES);
+    assertEquals(
+      (await db.execute("SELECT * FROM login_profile")).rows.length,
+      0,
+    );
   } finally {
     db.close();
   }

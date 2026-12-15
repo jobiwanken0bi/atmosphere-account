@@ -112,7 +112,6 @@ export function hostDirectoryCacheKey(
 ): string {
   return JSON.stringify({
     q: input.query?.trim().toLowerCase() ?? "",
-    includeApps: input.includeLinkedApps === true,
     sort: input.sort ?? DEFAULT_ACCOUNT_HOST_SORT,
     signup: [...new Set(input.signupStatuses ?? [])].sort(),
     signupStatus: input.signupStatus ?? "all",
@@ -130,7 +129,6 @@ function readDirectoryInput(search: URLSearchParams) {
     .filter((status): status is HostSignupStatus => status !== "all");
   return {
     query: search.get("q")?.trim() ?? "",
-    includeLinkedApps: search.get("includeApps") === "1",
     sort: readSort(search.get("sort")),
     signupStatus: signupStatuses.length <= 1
       ? (signupStatuses[0] ?? "all")
