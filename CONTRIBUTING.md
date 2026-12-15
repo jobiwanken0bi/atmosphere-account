@@ -30,6 +30,7 @@ Never report a vulnerability publicly; follow [SECURITY.md](./SECURITY.md).
 
 ```sh
 deno install
+npm ci --prefix .railway --ignore-scripts
 cp .env.example .env
 deno task dev:local
 ```

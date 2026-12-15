@@ -29,7 +29,9 @@ const LOGIN_HOST_PATHS = [
   "/styles.css",
   "/signin-preview.js",
   "/login-handoff.js",
+  "/submit-once.js",
   "/page-skeleton.js",
+  "/nav-scroll.js",
   "/atmosphere-login.js",
   "/atmosphere-login-server.js",
 ] as const;

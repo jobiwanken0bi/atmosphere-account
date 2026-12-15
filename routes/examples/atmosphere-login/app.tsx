@@ -219,6 +219,7 @@ return createAppSession(account);`;
                     <button
                       type="button"
                       data-atmosphere-login
+                      data-atmosphere-origin={pickerOrigin}
                       data-client-id={clientId}
                       data-return-uri={returnUri}
                       data-state={loginState}
@@ -229,6 +230,7 @@ return createAppSession(account);`;
                     <button
                       type="button"
                       data-atmosphere-login
+                      data-atmosphere-origin={pickerOrigin}
                       data-client-id={clientId}
                       data-return-uri={popupReturnUri}
                       data-state={loginState}
@@ -289,7 +291,11 @@ return createAppSession(account);`;
           </div>
         </main>
         <Footer variant="compact" />
-        <script src={sdkSrc} defer></script>
+        {
+          /* The page CSP allows local scripts. Both buttons select the
+            separate picker host explicitly. */
+        }
+        <script src="/atmosphere-login.js" defer></script>
         <script src={asset("/example-atmosphere-login-app.js")} defer></script>
       </div>
     </div>

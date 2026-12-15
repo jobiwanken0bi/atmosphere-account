@@ -12,7 +12,6 @@ import {
   verifyLoginSelectionToken,
   verifyLoginSelectionTokenDetailed,
 } from "../../../lib/atmosphere-login.ts";
-import { loginPickerOriginForRequest } from "../../../lib/atmosphere-origins.ts";
 import {
   buildExampleOAuthStartPath,
   clearExampleLoginStateCookie,
@@ -43,7 +42,6 @@ interface CallbackProps {
 
 interface PopupCompletionProps {
   clientId: string;
-  sdkSrc: string;
   handle: string | null;
 }
 
@@ -87,14 +85,12 @@ export const handler = define.handlers({
     const inspect = ctx.url.searchParams.get("inspect") === "1";
     const isPopup = isExampleAtmosphereLoginPopupCallback(ctx.url);
     const isPopupHandoff = isExampleAtmosphereLoginPopupHandoff(ctx.url);
-    const pickerOrigin = loginPickerOriginForRequest(ctx.url);
     if (token && allPassed && verified && expectedState && !inspect) {
       if (isPopup && !isPopupHandoff) {
         return clearExampleStateResponse(
           await ctx.render(
             <PopupCompletionPage
               clientId={clientId ?? verified.aud}
-              sdkSrc={new URL("/atmosphere-login.js", pickerOrigin).toString()}
               handle={verified.handle}
             />,
           ),
@@ -292,7 +288,7 @@ function CallbackPage(props: CallbackProps) {
 }
 
 function PopupCompletionPage(
-  { clientId, sdkSrc, handle }: PopupCompletionProps,
+  { clientId, handle }: PopupCompletionProps,
 ) {
   return (
     <main
@@ -317,7 +313,7 @@ function PopupCompletionPage(
           back to the example app.
         </p>
       </div>
-      <script src={sdkSrc} defer></script>
+      <script src="/atmosphere-login.js" defer></script>
       <script
         src={asset("/example-atmosphere-login-popup-callback.js")}
         defer

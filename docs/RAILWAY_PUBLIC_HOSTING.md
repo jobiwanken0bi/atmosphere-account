@@ -11,10 +11,12 @@ it does not need to be replaced during the DNS change.
 
 ## Prepared state
 
-As of October 20, 2026, public DNS still points to Deno Deploy. Railway already
-runs the complete compiled Fresh app, and both public domain bindings are
-attached to its `web` service on port 8080. The bindings need DNS verification
-and TLS certificates before the move is complete.
+As of December 15, 2026, the public site and login still use Deno Deploy.
+Railway serves the compiled Fresh app on port 8080. Both production domains have
+verified ownership. Both certificates are still issuing. Direct HTTPS
+connections to the assigned Railway targets fail hostname verification. Keep
+normal traffic on Deno until the application release is approved and a monitored
+DNS change is authorized.
 
 - Project: `f6fc622b-1fff-469e-9bb2-42210ac4a70c`
 - Environment: production, `796c980c-e678-4d2f-96f8-618f326344d6`
@@ -42,32 +44,91 @@ renders locally instead of proxying to itself. Keep all existing auth secrets
 and the private Postgres reference. Retain the Deno deployment as a rollback
 target through verification.
 
+## Railway configuration
+
+The [named Railway configuration](../.railway/railway.ts) manages only `web`,
+`indexer` and `pds-inventory`. Production uses the same build triggers and
+`deno task db:prepare:postgres` gate as the old deployments. The production
+configuration migration skipped deploys and cleared only these services' stored
+config paths. No variables, Postgres resources, backups or volumes are managed
+by this partial. The legacy service JSON files remain inputs to release
+selection and digest verification. Keep them aligned with the TypeScript file.
+The root `railway.json` fallback contains the same preparation command.
+
+From the project linked to production, inspect the plan without applying it.
+
+```sh
+npm ci --prefix .railway --ignore-scripts
+deno test -A .railway/railway.test.ts
+railway config migrate status
+railway config partials list
+railway config plan --environment production --detailed-exit-code
+```
+
+Expect only the three services under `atmosphere-account` and a clean plan.
+These commands and the
+[Railway configuration migration](https://docs.railway.com/infrastructure-as-code)
+are independent of DNS. The original checkout has an ignored
+`.railway/.cac-migration.json` with the old config paths. To reverse that
+migration, review and release only this partial's ownership, then run
+`railway config migrate undo` from that checkout while the original files are
+still supported. A DNS rollback does not require an infrastructure rollback.
+
+## Rehearse the candidate
+
+Keep production on the signing-key rollover release or a descendant. Resolve
+[the rollout PR](https://github.com/jobiwanken0bi/atmosphere-account/pull/86)
+before merging these changes. Recheck the web digest after integration. Use both
+native deployment IDs from the isolated `cutover-rehearsal` environment. The
+example client must be registered there with its exact HTTPS callback and its
+`?mode=popup` variant. Install Playwright Chromium as for the login E2E.
+
+```sh
+site=https://cutover-web-cutover-rehearsal.up.railway.app
+login=https://cutover-login-cutover-rehearsal.up.railway.app
+deno run --allow-net --allow-env scripts/smoke-railway-cutover.ts \
+  --site-origin="$site" --login-origin="$login" \
+  --expected-release-id="${WEB_DEPLOYMENT_ID:?}" \
+  --expected-login-release-id="${LOGIN_DEPLOYMENT_ID:?}" \
+  --expected-artifact-digest="$(deno task release:web-digest)" \
+  --expect-empty-directory
+node scripts/smoke-railway-login.mjs --site-origin="$site" --login-origin="$login"
+```
+
+This rehearsal runs without ingestion workers. Its historical Harbor fixture
+uses a reserved `.example` host and no longer qualifies for signup. The explicit
+empty-directory check requires the API and UI to agree. Omit that flag when
+testing a populated rehearsal. Check real host results separately on both public
+domains. The browser test exercises redirect and popup entry, state binding,
+handle entry and cancellation. Use `deno task e2e:login` for the isolated signed
+callback and successful OAuth session fixture.
+
 ## DNS records
 
-Export the existing Porkbun records before editing. Preserve unrelated records,
-including mail and AT Protocol verification. Add these ownership records first;
-they do not move traffic:
+Export the current Porkbun records and check authoritative answers before
+editing. Preserve mail, AT Protocol records and both existing Railway
+verification TXT records. Confirm the required traffic targets again with
+`railway domain status <hostname> --service web --environment production`.
 
-| Type | Host                    | Value                                                                             |
-| ---- | ----------------------- | --------------------------------------------------------------------------------- |
-| TXT  | `_railway-verify`       | `railway-verify=3dbebdc3a0c562ef2194b9b097f54f7e153da479db69e648b70e69ed20041d45` |
-| TXT  | `_railway-verify.login` | `railway-verify=ac3c5f3728fc7ac0aa2263a3df4fe502ca384e5392e2ebf9f93f1a4253fe5879` |
-
-Read back Railway domain status and certificate readiness. Then replace only the
-web routing records, using Porkbun's apex ALIAS support:
+[Railway's certificate guidance](https://station.railway.com/questions/ssl-certificates-for-custom-domains-befo-6e3a6fe0)
+explains why these individual names require traffic routing for HTTP validation.
+TXT ownership alone cannot finish issuance. If uninterrupted TLS is required,
+pause here until a prevalidated endpoint is available. For an authorized change
+window, reduce the routing TTL in advance and let the previous TTL expire. Keep
+Deno serving both names throughout the transition.
 
 | Type  | Host                           | Target                    |
 | ----- | ------------------------------ | ------------------------- |
 | ALIAS | apex (`@` or blank in Porkbun) | `kh3rch74.up.railway.app` |
 | CNAME | `login`                        | `7ntmvlt9.up.railway.app` |
 
-Remove the old apex Deno A and AAAA when adding the apex ALIAS. Keeping either
-would split traffic between providers. Replace the existing login CNAME rather
-than adding another. Use a short TTL during the change and check both IPv4 and
-IPv6 answers. Railway may need routing DNS to finish certificate issuance;
-monitor domain status and HTTPS throughout the change. Check for CAA
-restrictions before requesting certificates; any configured CAA policy must
-permit Railway's certificate issuer.
+Change the apex first. Remove both Deno A and AAAA when adding the ALIAS. Wait
+for a hostname-valid HTTPS response, the expected Railway release and working
+OAuth metadata before replacing the login CNAME. Check DNS including IPv6 and
+test with full TLS verification on each name. If issuance stalls, login breaks
+or a response points at the wrong release, restore the affected routing records
+immediately. Allow for DNS caches during recovery. Keep ownership TXT records
+and confirm any CAA policy permits issuance.
 
 ## Release and acceptance
 

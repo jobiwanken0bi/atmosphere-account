@@ -118,6 +118,12 @@ async function verifiedForwardedPublicOrigin(req: Request): Promise<
 }
 
 export const canonicalOriginMiddleware = define.middleware(async (ctx) => {
+  // Railway terminates TLS before Fresh. Give downstream handlers the public
+  // scheme for URLs they publish, including OAuth client IDs and return URIs.
+  // Only exact configured hosts qualify. Keep the original Request intact.
+  if (!IS_DEV && configuredHttpsOriginForHttpRequest(ctx.url)) {
+    ctx.url.protocol = "https:";
+  }
   if (IS_DEV || isTrustedAtmosphereOrigin(ctx.url.origin)) {
     return await ctx.next();
   }

@@ -64,6 +64,8 @@ async function main() {
     arg.startsWith("--expected-host=")
   )
     ?.slice("--expected-host=".length);
+  const emptyDirectory = Deno.args.includes("--expect-empty-directory");
+  assert(!emptyDirectory || !expectedHost, "Conflicting host expectations");
   let jwksFingerprint: string | undefined;
   const warnings: string[] = [];
 
@@ -132,10 +134,25 @@ async function main() {
     });
     const html = await page.text();
     assert(page.status === 200, `${origin}: create account page failed`);
-    assert(
-      html.includes("signin-host-info-button"),
-      `${origin}: missing info UI`,
-    );
+    if (emptyDirectory) {
+      // This environment has no running inventory or discovery workers.
+      // Require both the API and UI to show a healthy, empty directory.
+      const directory = await json(origin, "/api/login/account-hosts");
+      assert(
+        Array.isArray(directory.hosts) && directory.hosts.length === 0 &&
+          !directory.error && html.includes("signin-host-empty") &&
+          !html.includes("temporarily unavailable"),
+        `${origin}: expected a working empty signup directory`,
+      );
+      warnings.push(
+        `${origin}: no eligible signup hosts, skipping host details`,
+      );
+    } else {
+      assert(
+        html.includes("signin-host-info-button"),
+        `${origin}: missing info UI`,
+      );
+    }
     const assets = extractHtmlAssetPaths(html);
     assert(
       assets.generatedAssets.length > 0,
@@ -147,6 +164,21 @@ async function main() {
         response.status === 200 &&
           response.headers.get("content-type")?.includes("css"),
         `${origin}${path}: stylesheet unavailable`,
+      );
+      await response.body?.cancel();
+    }
+    assert(
+      assets.staticScripts.some((path) =>
+        new URL(path, origin).pathname === "/submit-once.js"
+      ),
+      "Missing submit guard",
+    );
+    for (const path of assets.staticScripts) {
+      const response = await request(origin, path);
+      assert(
+        response.status === 200 &&
+          response.headers.get("content-type")?.includes("javascript"),
+        `${origin}${path}: script must load directly on this origin`,
       );
       await response.body?.cancel();
     }
@@ -178,6 +210,49 @@ async function main() {
     await rejected.body?.cancel();
     console.log(
       `[cutover] ${origin}: health, OAuth, host search, ${seen.size} island assets, CSRF passed`,
+    );
+  }
+
+  const example = "/examples/atmosphere-login";
+  const client = await json(site, `${example}/client-metadata.json`);
+  const oauth = await json(site, `${example}/oauth/client-metadata.json`);
+  const callback = `${site}${example}/callback`;
+  assert(
+    client.client_id === `${site}${example}/client-metadata.json` &&
+      client.allowed_return_uris?.length === 2 &&
+      client.allowed_return_uris.includes(callback) &&
+      client.allowed_return_uris.includes(`${callback}?mode=popup`) &&
+      oauth.client_id === `${site}${example}/oauth/client-metadata.json` &&
+      oauth.redirect_uris?.length === 1 &&
+      oauth.redirect_uris[0] === `${site}${example}/oauth/callback` &&
+      oauth.jwks_uri === `${site}/oauth/jwks.json`,
+    "Example login metadata must use the public HTTPS origin",
+  );
+  const slash = await request(site, "/terms/?source=rehearsal");
+  assert(
+    slash.status === 308 &&
+      slash.headers.get("location") === `${site}/terms?source=rehearsal`,
+    "Slash redirects must preserve the public HTTPS origin and query",
+  );
+  await slash.body?.cancel();
+  for (const path of ["/terms", "/privacy", `${example}/app`]) {
+    const page = await request(site, path, {
+      headers: { accept: "text/html" },
+    });
+    const html = await page.text();
+    if (path === `${example}/app`) {
+      assert(
+        html.includes('src="/atmosphere-login.js"') &&
+          html.split(`data-atmosphere-origin="${login}"`).length === 3,
+        "Both example buttons need the local SDK and the configured login host",
+      );
+    }
+    assert(
+      page.status === 200 &&
+        html.includes(
+          `<link rel="canonical" href="${site}${path}"`,
+        ),
+      `${path} must publish a canonical HTTPS URL`,
     );
   }
 

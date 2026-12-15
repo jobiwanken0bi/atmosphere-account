@@ -10,7 +10,7 @@ export const trailingSlashRedirectMiddleware = define.middleware((ctx) => {
   if (ctx.req.method !== "GET" && ctx.req.method !== "HEAD") {
     return ctx.next();
   }
-  const url = new URL(ctx.req.url);
+  const url = new URL(ctx.url);
   if (url.pathname.length <= 1 || !url.pathname.endsWith("/")) {
     return ctx.next();
   }
