@@ -87,7 +87,7 @@
     "postcss": "npm:postcss@8.5.29",
     "sharp": "npm:sharp@0.35.5",
     "playwright": "npm:playwright@1.61.1",
-    "ws": "npm:ws@8.21.3"
+    "ws": "npm:ws@8.23.0"
   },
   "compilerOptions": {
     "lib": [

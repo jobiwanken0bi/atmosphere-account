@@ -28,6 +28,40 @@ state:
   state, registered login apps, exact return URI policy, picker connections,
   replay protection, durable rate limits, and trust review state.
 
+## OAuth signing-key rotation
+
+Deno Deploy and the Railway web service use the same ES256 key for AT Protocol
+client authentication and hosted picker selections. Record their public key
+identifiers and thumbprints before changing the signer.
+
+1. Generate a fresh P-256 signing key in a protected secret store. Export only
+   the public JWK for publication. Deploy support for key sets to both web
+   runtimes with the existing configuration.
+2. Set `OAUTH_PUBLIC_JWK` to `{"keys":[<old public JWK>,<new public JWK>]}` on
+   both runtimes. Confirm both identifiers and public coordinates on
+   `/oauth/jwks.json` and `/login/jwks.json` on the site, login domain and
+   direct Railway web origin. Allow the advertised shared-cache lifetime
+   (currently five minutes) to elapse. Downstream verifiers can cache longer.
+3. Change `OAUTH_PRIVATE_JWK` and `OAUTH_KID` together in each runtime's
+   production configuration. Keep the published set in place across the change.
+   Give preview and build environments no access to the new production private
+   key. Confirm a fresh authorization completes and a hosted picker callback
+   verifies under the new identifier using a designated test account.
+4. After old instances have drained and outstanding picker tokens have expired
+   (two minutes from their last issuance), publish only the new public JWK on
+   both runtimes. Recheck every endpoint after cache expiry. Watch
+   authorization, token refresh and picker verification errors. Record release
+   IDs, public thumbprints, the retirement timestamp and the live sign-in
+   result.
+
+AT Protocol binds refresh tokens to the original client key. During an incident,
+retiring that key can require users with older grants to authorize again at
+their next refresh. In-flight logins may need to restart. Keep session-cookie
+and OAuth storage keys intact. If a check fails before switching, continue
+serving with the existing signer and fix the public configuration. After old-key
+retirement, recover using the new signer and a compatible release.
+[AT Protocol OAuth specification](https://atproto.com/specs/oauth)
+
 ## Provider Direction
 
 The MVP provider split is still sound, but the next product stage changes the

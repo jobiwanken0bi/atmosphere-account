@@ -2,10 +2,13 @@ import { type DbClient, isPostgresBackend, withDb } from "./db.ts";
 import {
   b64uDecode,
   loadClientPrivateKey,
-  parseJwkEnv,
   randomB64u,
   signEs256,
 } from "./jose.ts";
+import {
+  oauthPublicJwks,
+  oauthSelectionPublicKey,
+} from "./oauth-public-jwks.ts";
 import {
   type AtmosphereSelectionClaims,
   type AtmosphereSelectionReplayStore,
@@ -2696,7 +2699,16 @@ export async function verifyLoginSelectionTokenDetailed(
       error: "Login with Atmosphere verification is not configured",
     };
   }
-  const publicJwk = parseJwkEnv("OAUTH_PUBLIC_JWK", OAUTH_PUBLIC_JWK);
+  let publicJwk: JsonWebKey | undefined;
+  try {
+    publicJwk = oauthSelectionPublicKey(
+      oauthPublicJwks(OAUTH_PUBLIC_JWK).keys,
+      token,
+    );
+  } catch {
+    return { ok: false, error: "invalid signature" };
+  }
+  if (!publicJwk) return { ok: false, error: "invalid signature" };
   const replayStore = expected?.replayStore;
   const result = await verifyAtmosphereSelectionToken({
     token,
