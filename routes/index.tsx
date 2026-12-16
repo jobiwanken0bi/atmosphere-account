@@ -2,6 +2,7 @@ import { define } from "../utils.ts";
 import Nav from "../components/Nav.tsx";
 import Hero from "../components/Hero.tsx";
 import WhatIsAtmosphere from "../components/WhatIsAtmosphere.tsx";
+import OpenWeb from "../components/OpenWeb.tsx";
 import OnePlace from "../components/OnePlace.tsx";
 import Features from "../components/Features.tsx";
 import BlueskySection from "../components/BlueskySection.tsx";
@@ -21,6 +22,7 @@ export default define.page(async function Home(ctx) {
         <main class="landing" id="main-content">
           <Hero />
           <WhatIsAtmosphere />
+          <OpenWeb />
           <OnePlace />
           <Features />
           <BlueskySection />

@@ -255,9 +255,8 @@ h1, h2, h3, h4 {
   outline-offset: 2px;
 }
 .nav-logo-text {
-  font-weight: 680;
-  letter-spacing: -0.04em;
-  font-size: clamp(1rem, 4.4vw, 1.26rem);
+  width: clamp(5.875rem, 30vw, 7.3125rem);
+  height: auto;
 }
 .cloud-mark {
   display: grid;
@@ -1547,7 +1546,7 @@ body {
   color: rgba(255, 255, 255, 0.94);
 }
 
-.dark-phase .nav-logo .cloud-mark {
+.dark-phase .nav-logo :is(.cloud-mark, .nav-logo-text) {
   filter: brightness(0) invert(1);
 }
 

@@ -70,7 +70,13 @@ export default function Nav(
         <span class="nav-symbol">
           <CloudMark />
         </span>
-        <span class="nav-logo-text">{t.nav.brand}</span>
+        <img
+          class="nav-logo-text"
+          src="/assets/wordmark.svg"
+          width="117"
+          height="20"
+          alt=""
+        />
       </a>
       <div class="nav-actions">
         <div class="nav-links">

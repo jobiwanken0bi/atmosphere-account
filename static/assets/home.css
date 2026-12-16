@@ -106,24 +106,32 @@
     object-fit: fill;
   }
 }
-.nav:has(+ .landing):not(.scrolled) {
-  background: transparent;
-  border-color: transparent;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-}
-.nav:has(+ .landing):not(.scrolled) :is(.nav-logo, .nav-btn-ghost) {
-  color: white;
-  box-shadow: none;
-}
-.nav:has(+ .landing):not(.scrolled) .nav-btn-ghost:is(:hover, :focus-visible) {
-  background: #ffffff24;
-}
-.nav:has(+ .landing):not(.scrolled) .cloud-mark {
-  filter: none;
-}
-.nav:has(+ .landing):not(.scrolled) :focus-visible {
-  outline-color: #fff;
+/* Only use white branding over the sky when the header can respond to
+   scrolling. The frosted header stays legible without scripts. */
+@media (scripting: enabled) and (forced-colors: none) {
+  .nav:has(+ .landing):not(.scrolled) {
+    background: transparent;
+    border-color: transparent;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .nav:has(+ .landing):not(.scrolled) :is(.nav-logo, .nav-btn-ghost) {
+    color: white;
+    box-shadow: none;
+  }
+  .nav:has(+ .landing):not(.scrolled)
+    .nav-btn-ghost:is(:hover, :focus-visible) {
+    background: #ffffff24;
+  }
+  .nav:has(+ .landing):not(.scrolled) .nav-logo-text {
+    filter: brightness(0) invert(1);
+  }
+  .nav:has(+ .landing):not(.scrolled) .cloud-mark {
+    filter: none;
+  }
+  .nav:has(+ .landing):not(.scrolled) :focus-visible {
+    outline-color: #fff;
+  }
 }
 
 .landing .container {
@@ -555,9 +563,9 @@
   height: 0.53em;
   color: #738095;
 }
-/* Both pixel drawings have 24 frames and a copy of frame one at the end.
+/* The pixel drawings have 24 frames and a copy of frame one at the end.
    A single background keeps the artwork still until its first appearance. */
-.pocket-phone, .friends-stamp {
+.pocket-phone, .web-stamps > span, .winged-heart {
   background-position: 0 0;
   background-repeat: no-repeat;
   background-size: 2500% 100%;
@@ -573,17 +581,34 @@
   filter: drop-shadow(0 4px 3px #55297726);
 }
 
-.friends-stamp {
-  display: block;
+.web-stamps {
+  display: flex;
+  justify-content: center;
+  gap: clamp(5px, 1vw, 12px);
   margin: 1.6rem auto 0.5rem;
-  width: 176px;
+}
+.web-stamps > span {
+  width: 88px;
   aspect-ratio: 88 / 31;
+}
+.friends-stamp {
   background-image: url("/assets/friends.png");
 }
+.blocked-stamp {
+  background-image: url("/assets/blocked.png");
+}
+.open-web-stamp {
+  background-image: url("/assets/open-web.png");
+}
 
-/* Keep the pixel lettering on whole device pixels at both common densities. */
-@media (resolution: 2dppx) {
-  .friends-stamp {
+/* Keep the pixel lettering on whole device pixels at common densities. */
+@media (min-width: 580px) {
+  .web-stamps > span {
+    width: 176px;
+  }
+}
+@media (min-width: 440px) and (resolution: 2dppx) {
+  .web-stamps > span {
     width: 132px;
   }
 }
@@ -645,7 +670,7 @@
   .pocket-phone.is-playing {
     animation: pixel-frames 2s steps(24) 0.4s;
   }
-  .friends-stamp.is-playing {
+  .web-stamps .is-playing, .winged-heart.is-playing {
     animation: pixel-frames 2.4s steps(24);
   }
   .morpho.is-playing {
@@ -1082,6 +1107,164 @@
 .landing .about {
   position: relative;
   margin-top: clamp(1rem, 2.6vw, 3.25rem);
+}
+/* Keep the two portraits in the margins on wide screens and group
+   them around the winged heart on phones. */
+.landing .open-web {
+  position: relative;
+  width: min(80rem, 100% - var(--gutter) * 2);
+  text-align: center;
+  padding-block: clamp(1.5rem, 2.8vw, 3rem) clamp(2rem, 3.8vw, 4rem);
+}
+.open-web .text-section {
+  max-width: 56%;
+  margin: 0.9rem auto 0;
+  font-size: clamp(2.2rem, 4.2vw, 3.85rem);
+}
+.open-web .text-section em {
+  color: #075ed6;
+  display: block;
+  font-style: italic;
+  font-weight: 515;
+}
+.landing .open-web p {
+  text-wrap: balance;
+  width: min(50%, 34rem);
+  margin: 1.2rem auto 0;
+}
+.open-web p + p {
+  margin-top: 0.82rem;
+}
+.open-web-art {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  user-select: none;
+}
+.winged-heart {
+  display: block;
+  width: clamp(6rem, 10vw, 9rem);
+  aspect-ratio: 72 / 46;
+  background-image: url("/assets/winged-heart.png");
+}
+.blocked-profile {
+  position: absolute;
+  font-size: clamp(0.74rem, 1.28vw, 1.22rem);
+  width: 10.4em;
+  padding: 0.47em 0.47em 0.85em;
+  border-radius: 1.14em;
+  background: white;
+  box-shadow: var(--float);
+  color: var(--ink);
+}
+.zuck-profile {
+  left: 1.8%;
+  top: 21%;
+  rotate: -11deg;
+}
+.musk-profile {
+  right: 1.8%;
+  bottom: 18%;
+  rotate: 10deg;
+}
+.blocked-portrait {
+  border-radius: 0.78em;
+  overflow: hidden;
+  padding-top: 0.75em;
+  background: linear-gradient(#29a1ff, #bfeaff 71%, #59bbef);
+}
+.musk-profile .blocked-portrait {
+  background: linear-gradient(#ff986f, #ffc4ad 57%, #ffcd78);
+}
+.blocked-portrait img {
+  display: block;
+  margin: 0 auto -0.1em;
+  width: 94%;
+  height: auto;
+}
+.blocked-handle, .blocked-label {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  font-weight: 650;
+  line-height: 1;
+  letter-spacing: -0.025em;
+}
+.blocked-handle {
+  font-size: 0.91em;
+  gap: 0.32em;
+  margin-top: 0.82em;
+}
+.blocked-handle svg {
+  width: 1.05em;
+  height: 1.05em;
+}
+.blocked-label {
+  position: absolute;
+  top: -0.8em;
+  left: -0.95em;
+  rotate: -7deg;
+  color: white;
+  gap: 0.46em;
+  background: linear-gradient(#ff7b80, #dd1735 46%, #bd0022 54%, #ef1740);
+  box-shadow: inset 0 2px 2px #ffffffb8, 0 3px 6px #751b3745;
+  text-shadow: 0 1px 2px #7d062a6e;
+  border-radius: 3em;
+  font-size: 0.94em;
+  border: 1px solid #b91139;
+  padding: 0.55em 0.93em;
+}
+.musk-profile .blocked-label {
+  left: auto;
+  right: -0.7em;
+  rotate: 6deg;
+}
+.blocked-label::before {
+  content: "";
+  background: linear-gradient(
+    45deg,
+    transparent 40%,
+    white 42% 58%,
+    transparent 60%
+  );
+  border: 0.125em solid white;
+  width: 0.96em;
+  height: 0.96em;
+  border-radius: 50%;
+  box-sizing: border-box;
+}
+@media (max-width: 850px) {
+  .landing .open-web {
+    width: min(38rem, 100% - 2.6rem);
+  }
+  .open-web-art {
+    justify-content: space-between;
+    width: min(25rem, 97%);
+    margin: 0 auto 2.2rem;
+  }
+  .open-web .text-section {
+    font-size: clamp(2rem, 8.9vw, 2.8rem);
+    max-width: 13em;
+  }
+  .landing .open-web p {
+    width: min(100%, 30em);
+  }
+  .blocked-profile {
+    position: relative;
+    inset: auto;
+    font-size: clamp(0.625rem, 2.8vw, 0.9rem);
+    width: 8.7em;
+  }
+  .winged-heart {
+    width: min(23vw, 6.5rem);
+  }
+  .blocked-label {
+    font-size: 1em;
+    left: -0.25em;
+  }
+  .musk-profile .blocked-label {
+    right: -0.25em;
+  }
 }
 .landing .one-place {
   text-align: center;

@@ -9,6 +9,8 @@ Deno.test("the brand links back to the top only on the homepage", () => {
   const home = renderToString(<Nav home />);
   assertStringIncludes(home, 'href="#page-top"');
   assertStringIncludes(home, 'src="/union.svg');
+  assertStringIncludes(home, 'src="/assets/wordmark.svg');
+  assertStringIncludes(home, 'aria-label="Atmosphere"');
   assertEquals(home.match(/href="#page-top"/g)?.length, 1);
 
   const otherPage = renderToString(<Nav />);

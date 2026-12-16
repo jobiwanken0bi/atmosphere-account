@@ -136,6 +136,25 @@ const en = {
     ),
   },
 
+  openWeb: {
+    heading: (): VNode => (
+      <>
+        No billionaire should own <em>your social life.</em>
+      </>
+    ),
+    problem:
+      "Instagram and X can bury your friends’ posts under ads and recommendations. Even when you’re sick of the app, it’s hard to leave the people you found there.",
+    alternative: (): VNode => (
+      <>
+        On the Atmosphere, you can switch apps and keep following the same
+        people. <strong>Your friends don’t have to move.</strong>
+      </>
+    ),
+    blocked: "Blocked",
+    art:
+      "A winged heart between two parody profiles. Mark Zuckerberg in sunscreen and Elon Musk with little devil horns are both marked blocked.",
+  },
+
   onePlace: {
     heading: "Everything in one place.",
     body:
@@ -167,7 +186,7 @@ const en = {
       ownAccount: {
         title: "You own your account",
         description:
-          "Your data isn’t trapped in any one app. Unlike traditional social accounts, where your profile and content belong to the platform, an Atmosphere account puts you in charge — you genuinely own your identity and your data.",
+          "Your posts and photos live with your account. You can back them up or move to a different account host and keep your identity.",
       },
       anyoneBuilds: {
         title: "Anyone can build",
@@ -386,7 +405,9 @@ const en = {
   footer: {
     logoAlt: "Atmosphere",
     tagline: "Building a better internet for everyone.",
+    blockedStamp: "Big Tech blocked",
     stamp: "Best viewed with friends",
+    openWebStamp: "I love the open web",
     links: {
       atProtocol: "AT Protocol",
       exploreHosts: "Hosts",

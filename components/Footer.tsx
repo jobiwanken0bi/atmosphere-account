@@ -61,12 +61,26 @@ export default function Footer({ variant = "default" }: FooterProps = {}) {
         <LocaleSwitcher />
       </div>
       {!compact && (
-        <span
-          class="friends-stamp"
-          role="img"
-          aria-label={t.footer.stamp}
-          data-sticker
-        />
+        <div class="web-stamps">
+          <span
+            class="blocked-stamp"
+            role="img"
+            aria-label={t.footer.blockedStamp}
+            data-sticker
+          />
+          <span
+            class="friends-stamp"
+            role="img"
+            aria-label={t.footer.stamp}
+            data-sticker
+          />
+          <span
+            class="open-web-stamp"
+            role="img"
+            aria-label={t.footer.openWebStamp}
+            data-sticker
+          />
+        </div>
       )}
     </footer>
   );
