@@ -217,13 +217,6 @@
   color: white;
   text-shadow: 0 1px 3px #021f481f, 0 6px 25px #00255a30;
 }
-.hero-eyebrow {
-  font-size: clamp(1rem, 1.35vw, 1.3rem);
-  font-weight: 590;
-  letter-spacing: -0.025em;
-  line-height: 1.2;
-  margin-bottom: 1rem;
-}
 .text-hero {
   font-size: clamp(2.5rem, 5.68vw, 5.85rem);
   font-weight: 595;
@@ -809,10 +802,6 @@
   }
   .text-hero em {
     display: block;
-  }
-  .hero-eyebrow {
-    font-size: 1rem;
-    margin-bottom: 0.72rem;
   }
   .hero-subhead {
     max-width: 20em;

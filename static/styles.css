@@ -1593,10 +1593,6 @@ body {
   color: rgba(255, 255, 255, 0.62);
 }
 
-.dark-phase .hero-eyebrow {
-  color: rgba(255, 255, 255, 0.68);
-}
-
 .dark-phase .hub-tag {
   background: rgba(255, 255, 255, 0.09);
   border-color: rgba(255, 255, 255, 0.18);

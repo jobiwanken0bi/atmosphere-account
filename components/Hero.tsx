@@ -16,7 +16,6 @@ export default function Hero() {
       </div>
       <HeroMoments />
       <div class="hero-story">
-        <p class="hero-eyebrow">{t.hero.eyebrow}</p>
         <h1 class="text-hero">{t.hero.headline()}</h1>
         <p class="hero-subhead">{t.hero.subhead}</p>
         <a class="scroll-indicator" href="#about">

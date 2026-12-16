@@ -64,7 +64,6 @@ const en = {
 
   hero: {
     learn: "How it works",
-    eyebrow: "Atmosphere Account",
     headline: (): VNode => (
       <>
         The last social account <br />
