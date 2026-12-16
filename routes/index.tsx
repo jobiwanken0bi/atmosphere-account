@@ -1,6 +1,5 @@
 import { define } from "../utils.ts";
 import Nav from "../components/Nav.tsx";
-import GlassClouds from "../components/GlassClouds.tsx";
 import Hero from "../components/Hero.tsx";
 import WhatIsAtmosphere from "../components/WhatIsAtmosphere.tsx";
 import OnePlace from "../components/OnePlace.tsx";
@@ -17,10 +16,9 @@ export default define.page(async function Home(ctx) {
   const accountCount = await getJazAccountCount({ waitForInitial: false });
   return (
     <div id="page-top">
-      <div class="content-layer">
-        <Nav account={buildAccountMenuProps(ctx.state)} />
+      <div class="content-layer home-sky">
+        <Nav home account={buildAccountMenuProps(ctx.state)} />
         <main class="landing" id="main-content">
-          <GlassClouds />
           <Hero />
           <WhatIsAtmosphere />
           <OnePlace />

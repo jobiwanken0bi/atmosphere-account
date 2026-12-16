@@ -50,23 +50,45 @@ globalThis.addEventListener("pageshow", () => {
   syncScrollState();
 });
 
+// Let the wink finish even when the pointer has already moved on.
+const winkMotion = globalThis.matchMedia(
+  "(prefers-reduced-motion: no-preference)",
+);
+for (const brand of document.querySelectorAll(".nav-logo, .footer-logo")) {
+  const wink = () => {
+    if (winkMotion.matches) brand.classList.add("is-winking");
+  };
+  brand.addEventListener("pointerenter", (event) => {
+    if (event.pointerType !== "touch") wink();
+  });
+  brand.addEventListener("pointerdown", (event) => {
+    if (event.pointerType === "touch") wink();
+  });
+  brand.addEventListener("focus", () => {
+    if (brand.matches(":focus-visible")) wink();
+  });
+  const reset = (event) => {
+    if (event.animationName === "cloud-tilt") {
+      brand.classList.remove("is-winking");
+    }
+  };
+  brand.addEventListener("animationend", reset);
+  brand.addEventListener("animationcancel", reset);
+}
+
 // Track the pointer only over the hero. Limit movement to a few pixels,
 // coalesce events and let CSS handle easing, with no idle animation loop.
-const sky = document.querySelector(".landing .cloud-layer");
 const moments = document.querySelector(".hero .moments");
 const hero = document.querySelector(".hero");
-if (sky && moments && hero) {
-  const layers = [sky, moments];
+if (moments && hero) {
   const motion = globalThis.matchMedia(
     "(prefers-reduced-motion: no-preference) and (pointer: fine)",
   );
   let frame = 0;
   const clear = () => {
     globalThis.cancelAnimationFrame(frame);
-    for (const layer of layers) {
-      layer.style.removeProperty("--x");
-      layer.style.removeProperty("--y");
-    }
+    moments.style.removeProperty("--x");
+    moments.style.removeProperty("--y");
   };
   hero.addEventListener("pointermove", (event) => {
     if (!motion.matches || event.pointerType === "touch") return;
@@ -74,10 +96,8 @@ if (sky && moments && hero) {
     frame = globalThis.requestAnimationFrame(() => {
       const x = event.clientX / globalThis.innerWidth - 0.5;
       const y = event.clientY / globalThis.innerHeight - 0.5;
-      for (const layer of layers) {
-        layer.style.setProperty("--x", String(Math.round(x * 28)) + "px");
-        layer.style.setProperty("--y", String(Math.round(y * 24)) + "px");
-      }
+      moments.style.setProperty("--x", String(Math.round(x * 28)) + "px");
+      moments.style.setProperty("--y", String(Math.round(y * 24)) + "px");
     });
   }, { passive: true });
   hero.addEventListener("pointerleave", clear);

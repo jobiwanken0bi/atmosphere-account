@@ -5,6 +5,17 @@ import {
 import { renderToString } from "preact-render-to-string";
 import Nav from "./Nav.tsx";
 
+Deno.test("the brand links back to the top only on the homepage", () => {
+  const home = renderToString(<Nav home />);
+  assertStringIncludes(home, 'href="#page-top"');
+  assertStringIncludes(home, 'src="/union.svg');
+  assertEquals(home.match(/href="#page-top"/g)?.length, 1);
+
+  const otherPage = renderToString(<Nav />);
+  assertStringIncludes(otherPage, 'href="/"');
+  assertEquals(otherPage.includes('href="#page-top"'), false);
+});
+
 Deno.test("anonymous navigation shows only remembered accounts", () => {
   const html = renderToString(
     <Nav

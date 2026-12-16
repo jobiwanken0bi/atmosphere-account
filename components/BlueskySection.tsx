@@ -28,14 +28,6 @@ export default function BlueskySection() {
 
   return (
     <section class="section providers">
-      <img
-        src="/assets/clouds.avif"
-        width="1392"
-        height="928"
-        loading="lazy"
-        alt=""
-        class="host-sky"
-      />
       <div class="container">
         <div class="text-center">
           <h2 class="text-section">{t.providers.heading}</h2>

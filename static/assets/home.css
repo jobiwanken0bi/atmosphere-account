@@ -1,10 +1,16 @@
-/* A soft sky stays behind the entire page. Only the host explainer
-   brings the viewer up into the clouds. */
+/* The photo fades through its alpha channel into one background that runs
+   behind every card and the footer. Keep the background on their parent. */
+.home-sky {
+  background:
+    radial-gradient(ellipse 74% 33% at 4% 42%, #ffffff70, transparent),
+    radial-gradient(ellipse 75% 35% at 94% 63%, #c9edff8a, transparent),
+    linear-gradient(#cde9ff, #e5f3ff 22%, #d9edff 58%, #edf7ff);
+}
 .landing {
   --ink: #101725;
   --copy: #394657;
-  --gutter: clamp(1rem, 4vw, 3.25rem);
-  --gap: clamp(5rem, 9vw, 9rem);
+  --gutter: clamp(1rem, 5vw, 5rem);
+  --gap: clamp(2.25rem, 5vw, 5.8rem);
   --display: ui-monospace, "SFMono-Regular", monospace;
   --letter: -0.052em;
   --silver: linear-gradient(#fff 0%, #f7f9fb 45%, #e5e9f0 52%, #fafcff);
@@ -24,59 +30,9 @@
   isolation: isolate;
   color: var(--ink);
 }
-.cloud-layer {
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  overflow: clip;
-  background:
-    radial-gradient(ellipse 56% 60% at 50% 42%, #ffffffdd, transparent),
-    linear-gradient(165deg, #d8eeff, #f2f9ff 48%, #d4eeff);
-}
-.cloud-layer::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(circle, #5480b437 0.9px, transparent 1.2px) 50%
-    50% / 32px 32px;
-}
-.glass-cloud {
-  position: absolute;
-  aspect-ratio: 3/2;
-  background: url("/assets/glass-cloud.svg") center / contain no-repeat;
-  filter: drop-shadow(0 14px 22px #2485e818);
-}
-.cloud-north {
-  width: min(40vw, 35rem);
-  left: -13%;
-  top: 2%;
-}
-.cloud-east {
-  width: min(29vw, 30rem);
-  right: -7%;
-  top: 13%;
-  transform: scaleX(-1);
-}
-.cloud-west {
-  width: min(28vw, 32rem);
-  left: -7%;
-  bottom: 1%;
-  transform: scaleX(-1);
-}
-.cloud-south {
-  width: min(36vw, 34rem);
-  right: -10%;
-  bottom: -6%;
-}
-.cloud-low {
-  width: min(25vw, 25rem);
-  left: 21%;
-  bottom: -13%;
-}
 .nav:has(+ .landing) {
   background: #fbfdffe6;
-  border-bottom-color: #9cb5ce5c;
+  border-bottom-color: transparent;
   padding: 0.42rem max(3.2vw, calc(50% - 46rem));
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
@@ -92,10 +48,84 @@
   background: #e4f1ff;
   color: #0153be;
 }
-.nav:has(+ .landing) .nav-logo-text {
-  font-weight: 680;
-  letter-spacing: -0.04em;
+
+.hero-sky {
+  position: absolute;
+  inset: 0 0 clamp(-10rem, -10vw, -4rem);
+  z-index: -2;
+  overflow: clip;
+  pointer-events: none;
+  background: linear-gradient(155deg, #063287, #1056bb 44%, #4995ed 86%);
+  mask-image: linear-gradient(
+    #000 64%,
+    #000e 72%,
+    #0007 85%,
+    #0001 97%,
+    transparent
+  );
 }
+.hero-sky img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 66%;
+}
+.hero-sky::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(#08266652, transparent 20%),
+    radial-gradient(ellipse 41% 36% at 50% 45%, #00369269, transparent);
+}
+@media (max-aspect-ratio: 6/5), (max-width: 810px) {
+  .hero-sky img {
+    position: absolute;
+    left: -12%;
+    bottom: 0;
+    max-width: none;
+    width: 124%;
+    height: min(100%, max(103vw, 64%));
+    object-fit: fill;
+    mask-image: linear-gradient(transparent, black 36%);
+  }
+  .hero-sky::after {
+    background: linear-gradient(
+      180deg,
+      #0f58c64a 16%,
+      #054abe44 55%,
+      transparent 75%
+    );
+  }
+  .hero-sky {
+    mask-image: linear-gradient(#000 72%, #000c 80%, #0002 95%, transparent);
+  }
+}
+@media (min-aspect-ratio: 2/1) and (min-width: 1120px), (min-width: 1880px) {
+  .hero-sky img {
+    object-fit: fill;
+  }
+}
+.nav:has(+ .landing):not(.scrolled) {
+  background: transparent;
+  border-color: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.nav:has(+ .landing):not(.scrolled) :is(.nav-logo, .nav-btn-ghost) {
+  color: white;
+  box-shadow: none;
+}
+.nav:has(+ .landing):not(.scrolled) .nav-btn-ghost:is(:hover, :focus-visible) {
+  background: #ffffff24;
+}
+.nav:has(+ .landing):not(.scrolled) .cloud-mark {
+  filter: none;
+}
+.nav:has(+ .landing):not(.scrolled) :focus-visible {
+  outline-color: #fff;
+}
+
 .landing .container {
   padding: 0;
 }
@@ -170,11 +200,14 @@
   display: grid;
   place-items: center;
   isolation: isolate;
-  width: min(100%, 102rem);
-  margin: 0 auto;
+  width: 100%;
   min-height: clamp(44rem, 96svh, 60rem);
   padding: clamp(13rem, 15vw, 15.75rem) 0 clamp(10.5rem, 11vw, 12rem);
   text-align: center;
+}
+.hero-story {
+  color: white;
+  text-shadow: 0 1px 3px #021f481f, 0 6px 25px #00255a30;
 }
 .hero-eyebrow {
   font-size: clamp(1rem, 1.35vw, 1.3rem);
@@ -188,12 +221,12 @@
   font-weight: 595;
   letter-spacing: -0.064em;
   line-height: 1.025;
-  color: #090f1b;
+  color: white;
 }
 .text-hero em {
   font-style: italic;
   font-weight: 510;
-  color: #0969e8;
+  color: #cef3ff;
 }
 .hero-subhead {
   font-size: clamp(1rem, 1.48vw, 1.48rem);
@@ -206,6 +239,15 @@
 .scroll-indicator {
   font-size: 1rem;
   padding: 0.74rem 1.32rem;
+  color: #0d386f;
+  text-shadow: none;
+  border-color: #ffffffdb;
+  background: linear-gradient(#fff, #ffffffee 42%, #d5ecff 51%, #f7fdff);
+  box-shadow:
+    inset 0 2px 2px white,
+    inset 0 -1px 2px white,
+    0 1px 2px #03245742,
+    0 5px 16px #04286540;
 }
 .snapshot {
   display: block;
@@ -328,6 +370,8 @@
   height: 1.7em;
 }
 .moments {
+  max-width: 102rem;
+  margin-inline: auto;
   position: absolute;
   inset: 0;
   z-index: -1;
@@ -636,7 +680,7 @@
   }
 }
 @media (prefers-reduced-motion: no-preference) and (pointer: fine) {
-  .moment, .glass-cloud {
+  .moment {
     transition:
       translate 0.85s cubic-bezier(0.15, 0.72, 0.24, 1),
       rotate 0.35s,
@@ -719,7 +763,7 @@
     gap: 0.05rem;
   }
   .nav:has(+ .landing) .nav-btn-ghost {
-    padding-inline: 0.55rem;
+    padding-inline: clamp(0.3rem, 6vw - 0.9rem, 0.55rem);
   }
   .hero {
     min-height: clamp(43rem, 97svh, 56rem);
@@ -759,11 +803,10 @@
     top: 11%;
     left: 8%;
     padding: 0.62em;
-    width: 11.4em;
+    width: 12.15em;
   }
   .heart-count {
     padding: 0.32em 0.6em;
-    right: -1.7em;
   }
   .photo-post .social-reactions {
     display: none;
@@ -799,12 +842,6 @@
   }
   .wall-post {
     display: none;
-  }
-  .cloud-north, .cloud-south {
-    width: 69vw;
-  }
-  .cloud-east, .cloud-west {
-    width: 50vw;
   }
 }
 @media (min-width: 400px) and (max-width: 760px) {
@@ -932,9 +969,6 @@
   align-items: center;
   gap: clamp(2rem, 6vw, 6rem);
 }
-.landing .about {
-  padding-top: clamp(2.75rem, 6vw, 5rem);
-}
 .about-copy {
   grid-column: 2;
   grid-row: 1;
@@ -1034,17 +1068,26 @@
   font-size: 0.92em;
   font-weight: 610;
 }
-.landing .one-place, .landing .providers {
-  width: min(90rem, 100% - var(--gutter));
-  border-radius: clamp(1.5rem, 3vw, 3rem);
-  overflow: clip;
+/* Leave the page's sky visible through the gutters and the surface of each
+   panel. Feature cards and disclosures sit directly on the same background. */
+.landing :is(.about, .one-place, .providers, .flow-section, .landing-join) {
+  width: min(80rem, 100% - 2 * var(--gutter));
+  margin-inline: auto;
+  padding: clamp(3rem, 5.7vw, 5.8rem) clamp(2rem, 6vw, 6.3rem);
+  border-radius: clamp(1.7rem, 3vw, 3.25rem);
+  border: 1px solid #ffffffed;
+  box-shadow: inset 0 2px 2px #fff9, 0 2px 4px #1a4d8008, 0 16px 40px #12477e0a;
+  background: linear-gradient(140deg, #ffffffdf, #ffffff88);
+}
+.landing .about {
+  position: relative;
+  margin-top: clamp(1rem, 2.6vw, 3.25rem);
 }
 .landing .one-place {
   text-align: center;
-  box-shadow: inset 0 2px 2px #fff, 0 12px 24px #3d6b9f0c;
-  border: 1px solid #ffffffef;
-  background: linear-gradient(160deg, #fffffff5, #e5f2ffc9);
-  padding: clamp(3rem, 6vw, 5.6rem) 0;
+  overflow: clip;
+  padding-inline: 0;
+  background: linear-gradient(155deg, #fcfeffdd, #f2f6ff9c);
 }
 .one-place-copy {
   max-width: 45rem;
@@ -1258,38 +1301,16 @@
   font-weight: 620;
 }
 .landing .providers {
-  position: relative;
   isolation: isolate;
-  padding: clamp(3rem, 6vw, 6rem) var(--gutter) clamp(2.6rem, 4.7vw, 5rem);
-  background: linear-gradient(#084890, #4d9ceb 63%, #dbedff);
-  box-shadow: var(--float);
-}
-.host-sky, .providers::before {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  z-index: -2;
-}
-.providers::before {
-  content: "";
-  z-index: -1;
-  background: linear-gradient(
-    #03347054,
-    #004b9726 39%,
-    #dbefff85 67%,
-    #ebf6ff 99%
-  );
+  position: relative;
+  padding-inline: var(--gutter);
+  background:
+    radial-gradient(ellipse at 5% 65%, #9fd8ff75, transparent 60%),
+    radial-gradient(ellipse at 92% 72%, #a1eee356, transparent 55%),
+    linear-gradient(135deg, #ede9ff9c, #f7faff8f);
 }
 .providers .container {
   max-width: 70rem;
-}
-.providers .text-section,
-.landing .providers .provider-intro,
-.landing .provider-intro strong {
-  color: white;
-  text-shadow: 0 1px 7px #07326d66;
 }
 .provider-intro {
   max-width: 42rem;
@@ -1303,9 +1324,7 @@
 .provider-card, .host-handle-explainer {
   border: 1px solid #ffffffec;
   border-radius: 1.6rem;
-  box-shadow: inset 0 2px 1px #fff9, 0 10px 22px #0326501a, 0 2px 2px #15396621;
-  backdrop-filter: blur(15px);
-  -webkit-backdrop-filter: blur(15px);
+  box-shadow: inset 0 1px 1px #fff, 0 10px 24px #1432570d, 0 2px 3px #1539660d;
 }
 .provider-card {
   position: relative;
@@ -1773,13 +1792,9 @@
 .choice-list details p {
   padding: 0 2rem 1.5rem 3.9rem;
 }
-.landing-join {
+.landing .landing-join {
   text-align: center;
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  background: linear-gradient(transparent, #4ca5ff24);
-  padding: 3.25rem var(--gutter) 6rem;
+  margin-bottom: var(--gap);
 }
 .landing-join-inner {
   max-width: 54rem;
@@ -1796,22 +1811,8 @@
 .landing-join-count:hover {
   text-decoration: underline;
 }
-.landing-join::before, .landing-join::after {
-  content: "";
-  position: absolute;
-  inset: 0 auto auto 3%;
-  width: clamp(9rem, 20vw, 22rem);
-  aspect-ratio: 1.5;
-  background: url("/assets/glass-cloud.svg") center/contain no-repeat;
-  z-index: -1;
-}
-.landing-join::after {
-  inset: auto 3% 4% auto;
-  transform: scaleX(-1);
-}
 .landing + .footer {
-  position: relative;
-  background: linear-gradient(#ecf6ffef, #fff);
+  background: transparent;
   border: 0;
 }
 .landing + .footer > .container::after {
@@ -1826,9 +1827,6 @@
   color: #425570;
 }
 @media (max-width: 970px) {
-  .landing .providers {
-    width: calc(100% - 1.25rem);
-  }
   .provider-grid {
     gap: 0.62rem;
   }
@@ -1837,9 +1835,6 @@
   }
   .app-wave {
     margin: 3rem auto 2rem -2.5%;
-  }
-  .landing-join::after, .landing-join::before {
-    opacity: 0.45;
   }
 }
 @media (max-width: 810px) {
@@ -1852,9 +1847,9 @@
     --rise: -18%;
   }
 
-  .landing .providers {
-    width: calc(100% - 1.25rem);
-    padding-inline: 1rem;
+  .landing :is(.about, .one-place, .providers, .flow-section, .landing-join) {
+    width: min(38rem, 100% - 1.5rem);
+    padding: clamp(2rem, 6vw, 3rem) clamp(1rem, 4vw, 2rem);
   }
   .providers .container {
     max-width: 34rem;
@@ -1862,7 +1857,7 @@
   .provider-grid, .post-wall, .landing .about, .landing .flow-section {
     grid-template-columns: 1fr;
   }
-  .landing .about, .landing .flow-section, .post-wall {
+  .post-wall {
     max-width: 34rem;
   }
   .landing .flow-section {
@@ -1906,22 +1901,8 @@
     height: 2.5rem;
     padding: 0.5rem;
   }
-  .host-sky {
-    height: clamp(23rem, 90vw, 31rem);
-    object-position: 8% top;
-    mask-image: linear-gradient(black 74%, transparent);
-  }
-  .providers::before {
-    background: linear-gradient(
-      #02285f4f 0%,
-      #033374b8 14%,
-      #033775bc 24%,
-      #0e64b322 43%,
-      #eaf5ff 100%
-    );
-  }
   .landing .one-place {
-    width: calc(100% - var(--gutter));
+    padding-inline: 0;
   }
   .app-wave {
     gap: 2.3rem;
@@ -1998,15 +1979,6 @@
   .provider-card {
     border-radius: 1.25rem;
   }
-  .landing-join {
-    padding: 2.2rem 1.1rem 4rem;
-  }
-  .landing-join::before {
-    left: -12%;
-  }
-  .landing-join::after {
-    right: -12%;
-  }
 }
 @media (prefers-reduced-motion: reduce) {
   .landing *, .landing *::before, .landing *::after {
@@ -2015,6 +1987,12 @@
   }
 }
 @media (forced-colors: active) {
+  .hero-sky {
+    display: none;
+  }
+  .hero-story {
+    text-shadow: none;
+  }
   .view-choices label:has(:checked) {
     outline: 2px solid SelectedItem;
   }

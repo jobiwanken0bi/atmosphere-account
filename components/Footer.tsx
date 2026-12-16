@@ -1,6 +1,7 @@
 import { ATSTORE_URL } from "../lib/app-discovery.ts";
 import { useT } from "../i18n/mod.ts";
 import LocaleSwitcher from "./LocaleSwitcher.tsx";
+import CloudMark from "./CloudMark.tsx";
 
 interface FooterProps {
   /**
@@ -18,13 +19,9 @@ export default function Footer({ variant = "default" }: FooterProps = {}) {
   return (
     <footer class="footer reveal">
       <div class="container text-center">
-        <img
-          src="/union.svg"
-          alt={t.footer.logoAlt}
-          width="40"
-          height="40"
-          class="footer-logo"
-        />
+        <span class="footer-logo">
+          <CloudMark alt={t.footer.logoAlt} />
+        </span>
         {!compact && <p class="text-subsection mb-3">{t.footer.tagline}</p>}
         <nav class="footer-links" aria-label="Footer">
           <a

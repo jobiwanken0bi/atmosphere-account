@@ -5,6 +5,15 @@ export default function Hero() {
   const t = useT();
   return (
     <section class="hero">
+      <div class="hero-sky" aria-hidden="true">
+        <img
+          src="/assets/clouds.avif"
+          width="1392"
+          height="928"
+          fetchPriority="high"
+          alt=""
+        />
+      </div>
       <HeroMoments />
       <div class="hero-story">
         <p class="hero-eyebrow">{t.hero.eyebrow}</p>

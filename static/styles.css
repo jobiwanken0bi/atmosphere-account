@@ -237,39 +237,138 @@ h1, h2, h3, h4 {
   min-width: 2.75rem;
 }
 
-.nav-logo img {
-  width: 26px;
-  height: 26px;
+/* Keep one home link with two visible targets. Its icon stays in the center
+   of the viewport even when the account menu changes width. */
+.nav-symbol {
+  display: grid;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 50%;
+}
+.nav-logo:focus-visible .nav-symbol {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+.nav-logo-text {
+  font-weight: 680;
+  letter-spacing: -0.04em;
+  font-size: clamp(1rem, 4.4vw, 1.26rem);
+}
+.cloud-mark {
+  display: grid;
+  width: clamp(1.65rem, 7vw, 2rem);
+  aspect-ratio: 1;
+  transform-origin: 50% 57%;
   filter: brightness(0) saturate(100%) invert(12%) sepia(30%) saturate(1500%)
     hue-rotate(195deg) brightness(95%);
 }
-
-.nav-logo-text {
-  font-size: 1.29rem;
-  font-weight: 720;
-  letter-spacing: -0.025em;
+.cloud-mark > * {
+  grid-area: 1 / 1;
+  width: 100%;
+  height: auto;
 }
-
-@media (max-width: 480px) {
-  .nav-logo-text {
-    display: none;
+.cloud-mark svg, .cloud-wink {
+  opacity: 0;
+}
+.cloud-eye, .cloud-wink {
+  transform-origin: 19.9px 13px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .is-winking .cloud-mark,
+  .is-winking .cloud-mark :where(img, svg, .cloud-eye, .cloud-wink) {
+    animation: cloud-tilt 1.24s cubic-bezier(0.3, 0.02, 0.26, 1) both;
+  }
+  .is-winking .cloud-mark img {
+    animation-name: cloud-outline;
+  }
+  .is-winking .cloud-mark svg {
+    animation-name: cloud-smile;
+  }
+  .is-winking .cloud-mark .cloud-eye {
+    animation-name: cloud-eye;
+  }
+  .is-winking .cloud-mark .cloud-wink {
+    animation-name: cloud-wink;
   }
 }
-
-@media (min-width: 320px) and (max-width: 480px) {
-  .nav:not(:has(.nav-account)) .nav-logo-text {
-    display: inline;
-    font-size: clamp(0.94rem, 4.4vw, 1.13rem);
+/* The inner curl fits in the middle 14px of the 32px logo. Keep the
+   join to the outer stroke at (26.2, 21.3) while the smile is visible. */
+@keyframes cloud-outline {
+  0%, 8%, 91%, 100% {
+    clip-path: none;
+  }
+  9%, 90% {
+    clip-path: polygon(
+      evenodd,
+      0 0,
+      100% 0,
+      100% 100%,
+      0 100%,
+      0 0,
+      28% 28%,
+      28% 73%,
+      82% 73%,
+      82% 49%,
+      75% 49%,
+      75% 28%,
+      28% 28%
+    );
   }
 }
-
-@media (max-width: 480px) {
-  .nav-links {
-    gap: 0.35rem;
+@keyframes cloud-tilt {
+  0%, 100% {
+    transform: none;
   }
-
-  .nav-btn {
-    padding-inline: 0.8rem;
+  8% {
+    transform: translateY(2%) scale(1.025, 0.92);
+  }
+  20% {
+    transform: translateY(-5%) rotate(-7deg) scale(1.045);
+  }
+  32% {
+    transform: rotate(-4deg) scale(1.035);
+  }
+  44% {
+    transform: translateY(-2%) rotate(-8deg) scale(1.045);
+  }
+  60%, 78% {
+    transform: rotate(-4deg) scale(1.03);
+  }
+  89% {
+    transform: translateY(1.5%) scale(1.015, 0.97);
+  }
+}
+@keyframes cloud-smile {
+  0%, 8%, 91%, 100% {
+    opacity: 0;
+  }
+  9%, 90% {
+    opacity: 1;
+  }
+}
+@keyframes cloud-eye {
+  0%, 29%, 65%, 100% {
+    opacity: 1;
+    transform: none;
+  }
+  33%, 60% {
+    opacity: 0;
+    transform: scaleY(0.15);
+  }
+}
+@keyframes cloud-wink {
+  0%, 30%, 65%, 100% {
+    opacity: 0;
+    transform: scaleY(0.2);
+  }
+  36%, 59% {
+    opacity: 1;
+    transform: none;
   }
 }
 
@@ -1179,10 +1278,13 @@ h1, h2, h3, h4 {
    ================================ */
 
 .footer-logo {
+  display: block;
+  width: fit-content;
   margin: 0 auto 1.15rem;
   opacity: 0.8;
-  filter: brightness(0) saturate(100%) invert(12%) sepia(30%) saturate(1500%)
-    hue-rotate(195deg) brightness(95%);
+}
+.footer-logo .cloud-mark {
+  width: 2.5rem;
 }
 
 .footer {
@@ -1445,7 +1547,7 @@ body {
   color: rgba(255, 255, 255, 0.94);
 }
 
-.dark-phase .nav-logo img {
+.dark-phase .nav-logo .cloud-mark {
   filter: brightness(0) invert(1);
 }
 
@@ -1675,7 +1777,7 @@ body {
   background: linear-gradient(90deg, #6a9ec8, #9880c0);
 }
 
-.dark-phase .footer-logo {
+.dark-phase .footer-logo .cloud-mark {
   filter: brightness(0) invert(1) !important;
 }
 
@@ -2271,14 +2373,13 @@ body {
     gap: 0.4rem;
   }
 
-  .account-menu-trigger-label {
-    display: none;
+  .nav-links {
+    gap: 0.25rem;
   }
 
-  .account-menu-quick-trigger {
-    width: 2.75rem;
-    padding: 0.3rem;
-    justify-content: center;
+  .nav-btn {
+    font-size: 0.9rem;
+    padding-inline: 0.4rem;
   }
 
   .account-menu-popup {
@@ -2295,16 +2396,47 @@ body {
   }
 
   .nav-links {
-    gap: 0.25rem;
+    gap: 0.125rem;
   }
 
   .nav-actions {
     gap: 0.3rem;
   }
+}
 
-  .nav-btn {
-    font-size: 0.875rem;
-    padding-inline: 0.55rem;
+/* Room for the centered icon even with a long handle and a second
+   button for remembered accounts. */
+#account-nav-slot:empty {
+  display: none;
+}
+@media (max-width: 70rem) {
+  .nav .account-menu-trigger-label {
+    max-width: max(4rem, 40vw - 18.5rem);
+  }
+}
+@media (max-width: 57rem) {
+  .nav .account-menu-trigger-label {
+    display: none;
+  }
+  .nav .account-menu-quick-trigger {
+    width: 2.75rem;
+    padding: 0.3rem;
+    justify-content: center;
+  }
+}
+@media (max-width: 43rem) {
+  .nav:has(.nav-account) .nav-logo {
+    position: absolute;
+    left: 50%;
+    translate: -50% 0;
+    z-index: 1;
+  }
+  .nav:has(.nav-account) .nav-logo-text {
+    display: none;
+  }
+  .nav:has(.nav-account) .nav-actions {
+    width: 100%;
+    justify-content: space-between;
   }
 }
 

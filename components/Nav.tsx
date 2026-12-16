@@ -1,8 +1,10 @@
 import { ATSTORE_URL } from "../lib/app-discovery.ts";
 import { useT } from "../i18n/mod.ts";
 import AccountMenu from "../islands/AccountMenu.tsx";
+import CloudMark from "./CloudMark.tsx";
 
 interface NavProps {
+  home?: boolean;
   /**
    * Account state for the global account control. Anonymous callers render
    * only the public destinations; authenticated callers also get their menu.
@@ -30,7 +32,8 @@ interface NavProps {
 }
 
 export default function Nav(
-  { account, disableScrollEffects = false, active = null }: NavProps = {},
+  { account, home = false, disableScrollEffects = false, active = null }:
+    NavProps = {},
 ) {
   const t = useT();
   const accountProps = account ?? {
@@ -59,8 +62,14 @@ export default function Nav(
       <a class="nav-skip-link" href="#main-content">
         {t.nav.skip}
       </a>
-      <a href="/" class="nav-logo" aria-label={t.nav.brand}>
-        <img src="/union.svg" alt="" width="26" height="26" />
+      <a
+        href={home ? "#page-top" : "/"}
+        class="nav-logo"
+        aria-label={t.nav.brand}
+      >
+        <span class="nav-symbol">
+          <CloudMark />
+        </span>
         <span class="nav-logo-text">{t.nav.brand}</span>
       </a>
       <div class="nav-actions">
