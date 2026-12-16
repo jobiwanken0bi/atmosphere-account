@@ -663,6 +663,57 @@ async function smokePublicExperience(browser) {
             );
           }
         }
+        const groups = page.getByRole("link", {
+          name: "Atmosphere Groups",
+          exact: true,
+        });
+        if (
+          !await groups.isVisible() ||
+          await groups.getAttribute("href") !== "https://atmospheregroups.org/"
+        ) {
+          throw new Error(
+            "The sharing example must link to the Groups explainer",
+          );
+        }
+        // The previews are local. The audience stays selected as the app
+        // changes, and an excluded app must not show a post or its author.
+        const club = page.getByRole("radio", {
+          name: "Surf club",
+          exact: true,
+        });
+        await club.check();
+        for (const view of ["feed", "album", "journal"]) {
+          await page.locator(`input[name="post-view"][value="${view}"]`)
+            .check();
+          const shown = page.locator(".post-screen > div:visible");
+          const blocked = view === "journal";
+          if (
+            await shown.count() !== 1 || !await club.isChecked() ||
+            await shown.locator(".shot-surf").isVisible() === blocked ||
+            await shown.locator(".club-badge").isVisible() === blocked ||
+            await page.locator(".post-unavailable").isVisible() !== blocked
+          ) {
+            throw new Error("Unexpected surf club preview for " + view);
+          }
+        }
+        await club.focus();
+        await page.keyboard.press("ArrowLeft");
+        if (
+          !await page.locator(".post-journal .public-badge").isVisible() ||
+          !await page.locator(".post-journal .shot-surf").isVisible()
+        ) {
+          throw new Error(
+            "Switching the audience should retain the journal view",
+          );
+        }
+        await page.locator(".space-privacy summary").click();
+        if (
+          !await page.locator(".space-privacy").getByText("Spaces", {
+            exact: true,
+          }).isVisible()
+        ) {
+          throw new Error("Space privacy explanation did not open");
+        }
         await page.locator(".choice-list summary").nth(1).click();
         if (
           !await page.locator(".choice-list details").nth(1).locator("p")

@@ -1266,21 +1266,36 @@
 .landing .host-handle-explainer-copy .text-body-sm {
   font-size: 1rem;
 }
-/* Three views of a single post, in a stable space at every width. */
+/* A post has one destination. Each example app can only show the photo
+   when the selected destination grants it access. */
 .landing .flow-section {
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  --public-visibility: visible;
+  --club-visibility: hidden;
 }
-.post-preview {
-  width: min(100%, 26rem);
+.flow-section:has([name="share-in"][value="club"]:checked) {
+  --public-visibility: hidden;
+  --club-visibility: visible;
+}
+.audience-preview, .post-preview {
   min-width: 0;
-  justify-self: center;
   border: 0;
   padding: 0;
   margin: 0;
 }
-.post-preview legend {
-  font-weight: 590;
+.audience-preview {
+  margin-top: 1.7rem;
+}
+.post-preview {
+  width: min(100%, 26rem);
+  justify-self: center;
+}
+.flow-section legend {
+  font-weight: 620;
   letter-spacing: -0.016em;
+  padding: 0;
+}
+.post-preview legend {
   margin: auto;
   text-align: center;
 }
@@ -1320,6 +1335,7 @@
   width: 100%;
   height: 100%;
   opacity: 0;
+  border-radius: inherit;
   cursor: pointer;
 }
 .view-choices label:has(:checked) {
@@ -1346,22 +1362,182 @@
   border: var(--outline);
   border-radius: 1.45em;
 }
-.post-screen .post-feed,
-.post-preview:has([value="album"]:checked) .post-album,
-.post-preview:has([value="journal"]:checked) .post-journal {
+.post-screen .post-feed {
   visibility: visible;
 }
-@supports not selector(:has(*)) {
-  .view-choices, .post-preview legend {
-    display: none;
-  }
-}
-.post-preview:has(:checked:not([value="feed"])) .post-feed {
+.post-preview:has([name="post-view"]:checked:not([value="feed"])) .post-feed {
   visibility: hidden;
 }
-.post-screen .social-author {
+.post-preview:has([value="album"]:checked) .post-album {
+  visibility: visible;
+}
+.post-preview:has([value="journal"]:checked) .post-journal {
+  visibility: var(--public-visibility);
+}
+.post-preview:has([value="journal"]:checked) .post-unavailable {
+  visibility: var(--club-visibility);
+}
+.audience-preview .view-choices {
+  margin: 0.72rem 0 0.84rem;
+}
+.audience-preview .view-choices label {
+  padding-inline: 1.25rem;
+}
+.audience-preview label:has(:checked) {
+  background: var(--aqua);
+  border-color: #4e88c5;
+  box-shadow: var(--shine);
+}
+.audience-notes {
+  display: grid;
+}
+.audience-notes span {
+  grid-area: 1/1;
+}
+#public-note {
+  visibility: var(--public-visibility);
+}
+#club-note {
+  visibility: var(--club-visibility);
+}
+.groups-link {
+  color: #0a54b8;
+  font-weight: 640;
+  text-decoration: underline;
+  text-decoration-color: #0a54b86b;
+  text-underline-offset: 0.16em;
+}
+.groups-link:is(:hover, :focus-visible) {
+  color: #093d82;
+  text-decoration-color: currentColor;
+}
+.groups-link svg {
+  display: inline-block;
+  margin-left: 0.08em;
+  width: 0.85em;
+  height: 0.85em;
+  vertical-align: -0.02em;
+}
+.space-privacy {
+  margin-top: 0.55rem;
+}
+.space-privacy summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  gap: 0.42rem;
+  cursor: pointer;
+  color: #124c9a;
+  font-weight: 610;
+  letter-spacing: -0.01em;
+  list-style: none;
+  border-radius: 0.4rem;
+}
+.space-privacy summary::-webkit-details-marker {
+  display: none;
+}
+.space-privacy summary::after {
+  content: "";
+  width: 0.46rem;
+  height: 0.46rem;
+  margin: -0.2rem 0.25rem 0 0;
+  border-right: 2px solid;
+  border-bottom: 2px solid;
+  transform: rotate(45deg);
+}
+.space-privacy[open] summary::after {
+  transform: rotate(225deg);
+  margin-top: 0.23rem;
+}
+.space-privacy summary:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.flow-story .space-privacy p {
+  margin-top: 0.18rem;
+}
+.space-privacy p + p {
+  margin-top: 0.7rem;
+}
+.post-author {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.4em;
   font-size: 0.94em;
   margin-bottom: 0.85em;
+}
+.audience-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32em;
+  padding: 0.32em 0.7em;
+  border-radius: 2em;
+  background: #e5f1ff;
+  color: #164e93;
+  font-weight: 620;
+  font-size: 0.88em;
+}
+.audience-badge svg {
+  width: 1.15em;
+  height: 1.15em;
+}
+.club-badge {
+  display: none;
+  background: #d9f6eb;
+  color: #08543d;
+}
+.flow-section:has([name="share-in"][value="club"]:checked) .public-badge {
+  display: none;
+}
+.flow-section:has([name="share-in"][value="club"]:checked) .club-badge {
+  display: inline-flex;
+}
+.post-screen .post-unavailable {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  text-align: center;
+  border-radius: 0.68em;
+  background: linear-gradient(115deg, #fffdf6, #fffaf1);
+}
+.empty-journal {
+  display: grid;
+  place-items: center;
+  width: 4.5em;
+  height: 5.6em;
+  rotate: -8deg;
+  border-radius: 0.36em 0.75em 0.75em 0.36em;
+  box-shadow:
+    inset 0 1px 1px white,
+    inset 0 -4px 0 #fffa,
+    0 2px 2px #075b5866,
+    0 6px 15px #1b706522;
+  color: #084f55;
+  background: linear-gradient(140deg, #d8fff9, #7ae0c2);
+  border: 1px solid #49ac9b;
+  margin-bottom: 1.6em;
+}
+.empty-journal svg {
+  width: 2.1em;
+  height: 2.1em;
+}
+.post-unavailable strong {
+  text-wrap: balance;
+  font-size: 1.42em;
+  letter-spacing: -0.03em;
+}
+.post-unavailable p {
+  max-width: 17em;
+  margin-top: 0.42em;
+  color: var(--copy);
+  text-wrap: balance;
+}
+@supports not selector(:has(*)) {
+  .view-choices, .flow-section legend {
+    display: none;
+  }
 }
 .post-screen .shot-surf {
   margin: 0.72em 0 1em;
@@ -1559,6 +1735,25 @@
   .landing .about, .landing .flow-section, .post-wall {
     max-width: 34rem;
   }
+  .landing .flow-section {
+    gap: 1rem;
+  }
+  .flow-story > p {
+    margin-top: 0.78rem;
+  }
+  .audience-preview {
+    margin-top: 1.1rem;
+  }
+  .flow-section .view-choices {
+    margin-block: 0.54rem 0.78rem;
+  }
+  .space-privacy {
+    margin-top: 0.12rem;
+  }
+  .flow-section .post-unavailable {
+    padding-inline: 1.45em;
+  }
+
   .landing .about {
     gap: 2.9rem;
   }
@@ -1640,7 +1835,10 @@
     padding-inline: 0.95rem;
     font-size: 0.89rem;
   }
-  .view-choices svg {
+  .flow-section legend {
+    font-size: 0.96rem;
+  }
+  .post-preview .view-choices svg {
     display: none;
   }
   .profile-body {

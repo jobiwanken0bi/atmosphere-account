@@ -93,7 +93,7 @@ const en = {
     feed: "Feed",
     journal: "Journal",
     photoAlt: "A surfer catching a turquoise wave at sunset.",
-    views: "Preview the same post in different apps",
+    views: "Preview in different apps",
     album: "Summer on film",
     title: "One more before dark",
     reply: "that sky!!",
@@ -139,7 +139,7 @@ const en = {
   onePlace: {
     heading: "Everything in one place.",
     body:
-      "All your stuff — from every Atmosphere app you use — lives in your one Atmosphere account. Sign in anywhere, pick up right where you left off.",
+      "Your posts, photos and playlists stay with your account. You can use them in different apps and choose what you share.",
     examplesLabel:
       "A few examples — there’s no fixed list. New apps bring new kinds of data, all in one place.",
     items: [
@@ -188,10 +188,10 @@ const en = {
     intro: (): VNode => (
       <>
         Your Atmosphere account lives with an <strong>account host</strong>{" "}
-        — a service that stores your data in your personal data storage and
-        keeps it available across every app. That host might be an app you
-        already use, or a service that only holds accounts. You pick who hosts
-        your account, and you can switch any time.
+        — a service that stores your data and makes it available to apps with
+        access. That host might be an app you already use, or a service that
+        only holds accounts. You pick who hosts your account, and you can switch
+        any time.
       </>
     ),
     apps: {
@@ -320,16 +320,40 @@ const en = {
   },
 
   crossPollination: {
-    heading: "Post once, show everywhere.",
-    intro: "Your content flows freely across every app in the Atmosphere.",
-    footnote:
-      "These are just examples. The Atmosphere is open — any app can create and surface any kind of content. The possibilities grow with every new app that joins.",
+    heading: "Choose who you share with.",
+    groups: "Atmosphere Groups",
+    intro: (groupsLink: ComponentChildren): VNode => (
+      <>
+        Share a photo with everyone or just your surf club. With{" "}
+        {groupsLink}, members can use different apps to see the same album.
+      </>
+    ),
+    audience: "Where would you post this photo?",
+    public: "Public",
+    club: "Surf club",
+    publicNote:
+      "Anyone can see it. Post once and the same photo can show up in a feed, an album and a journal.",
+    clubNote:
+      "This album is for club members. In this example, Feed and Photos have access to it. Journal doesn’t.",
+    unavailable: "Journal can’t see this photo",
+    reason: "This app doesn’t have access to the club’s members-only album.",
+    privacy: "Is everything in a group private?",
+    privacyNote: (): VNode => (
+      <>
+        A group can have several{" "}
+        <strong>Spaces</strong>, each with its own rules. Your club could have a
+        public calendar and a members-only album. An app needs access to the
+        album to show those photos.
+      </>
+    ),
+    personal:
+      "You can also have a Space just for yourself, like a journal. Spaces don’t encrypt posts by default, and anyone with access can save a copy.",
   },
 
   yourChoice: {
     heading: "Your account, your choice.",
     intro:
-      "No single company decides what you see, who you follow, or where you go. Everything is yours to control.",
+      "You can choose what shows up in your feed, who you follow and which apps feel right for you.",
     cards: {
       moderation: {
         title: "Moderation",

@@ -11,6 +11,7 @@ export type ContentVisualIconName =
   | "follow"
   | "gallery"
   | "game"
+  | "globe"
   | "id-card"
   | "like"
   | "list"
@@ -151,6 +152,14 @@ function renderIcon(name: ContentVisualIconName) {
           <path d="M8 12v3M6.5 13.5h3" />
           <circle cx="16" cy="12.5" r="0.7" />
           <circle cx="18" cy="14.5" r="0.7" />
+        </>
+      );
+    case "globe":
+      return (
+        <>
+          <circle cx="12" cy="12" r="9.5" />
+          <ellipse cx="12" cy="12" rx="4" ry="9.5" />
+          <path d="M2.5 12h19" />
         </>
       );
     case "id-card":
