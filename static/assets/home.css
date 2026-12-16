@@ -590,7 +590,7 @@
   content: "";
   position: absolute;
   top: 20%;
-  left: 23%;
+  left: 16%;
   width: 38%;
   aspect-ratio: 1;
   background: #ff2857;
@@ -622,15 +622,33 @@
     0 45%
   );
 }
+/* Reuse the 21 hinge poses in reverse to reopen after the ring. */
+@keyframes phone-flip {
+  0%, 100% {
+    background-position: 0% 0;
+  }
+  32%, 68% {
+    background-position: 100% 0;
+  }
+}
 @keyframes phone-ring {
-  10%, 20%, 30% {
-    transform: rotate(6deg);
+  0%, 62%, 100% {
+    transform: translate(0, 0) rotate(0deg);
   }
-  15%, 25%, 35% {
-    transform: rotate(-6deg);
+  9%, 50% {
+    transform: translate(-2%, -4%) rotate(-2deg);
   }
-  0%, 42%, 100% {
-    transform: rotate(0);
+  19%, 25%, 31%, 37% {
+    transform: translate(-7%, -18%) rotate(7deg);
+  }
+  22%, 28%, 34% {
+    transform: translate(-7%, -18%) rotate(-4deg);
+  }
+  40% {
+    transform: translate(-7%, -18%) rotate(2deg);
+  }
+  55% {
+    transform: translate(0, 2%) rotate(1deg);
   }
 }
 @keyframes send-heart {
@@ -846,11 +864,23 @@
   .party-parrot.is-playing {
     animation: pixel-frames 0.78s steps(10) 4;
   }
+  .pocket-phone {
+    background: none;
+  }
+  .pocket-phone::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: url("/assets/phone-flip.avif") 0 0 / 2100% 100% no-repeat;
+  }
   .pocket-phone.is-playing {
-    animation: phone-ring 2s 0.36s;
+    animation: phone-ring 3s ease-in-out 0.42s;
+  }
+  .pocket-phone.is-playing::before {
+    animation: phone-flip 1.76s steps(20) 0.42s;
   }
   .pocket-phone.is-playing::after {
-    animation: send-heart 1.35s steps(16) 0.88s;
+    animation: send-heart 1.27s steps(16) 2.08s;
   }
   .web-stamps .is-playing, .winged-heart.is-playing, .pixel-art.is-playing {
     animation: pixel-frames 2.4s steps(24);
