@@ -33,7 +33,7 @@ Deno.test("known host aliases use local artwork or a named initial", () => {
   assertStringIncludes(blacksky, "/atmosphere-app-icons/blacksky.jpg");
   const eurosky = row("https://eurosky.social");
   assertStringIncludes(eurosky, "Hosted by Eurosky");
-  assertStringIncludes(eurosky, ">E</span>");
+  assertStringIncludes(eurosky, "/atmosphere-app-icons/eurosky.png");
 });
 
 Deno.test("missing and unrecognized PDS hints stay unbadged even with a branded handle", () => {

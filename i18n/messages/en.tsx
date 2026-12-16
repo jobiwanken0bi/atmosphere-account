@@ -244,7 +244,7 @@ const en = {
     handleExplainer: {
       eyebrow: "Your handle travels with you",
       body:
-        "By default, your handle ends with your account host, like @you.bsky.social or @you.sprk.so. If you have your own domain, you can use that instead, like @you.com.",
+        "By default, your handle ends with your host’s domain, like @you.bsky.social or @you.eurosky.social. You can also use your own domain, like @you.com.",
       preview: "Try a different handle",
       examples: [
         { label: "Bluesky handle", prefix: "you.", suffix: "bsky.social" },
@@ -255,7 +255,6 @@ const en = {
           suffix: "selfhosted.social",
         },
         { label: "Eurosky handle", prefix: "you.", suffix: "eurosky.social" },
-        { label: "Sprk handle", prefix: "you.", suffix: "sprk.so" },
         { label: "Custom domain", prefix: "you.", suffix: "com" },
       ],
     },
