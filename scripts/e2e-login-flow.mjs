@@ -898,6 +898,31 @@ async function smokePublicExperience(browser) {
     }
 
     await openSuccessfulPage(page, ORIGIN + "/");
+    // Bring all four illustrations into view together. Finishing the first
+    // should hand off to a different card, without waiting through a full loop.
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.mouse.move(1, 1);
+    const wall = page.locator(".post-wall");
+    await wall.evaluate((el) =>
+      el.scrollIntoView({ block: "center", behavior: "instant" })
+    );
+    const active = wall.locator('[data-sticker="repeat"].is-playing');
+    await active.waitFor();
+    const first = await active.elementHandle();
+    await first.evaluate((el) => {
+      for (const animation of el.getAnimations()) animation.finish();
+    });
+    await page.waitForFunction(
+      (el) => !el.classList.contains("is-playing"),
+      first,
+    );
+    await active.waitFor();
+    if (await active.evaluate((el, prev) => el === prev, first)) {
+      throw new Error(
+        "Feature illustrations should take turns before repeating",
+      );
+    }
+
     // Reflow the loaded page. A fresh mobile navigation alone doesn't
     // catch motion paths retaining the previous desktop dimensions.
     await page.emulateMedia({ reducedMotion: "reduce" });

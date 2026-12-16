@@ -23,7 +23,7 @@ function BlueskyIcon() {
 function AppProfile() {
   const { handle } = useT().social;
   return (
-    <div class="app-profile" data-sticker>
+    <div class="app-profile" data-sticker="repeat">
       <div class="signup-profile">
         <Photo scene="portrait" />
         <span>{handle}</span>
@@ -40,7 +40,7 @@ function AppProfile() {
 
 function SharedHost() {
   return (
-    <div class="shared-host" data-sticker>
+    <div class="shared-host" data-sticker="repeat">
       <svg
         viewBox="0 0 220 115"
         fill="none"
@@ -68,7 +68,7 @@ function SharedHost() {
 
 function HomeServer() {
   return (
-    <div class="home-server" data-sticker>
+    <div class="home-server" data-sticker="repeat">
       <img
         src={asset("/assets/host-server.webp")}
         width="384"

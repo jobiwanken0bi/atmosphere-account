@@ -31,7 +31,7 @@ export default function OpenWeb() {
         </div>
         <span class="text-face side-eye" aria-hidden="true">(¬_¬)</span>
         <span class="pixel-art ad-bin" aria-hidden="true" data-sticker />
-        <span class="winged-heart" data-sticker />
+        <span class="winged-heart" data-sticker="repeat" />
         <div class="reaction-photo group-bid">
           <div class="reaction-crop">
             <img

@@ -123,7 +123,7 @@ export default function YourChoice() {
       <div class="choice-list">
         {choices.map(({ title, body, art }) => (
           <div key={title} class="choice-card">
-            <span class="choice-art" aria-hidden="true" data-sticker>
+            <span class="choice-art" aria-hidden="true" data-sticker="repeat">
               {art}
             </span>
             <h3 class="text-subsection">{title}</h3>

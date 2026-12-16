@@ -112,7 +112,7 @@ export default function CrossPollination() {
         <div class="post-screen" aria-live="polite" aria-atomic="true">
           <span
             class="pixel-art instant-camera"
-            data-sticker
+            data-sticker="repeat"
             aria-hidden="true"
           />
           <div class="post-feed">

@@ -50,7 +50,7 @@ globalThis.addEventListener("pageshow", () => {
   syncScrollState();
 });
 
-const winkMotion = globalThis.matchMedia(
+const motionAllowed = globalThis.matchMedia(
   "(prefers-reduced-motion: no-preference)",
 );
 const homeLogo = document.querySelector('.nav-logo[href="#page-top"]');
@@ -61,7 +61,7 @@ let winkTimer;
 // A visitor-triggered wink starts the wait over, even on the footer.
 function scheduleWink(delay = 11_000 + Math.random() * 5_000) {
   globalThis.clearTimeout(winkTimer);
-  if (!homeLogo || !winkMotion.matches || document.hidden) return;
+  if (!homeLogo || !motionAllowed.matches || document.hidden) return;
   winkTimer = globalThis.setTimeout(() => {
     const footer = footerLogo?.getBoundingClientRect();
     const inView = footer && footer.top >= 0 &&
@@ -71,7 +71,7 @@ function scheduleWink(delay = 11_000 + Math.random() * 5_000) {
 }
 
 function wink(brand) {
-  if (!winkMotion.matches || document.hidden) return;
+  if (!motionAllowed.matches || document.hidden) return;
   brand.classList.add("is-winking");
   scheduleWink();
 }
@@ -79,7 +79,7 @@ function wink(brand) {
 if (homeLogo) {
   scheduleWink(3_000);
   document.addEventListener("visibilitychange", () => scheduleWink());
-  winkMotion.addEventListener("change", () => scheduleWink());
+  motionAllowed.addEventListener("change", () => scheduleWink());
 }
 
 for (const brand of document.querySelectorAll(".nav-logo, .footer-logo")) {
@@ -155,29 +155,98 @@ phone?.addEventListener("pointerenter", (event) => {
   }
 });
 
-// The other stickers play once on entry and again on pointer hover.
-if (
-  moments && "IntersectionObserver" in globalThis &&
-  globalThis.matchMedia("(prefers-reduced-motion: no-preference)").matches
-) {
-  const enter = new IntersectionObserver((entries, observer) => {
-    for (const entry of entries) {
-      if (entry.intersectionRatio < 0.6) continue;
-      observer.unobserve(entry.target);
-      entry.target.classList.add("is-playing");
+// Below the hero, give each visible illustration a turn before replaying
+// any of them. A single timer sleeps until the next one is due.
+function observeStickers() {
+  const visible = new Set();
+  const playing = new Set();
+  const due = new WeakMap();
+  let lastEnd = -Infinity;
+  let timer;
+
+  function schedule() {
+    globalThis.clearTimeout(timer);
+    if (document.hidden || !motionAllowed.matches || playing.size) return;
+
+    let next;
+    let earliest = Infinity;
+    for (const sticker of visible) {
+      const time = due.get(sticker) ?? 0;
+      if (time < earliest) {
+        earliest = time;
+        next = sticker;
+      }
     }
-  }, { threshold: 0.6 });
+    if (!next) return;
+
+    // A short beat between introductions, more breathing room on repeats.
+    const gap = earliest === 0 ? 350 : 2_000;
+    const delay = Math.max(earliest, lastEnd + gap) - performance.now();
+    timer = globalThis.setTimeout(() => play(next), Math.max(150, delay));
+  }
+
+  function play(sticker) {
+    if (
+      document.hidden || !motionAllowed.matches ||
+      sticker.classList.contains("is-playing")
+    ) return;
+    sticker.classList.add("is-playing");
+    if (moments.contains(sticker)) return;
+
+    globalThis.clearTimeout(timer);
+    playing.add(sticker);
+    due.set(
+      sticker,
+      sticker.dataset.sticker === "repeat"
+        ? performance.now() + 16_000
+        : Infinity,
+    );
+  }
+
+  function stop(sticker) {
+    sticker.classList.remove("is-playing");
+    if (playing.delete(sticker)) {
+      lastEnd = performance.now();
+      schedule();
+    }
+  }
+
+  const enter = new IntersectionObserver((entries, observer) => {
+    for (const { target, intersectionRatio, isIntersecting } of entries) {
+      if (moments.contains(target)) {
+        if (intersectionRatio >= 0.6) {
+          observer.unobserve(target);
+          play(target);
+        }
+      } else if (intersectionRatio >= 0.6) {
+        visible.add(target);
+      } else {
+        visible.delete(target);
+        if (!isIntersecting && playing.has(target)) stop(target);
+      }
+    }
+    schedule();
+  }, { threshold: [0, 0.6] });
+
   for (const sticker of document.querySelectorAll("[data-sticker]")) {
     enter.observe(sticker);
     const target = sticker.closest(".choice-card") ?? sticker;
-    target.addEventListener(
-      "pointerenter",
-      () => sticker.classList.add("is-playing"),
-    );
-    sticker.addEventListener("animationend", (event) => {
-      if (!event.pseudoElement && event.target === sticker) {
-        sticker.classList.remove("is-playing");
-      }
-    });
+    target.addEventListener("pointerenter", () => play(sticker));
+    const finish = (event) => {
+      if (!event.pseudoElement && event.target === sticker) stop(sticker);
+    };
+    sticker.addEventListener("animationend", finish);
+    sticker.addEventListener("animationcancel", finish);
   }
+
+  const refresh = () => {
+    if (document.hidden || !motionAllowed.matches) {
+      for (const sticker of playing) stop(sticker);
+    }
+    schedule();
+  };
+  document.addEventListener("visibilitychange", refresh);
+  motionAllowed.addEventListener("change", refresh);
 }
+
+if (moments && "IntersectionObserver" in globalThis) observeStickers();

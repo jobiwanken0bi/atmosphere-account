@@ -7,7 +7,7 @@ function OneIdentity() {
   const { handle } = useT().social;
   return (
     <div class="identity-orbit">
-      <div class="satellites" data-sticker>
+      <div class="satellites" data-sticker="repeat">
         {["bluesky.jpg", "streamplace.svg", "leaflet.jpg", "tangled.jpg"].map((
           file,
         ) => (
@@ -33,7 +33,7 @@ function OneIdentity() {
 
 function PortableAccount() {
   return (
-    <div class="carry-on" data-sticker>
+    <div class="carry-on" data-sticker="repeat">
       <Photo scene="surf" />
       <Photo scene="dog" />
       <img
@@ -54,7 +54,7 @@ function PortableAccount() {
 function NewApp() {
   const { familiarFaces } = useT().social;
   return (
-    <div class="app-workbench" data-sticker>
+    <div class="app-workbench" data-sticker="repeat">
       <div class="code-sample">
         <i class="window-lights" />
         <code>
@@ -103,7 +103,7 @@ function PersonalSite() {
         </span>
         <span class="site-sky">{welcome}</span>
       </div>
-      <span class="pixel-art buddy-computer" data-sticker />
+      <span class="pixel-art buddy-computer" data-sticker="repeat" />
       <span class="feature-tag">
         <Photo scene="portrait" />
         @{domain}
