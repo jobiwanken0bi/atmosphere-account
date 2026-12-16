@@ -717,39 +717,45 @@ async function smokePublicExperience(browser) {
       await openSuccessfulPage(page, `${ORIGIN}${path}`);
       await assertPageShell(page, path);
       if (path === "/") {
-        const cat = page.locator(".maxwell");
-        const pause = page.getByRole("checkbox", {
-          name: "Pause the spinning cat",
-        });
+        const loops = page.locator(".moments [data-loop]");
         await page.emulateMedia({ reducedMotion: "no-preference" });
-        await cat.scrollIntoViewIfNeeded();
-        await page.waitForFunction(() =>
-          document.querySelector(".maxwell")?.getAnimations().some((
-            animation,
-          ) =>
-            animation.playState === "running" &&
-            animation.effect.getTiming().iterations === Infinity
-          )
-        );
-        await pause.press("Space");
-        if (
-          await cat.evaluate((el) =>
-            getComputedStyle(el).animationPlayState
-          ) !== "paused"
+        for (
+          const name of [
+            "Pause the spinning cat",
+            "Pause the spinning globe",
+            "Pause the flip phone",
+          ]
         ) {
-          throw new Error("Maxwell should pause on Space");
-        }
-        await cat.click();
-        if (await pause.isChecked()) {
-          throw new Error("Maxwell should resume on click");
+          const pause = page.getByRole("checkbox", { name });
+          const loop = loops.filter({ has: pause });
+          await loop.scrollIntoViewIfNeeded();
+          const playing = (state) =>
+            loop.evaluate((el, expected) => {
+              const animations = el.getAnimations({ subtree: true }).filter(
+                (a) => a.effect.getTiming().iterations === Infinity,
+              );
+              return animations.length > 0 &&
+                animations.every((a) => a.playState === expected);
+            }, state);
+          if (!await playing("running")) throw new Error(name + " should loop");
+          await pause.press("Space");
+          if (!await playing("paused")) {
+            throw new Error(name + " should pause on Space");
+          }
+          await loop.click();
+          if (await pause.isChecked() || !await playing("running")) {
+            throw new Error(name + " should resume on click");
+          }
         }
         await page.emulateMedia({ reducedMotion: "reduce" });
         if (
-          await pause.count() ||
-          await cat.evaluate((el) => el.getAnimations().length)
+          await loops.locator("input:visible").count() ||
+          await loops.evaluateAll((els) =>
+            els.some((el) => el.getAnimations({ subtree: true }).length > 0)
+          )
         ) {
           throw new Error(
-            "Reduced motion should show a still cat without a pause control",
+            "Reduced motion should show still hero art without pause controls",
           );
         }
         await page.emulateMedia({ reducedMotion: null });

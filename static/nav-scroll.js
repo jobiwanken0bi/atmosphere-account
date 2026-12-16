@@ -129,14 +129,31 @@ if (moments && hero) {
   motion.addEventListener("change", clear);
 }
 
-// Keep Maxwell's place in the loop while the hero is out of view.
-const maxwell = moments?.querySelector(".maxwell");
-if (maxwell && "IntersectionObserver" in globalThis) {
-  const visibility = new IntersectionObserver(([entry]) => {
-    maxwell.classList.toggle("is-offscreen", !entry.isIntersecting);
+// The phone, globe and cat can leave the screen at different times.
+if (moments && "IntersectionObserver" in globalThis) {
+  const visibility = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      entry.target.classList.toggle("is-offscreen", !entry.isIntersecting);
+    }
   });
-  visibility.observe(maxwell);
+  for (const loop of moments.querySelectorAll("[data-loop]")) {
+    visibility.observe(loop);
+  }
 }
+
+// During the rest between flips, a mouse hover can start the next one early.
+const phone = moments?.querySelector(".phone-art");
+phone?.addEventListener("pointerenter", (event) => {
+  if (event.pointerType !== "mouse") return;
+  const layers = phone.getAnimations({ subtree: true });
+  const ring = layers.find((layer) => layer.animationName === "phone-ring");
+  if (
+    ring?.playState === "running" &&
+    ring.effect.getComputedTiming().progress >= 0.25
+  ) {
+    for (const layer of layers) layer.currentTime = 0;
+  }
+});
 
 // The other stickers play once on entry and again on pointer hover.
 if (

@@ -102,9 +102,14 @@ export function HeroMoments() {
           <Friends />
           <span>{t.followed}</span>
         </div>
-        <span class="moment pocket-phone" data-sticker />
-        <span class="moment world-mail" data-sticker />
       </div>
+      <label class="moment pocket-phone" data-loop>
+        <input type="checkbox" class="sr-only" aria-label={t.pausePhone} />
+        <span class="phone-art" />
+      </label>
+      <label class="moment world-mail" data-loop>
+        <input type="checkbox" class="sr-only" aria-label={t.pauseGlobe} />
+      </label>
       <div class="moment player">
         <NowPlaying />
         <label class="maxwell" data-loop>

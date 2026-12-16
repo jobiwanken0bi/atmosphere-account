@@ -60,11 +60,14 @@ Deno.test("the text faces are decorative reactions below the hero", () => {
   }
 });
 
-Deno.test("the hero cat has a pause control and the account total remains a link", () => {
+Deno.test("the hero loops have pause controls and the account total remains a link", () => {
   const hero = renderToString(<Hero />);
   assertStringIncludes(hero, 'class="music-note" aria-hidden="true"');
   assertStringIncludes(hero, 'class="maxwell"');
-  assertStringIncludes(hero, getMessages("en").social.pauseMaxwell);
+  const { pauseMaxwell, pausePhone, pauseGlobe } = getMessages("en").social;
+  for (const label of [pauseMaxwell, pausePhone, pauseGlobe]) {
+    assertStringIncludes(hero, label);
+  }
   assertStringIncludes(hero, 'class="moment pocket-phone"');
   assertStringIncludes(hero, 'class="moment world-mail"');
   const date = new Date().toISOString();
