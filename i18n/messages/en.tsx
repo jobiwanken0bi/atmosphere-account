@@ -142,16 +142,18 @@ const en = {
       </>
     ),
     problem:
-      "Instagram and X can bury your friends’ posts under ads and recommendations. Even when you’re sick of the app, it’s hard to leave the people you found there.",
+      "Apps like Instagram, TikTok, and X can bury your friends’ posts under ads and recommendations. You stay for the people, even when you’re over the app.",
     alternative: (): VNode => (
       <>
         On the Atmosphere, you can switch apps and keep following the same
         people. <strong>Your friends don’t have to move.</strong>
       </>
     ),
-    blocked: "Blocked",
+    robot: "I’m not a robot",
+    offer: "$44B for the group chat?",
+    reply: "no ❤️",
     art:
-      "A winged heart between two parody profiles. Mark Zuckerberg in sunscreen and Elon Musk with little devil horns are both marked blocked.",
+      "Two memes. Mark Zuckerberg fails an “I’m not a robot” check. Elon Musk offers $44 billion for the group chat. The reply is “no” with a heart.",
   },
 
   onePlace: {
@@ -407,9 +409,24 @@ const en = {
     blockedStamp: "Big Tech blocked",
     stamp: "Best viewed with friends",
     openWebStamp: "I love the open web",
-    gifCredits: "GIF credits",
-    gifSources: (): VNode => (
+    artCredits: "Photo and GIF credits",
+    artSources: (): VNode => (
       <>
+        <p>
+          <a href="https://commons.wikimedia.org/wiki/File:Mark_Zuckerberg_F8_2018_Keynote_(41793468502).jpg">
+            Mark Zuckerberg F8 2018 Keynote
+          </a>{" "}
+          by Anthony Quintano{" "}
+          (<a href="https://creativecommons.org/licenses/by/2.0/">
+            CC BY 2.0
+          </a>), cropped for the meme.
+        </p>
+        <p>
+          <a href="https://commons.wikimedia.org/wiki/File:DOGE_Elon_Musk_in_2025_(cropped).jpg">
+            Elon Musk
+          </a>{" "}
+          by Molly Riley, The White House (public domain), cropped for the meme.
+        </p>
         <p>
           Our spinning cat uses{" "}
           <a href="https://sketchfab.com/3d-models/maxwell-the-cat-dingus-2ca7f3c1957847d6a145fc35de9046b0">

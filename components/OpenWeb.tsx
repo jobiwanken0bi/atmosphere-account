@@ -1,43 +1,52 @@
+import { asset } from "fresh/runtime";
 import { useT } from "../i18n/mod.ts";
-
-function BlockedProfile({ handle }: { handle: "zuck" | "elonmusk" }) {
-  const t = useT().openWeb;
-  const portrait = handle === "zuck" ? "zuck" : "musk";
-  return (
-    <div class={`blocked-profile ${portrait}-profile`}>
-      <div class="blocked-portrait">
-        <img
-          src={`/assets/${portrait}-portrait.webp`}
-          alt=""
-          width="320"
-          height="320"
-          loading="lazy"
-        />
-      </div>
-      <span class="blocked-handle">
-        @{handle}
-        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <path
-            fill="#1185fa"
-            d="m12 0 3.1 2.46 3.95-.17 1.07 3.8 3.3 2.2L22 12l1.42 3.71-3.3 2.2-1.07 3.8-3.95-.17L12 24l-3.1-2.46-3.95.17-1.07-3.8-3.3-2.2L2 12 .58 8.29l3.3-2.2 1.07-3.8 3.95.17Z"
-          />
-          <path d="m7 12 3.25 3.25L17 8.5" stroke="white" stroke-width="2.7" />
-        </svg>
-      </span>
-      <span class="blocked-label">{t.blocked}</span>
-    </div>
-  );
-}
 
 export default function OpenWeb() {
   const t = useT().openWeb;
   return (
     <section class="section open-web" id="open-web">
       <div class="open-web-art" role="img" aria-label={t.art}>
-        <BlockedProfile handle="zuck" />
+        <div class="reaction-photo human-check">
+          <div class="reaction-crop">
+            <img
+              src={asset("/assets/zuck-portrait.webp")}
+              alt=""
+              width={960}
+              height={633}
+              loading="lazy"
+              decoding="async"
+            />
+          </div>
+          <span class="robot-check">
+            <span class="failed-check" />
+            {t.robot}
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M12 2a10 10 0 0 1 7.5 3.38L22 3v8h-8l2.72-2.72A6 6 0 0 0 6.1 11H2A10 10 0 0 1 12 2Z" />
+              <path
+                d="M12 22a10 10 0 0 1-7.5-3.38L2 21v-8h8l-2.72 2.72A6 6 0 0 0 17.9 13H22a10 10 0 0 1-10 9Z"
+                opacity=".68"
+              />
+            </svg>
+          </span>
+        </div>
         <span class="pixel-art ad-bin" aria-hidden="true" data-sticker />
         <span class="winged-heart" data-sticker />
-        <BlockedProfile handle="elonmusk" />
+        <div class="reaction-photo group-bid">
+          <div class="reaction-crop">
+            <img
+              src={asset("/assets/musk-portrait.webp")}
+              alt=""
+              width={500}
+              height={498}
+              loading="lazy"
+              decoding="async"
+            />
+          </div>
+          <span class="bid-thread">
+            <span class="chat from-them">{t.offer}</span>
+            <span class="chat from-you">{t.reply}</span>
+          </span>
+        </div>
       </div>
       <h2 class="text-section">{t.heading()}</h2>
       <p class="text-body">{t.problem}</p>

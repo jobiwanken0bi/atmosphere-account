@@ -83,9 +83,9 @@ export default function Footer({ variant = "default" }: FooterProps = {}) {
         </div>
       )}
       {!compact && (
-        <details class="gif-credits">
-          <summary>{t.footer.gifCredits}</summary>
-          {t.footer.gifSources()}
+        <details class="art-credits">
+          <summary>{t.footer.artCredits}</summary>
+          {t.footer.artSources()}
         </details>
       )}
     </footer>

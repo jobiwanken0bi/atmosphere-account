@@ -1262,8 +1262,8 @@
 .ad-bin {
   width: clamp(3.7rem, 5.25vw, 5rem);
   aspect-ratio: 4 / 5;
-  left: 17%;
-  top: 63%;
+  left: 16.7%;
+  top: 70%;
   background-image: url("/assets/ad-bin.png");
 }
 .winged-heart {
@@ -1272,100 +1272,121 @@
   aspect-ratio: 72 / 46;
   background-image: url("/assets/winged-heart.png");
 }
-.blocked-profile {
+.reaction-photo {
   position: absolute;
-  font-size: clamp(0.74rem, 1.28vw, 1.22rem);
-  width: 10.4em;
-  padding: 0.47em 0.47em 0.85em;
-  border-radius: 1.14em;
+  width: 11.2em;
+  font-size: clamp(0.82rem, 1.22vw, 1.18rem);
+  padding: 0.38em;
+  border-radius: 1.18em;
   background: white;
   box-shadow: var(--float);
   color: var(--ink);
 }
-.zuck-profile {
-  left: 1.8%;
-  top: 21%;
-  rotate: -11deg;
-}
-.musk-profile {
-  right: 1.8%;
-  bottom: 18%;
-  rotate: 10deg;
-}
-.blocked-portrait {
-  border-radius: 0.78em;
+.reaction-crop {
+  position: relative;
   overflow: hidden;
-  padding-top: 0.75em;
-  background: linear-gradient(#29a1ff, #bfeaff 71%, #59bbef);
+  aspect-ratio: 1;
+  border-radius: 0.86em;
 }
-.musk-profile .blocked-portrait {
-  background: linear-gradient(#ff986f, #ffc4ad 57%, #ffcd78);
-}
-.blocked-portrait img {
-  display: block;
-  margin: 0 auto -0.1em;
-  width: 94%;
+.reaction-crop img {
+  position: absolute;
+  max-width: none;
   height: auto;
 }
-.blocked-handle, .blocked-label {
+.human-check {
+  left: 1.7%;
+  top: 14%;
+  rotate: -9deg;
+}
+.human-check img {
+  width: 319%;
+  left: -69%;
+  top: -28%;
+}
+.robot-check {
+  position: absolute;
+  left: -6%;
+  width: 113%;
+  top: 92%;
   display: flex;
-  justify-content: center;
   align-items: center;
-  font-weight: 650;
-  line-height: 1;
+  gap: 0.64em;
+  padding: 0.78em 0.75em;
+  border: 1px solid #adb3be;
+  background: linear-gradient(white, #f3f4f8);
+  border-radius: 0.46em;
+  box-shadow: var(--float);
+  rotate: 5deg;
+  font: 500 0.94em / 1.1 Arial, sans-serif;
+  white-space: nowrap;
+}
+.robot-check svg {
+  width: 1.82em;
+  margin-left: auto;
+  color: #3573dd;
+}
+.failed-check {
+  width: 1.68em;
+  height: 1.68em;
+  position: relative;
+  border-radius: 0.24em;
+  background: white;
+  border: 0.12em solid #e83449;
+  box-shadow: inset 0 0.12em 0.18em #0514362e;
+}
+.failed-check::after, .failed-check::before {
+  content: "";
+  position: absolute;
+  inset: 40% 5%;
+  background: #e72741;
+  border-radius: 1em;
+  rotate: 45deg;
+}
+.failed-check::after {
+  rotate: -45deg;
+}
+.group-bid {
+  right: 1.8%;
+  top: 18%;
+  rotate: 8deg;
+}
+.group-bid img {
+  width: 177%;
+  left: -39%;
+  top: -50%;
+}
+.bid-thread {
+  display: grid;
+  gap: 0.22em;
+  position: absolute;
+  top: 92%;
+  right: 4%;
+  width: 102%;
+  rotate: -12deg;
+  line-height: 1.17;
+  font-weight: 590;
   letter-spacing: -0.025em;
 }
-.blocked-handle {
-  font-size: 0.91em;
-  gap: 0.32em;
-  margin-top: 0.82em;
+.bid-thread .chat {
+  padding: 0.57em 0.9em;
 }
-.blocked-handle svg {
-  width: 1.05em;
-  height: 1.05em;
+.bid-thread .from-them {
+  text-align: left;
+  text-wrap: balance;
 }
-.blocked-label {
-  position: absolute;
-  top: -0.8em;
-  left: -0.95em;
-  rotate: -7deg;
-  color: white;
-  gap: 0.46em;
-  background: linear-gradient(#ff7b80, #dd1735 46%, #bd0022 54%, #ef1740);
-  box-shadow: inset 0 2px 2px #ffffffb8, 0 3px 6px #751b3745;
-  text-shadow: 0 1px 2px #7d062a6e;
-  border-radius: 3em;
-  font-size: 0.94em;
-  border: 1px solid #b91139;
-  padding: 0.55em 0.93em;
-}
-.musk-profile .blocked-label {
-  left: auto;
-  right: -0.7em;
-  rotate: 6deg;
-}
-.blocked-label::before {
-  content: "";
-  background: linear-gradient(
-    45deg,
-    transparent 40%,
-    white 42% 58%,
-    transparent 60%
-  );
-  border: 0.125em solid white;
-  width: 0.96em;
-  height: 0.96em;
-  border-radius: 50%;
-  box-sizing: border-box;
+.bid-thread .from-you {
+  margin-right: -1.2em;
+  font-size: 1.04em;
 }
 @media (max-width: 850px) {
   .landing .open-web {
     width: min(38rem, 100% - 2.6rem);
   }
   .open-web-art {
+    position: relative;
     justify-content: space-between;
-    width: min(25rem, 97%);
-    margin: 0 auto 2.2rem;
+    width: min(28rem, 97%);
+    margin: 0 auto clamp(5.95rem, 26vw, 7.8rem);
   }
   .open-web .text-section {
     font-size: clamp(2rem, 8.9vw, 2.8rem);
@@ -1374,30 +1395,33 @@
   .landing .open-web p {
     width: min(100%, 30em);
   }
-  .blocked-profile {
+  .reaction-photo {
     position: relative;
     inset: auto;
-    font-size: clamp(0.625rem, 2.8vw, 0.9rem);
-    width: 8.7em;
+    font-size: clamp(0.625rem, 3vw, 0.92rem);
+    width: 37%;
   }
-  .open-web-art {
-    position: relative;
+  .robot-check {
+    font-size: clamp(0.69rem, 3.1vw, 1rem);
+    left: -10%;
+    width: 122%;
+    gap: 0.38em;
+    padding: 0.65em 0.53em;
+  }
+  .bid-thread {
+    font-size: clamp(0.72rem, 3.22vw, 1rem);
+  }
+  .bid-thread .from-you {
+    margin-right: -0.63em;
   }
   .ad-bin {
-    width: min(12vw, 3.1rem);
-    left: 22%;
-    bottom: -1.25rem;
+    width: min(10.5vw, 3.125rem);
+    left: 33%;
+    bottom: clamp(-6.65rem, -22.7vw, -5.1rem);
     top: auto;
   }
   .winged-heart {
-    width: min(23vw, 6.5rem);
-  }
-  .blocked-label {
-    font-size: 1em;
-    left: -0.25em;
-  }
-  .musk-profile .blocked-label {
-    right: -0.25em;
+    width: 20%;
   }
 }
 .landing .one-place {
@@ -2222,7 +2246,8 @@
 .landing + .footer .footer-quote {
   color: #425570;
 }
-.gif-credits {
+.art-credits {
+  max-width: 45rem;
   margin: 0.25rem auto 0;
   text-align: center;
   color: #425570;
@@ -2230,13 +2255,16 @@
   line-height: 1.6;
   padding-inline: 1rem;
 }
-.gif-credits summary {
+.art-credits summary {
   cursor: pointer;
   width: fit-content;
   margin: auto;
   padding: 0.7rem;
 }
-.gif-credits a {
+.art-credits p + p {
+  margin-top: 0.4rem;
+}
+.art-credits a {
   color: #0958bb;
   text-decoration: underline;
 }

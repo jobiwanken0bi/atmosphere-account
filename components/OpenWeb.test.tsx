@@ -6,24 +6,39 @@ import Footer from "./Footer.tsx";
 import Hero from "./Hero.tsx";
 import OpenWeb from "./OpenWeb.tsx";
 
-Deno.test("the parody profiles are a single illustration with no account actions", () => {
+Deno.test("the memes are one illustration with no real checks, payments, or account actions", () => {
   const html = renderToString(<OpenWeb />);
   assertStringIncludes(html, 'role="img"');
   assertStringIncludes(html, getMessages("en").openWeb.art);
   assertEquals(/<(?:a|form|button|input)\b/.test(html), false);
   assertEquals(html.match(/loading="lazy"/g)?.length, 2);
+  const { openWeb } = getMessages("en");
+  for (const copy of [openWeb.robot, openWeb.offer, openWeb.reply]) {
+    assertStringIncludes(html, copy);
+  }
+  assertStringIncludes(html, "Apps like Instagram, TikTok, and X");
 });
 
-Deno.test("web badges appear only in the homepage footer", () => {
+Deno.test("web badges and photo credits appear only in the homepage footer", () => {
   const home = renderToString(<Footer />);
   const compact = renderToString(<Footer variant="compact" />);
   const { footer } = getMessages("en");
+  for (
+    const credit of [
+      "Anthony Quintano",
+      "Molly Riley",
+      "https://creativecommons.org/licenses/by/2.0/",
+    ]
+  ) {
+    assertStringIncludes(home, credit);
+    assertEquals(compact.includes(credit), false);
+  }
   for (
     const label of [
       footer.stamp,
       footer.blockedStamp,
       footer.openWebStamp,
-      footer.gifCredits,
+      footer.artCredits,
     ]
   ) {
     assertStringIncludes(home, label);
