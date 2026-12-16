@@ -114,7 +114,7 @@ export function HeroMoments() {
       </div>
       <div class="moment player">
         <NowPlaying />
-        <label class="maxwell">
+        <label class="maxwell" data-loop>
           <input type="checkbox" class="sr-only" aria-label={t.pauseMaxwell} />
         </label>
       </div>

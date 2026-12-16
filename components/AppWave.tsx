@@ -62,12 +62,13 @@ export default function AppWave() {
             height="480"
           />
         </div>
-        <button
-          type="button"
-          class="app-spin"
-          hidden
-          aria-label={t.lottie.spin}
-        />
+        <label class="app-pause" data-loop hidden>
+          <input
+            type="checkbox"
+            class="sr-only"
+            aria-label={t.lottie.pause}
+          />
+        </label>
       </div>
       <a
         href={ATSTORE_URL}

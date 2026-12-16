@@ -25,7 +25,8 @@ if (
 
 async function enhance(stage) {
   const wave = stage.querySelector(".app-wave");
-  const button = stage.querySelector(".app-spin");
+  const control = stage.querySelector(".app-pause");
+  const pause = control.querySelector("input");
   const images = [...wave.querySelectorAll(".app-trail img")];
   if (images.length !== 24) return;
   const field = new Image();
@@ -46,104 +47,52 @@ async function enhance(stage) {
   // Read the media query on change. Polling matches in a frame can consume
   // a pending transition before the change event reaches its listeners.
   let animated = motion.matches;
-  const rest = -.38;
+  // One steady turn every eight seconds. Move the ribbon independently,
+  // wrapping by whole tiles so neither motion has a reset frame.
   const turn = 2 * Math.PI;
+  let yaw = -.38, offset = 0;
   let width, height, size;
   let visible = false;
-  let started = false;
+  let previous = null;
   let frame = 0;
-  let previous = 0;
-  let yaw = rest, pitch = .195;
-  let x = 0, y = 0, offset = 0, energy = 0;
-  let sweep = null, drag = null;
-  let moved = false;
-
-  function wake() {
-    if (!frame && visible && !document.hidden && animated) {
-      frame = requestAnimationFrame(render);
-    }
-  }
-
-  function play(spin) {
-    sweep = { time: 0, start: offset, spin, duration: spin ? 2300 : 4200 };
-    wake();
-  }
 
   function render(now) {
-    frame = 0;
-    if (!visible || document.hidden || !animated || !size) {
-      previous = 0;
-      return;
-    }
-    const dt = previous ? Math.min(85, now - previous) : 16;
+    const dt = previous === null ? 0 : Math.min(85, now - previous);
     previous = now;
-    let targetYaw = rest + .53 * x;
-    let targetPitch = .195 + .26 * y;
-    let targetEnergy = 0;
-    if (sweep) {
-      sweep.time += dt;
-      const t = Math.min(1, sweep.time / sweep.duration);
-      const progress = t * t * (3 - 2 * t);
-      targetEnergy = Math.sin(t * Math.PI);
-      offset = sweep.start +
-        (Math.round(sweep.start) + (sweep.spin ? 6 : 8) - sweep.start) *
-          progress;
-      targetYaw += sweep.spin ? turn * progress : .86 * targetEnergy;
-      targetPitch -= .28 * targetEnergy;
-      if (t >= 1) sweep = null;
-    }
-    if (drag && moved) {
-      targetYaw = drag.yaw;
-      targetPitch = drag.pitch;
-      targetEnergy = 1;
-    }
-    // Follow the nearest equivalent angle, including after a full turn.
-    const delta = Math.atan2(
-      Math.sin(targetYaw - yaw),
-      Math.cos(targetYaw - yaw),
-    );
-    const ease = 1 - Math.exp(-dt / (drag ? 34 : 104));
-    yaw += delta * ease;
-    pitch += (targetPitch - pitch) * ease;
-    energy += (targetEnergy - energy) * ease;
-    draw(width, height, size, yaw, pitch, offset, energy);
+    yaw = (yaw + turn * dt / 8000) % turn;
+    offset = (offset + dt / 1000) % images.length;
+    draw(width, height, size, yaw, offset);
     if (!canvas.isConnected) wave.append(canvas);
+    if (!pause.checked) frame = requestAnimationFrame(render);
+  }
 
-    if (
-      sweep || Math.abs(delta) > .001 || Math.abs(targetPitch - pitch) > .001 ||
-      Math.abs(targetEnergy - energy) > .001
-    ) wake();
-    else previous = 0;
+  // Keep the current pose across pauses and redraw it once on resize.
+  function sync() {
+    cancelAnimationFrame(frame);
+    previous = null;
+    if (animated && visible && !document.hidden && size) {
+      frame = requestAnimationFrame(render);
+    }
   }
 
   function measure() {
     width = stage.clientWidth;
     height = stage.clientHeight;
-    size = button.clientWidth;
-    wake();
+    size = control.clientWidth;
+    sync();
   }
+
   function syncMotion(event) {
     animated = event.matches;
-    button.hidden = !animated;
-    if (!animated) {
-      cancelAnimationFrame(frame);
-      frame = previous = 0;
-      canvas.remove();
-      drag = sweep = null;
-      yaw = rest;
-      pitch = .195;
-      energy = x = y = 0;
-      return;
-    }
+    control.hidden = !animated;
+    if (!animated) canvas.remove();
     measure();
   }
+
   const visibility = new IntersectionObserver(([entry]) => {
-    visible = entry.intersectionRatio >= .25;
-    if (visible && !started) {
-      started = true;
-      play(false);
-    } else wake();
-  }, { threshold: .25 });
+    visible = entry.isIntersecting;
+    sync();
+  });
   const resize = new ResizeObserver(measure);
   const controller = new AbortController();
   const options = { signal: controller.signal };
@@ -153,62 +102,14 @@ async function enhance(stage) {
     visibility.disconnect();
     resize.disconnect();
     canvas.remove();
-    button.hidden = true;
+    control.hidden = true;
   }, options);
   motion.addEventListener("change", syncMotion, options);
-  document.addEventListener("visibilitychange", wake, options);
+  document.addEventListener("visibilitychange", sync, options);
+  pause.addEventListener("change", sync, options);
   resize.observe(stage);
   syncMotion(motion);
   visibility.observe(stage);
-
-  button.addEventListener("pointerdown", (event) => {
-    if (event.button !== 0 || !event.isPrimary) return;
-    button.setPointerCapture(event.pointerId);
-    moved = false;
-    drag = {
-      id: event.pointerId,
-      x: event.clientX,
-      y: event.clientY,
-      startYaw: yaw,
-      startOffset: offset,
-    };
-  }, options);
-  stage.addEventListener("pointermove", (event) => {
-    if (!event.isPrimary || !animated) return;
-    if (drag) {
-      const dx = event.clientX - drag.x;
-      if (!moved && Math.abs(dx) < 5) return;
-      moved = true;
-      sweep = null;
-      const distance = dx / size;
-      drag.yaw = drag.startYaw + distance * 4;
-      drag.pitch = Math.max(
-        -.55,
-        Math.min(.55, .195 + (event.clientY - drag.y) / size),
-      );
-      offset = drag.startOffset + distance * 4;
-    } else if (event.pointerType !== "touch") {
-      const bounds = stage.getBoundingClientRect();
-      x = Math.max(
-        -1,
-        Math.min(1, (event.clientX - bounds.left - width / 2) / size),
-      );
-      y = (event.clientY - bounds.top) / height * 2 - 1;
-    }
-    wake();
-  }, options);
-  stage.addEventListener("pointerleave", () => {
-    x = y = 0;
-    wake();
-  }, options);
-  button.addEventListener("lostpointercapture", (event) => {
-    if (drag?.id !== event.pointerId) return;
-    drag = null;
-    if (moved) wake();
-  }, options);
-  button.addEventListener("click", (event) => {
-    if (!moved || !event.detail) play(true);
-  }, options);
 }
 
 // Render the original app art onto one plane, then sample that exact
@@ -325,7 +226,7 @@ precision highp float;
 in vec2 uv;
 uniform float extent;
 out vec4 pixel;
-uniform vec2 angle;
+uniform float angle;
 uniform sampler2D outline;
 
 // Perspective view of the rounded, extruded @. The field covers 36
@@ -379,10 +280,12 @@ float studio(vec3 dir) {
   return light;
 }
 
-mat3 orientation(vec2 a) {
-  vec2 co = cos(a), si = sin(a);
-  return mat3(co.x,0.,-si.x, 0.,1.,0., si.x,0.,co.x) *
-         mat3(1.,0.,0., 0.,co.y,si.y, 0.,-si.y,co.y);
+// Tilt the camera slightly while keeping the spin axis fixed in space.
+mat3 orientation(float a) {
+  float c = cos(a), s = sin(a);
+  float ct = cos(.12), st = sin(.12);
+  return mat3(1.,0.,0., 0.,ct,st, 0.,-st,ct) *
+         mat3(c,0.,-s, 0.,1.,0., s,0.,c);
 }
 
 void main() {
@@ -452,7 +355,7 @@ void main() {
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   const poses = new Float32Array(4 * images.length);
   const fades = new Float32Array(images.length);
-  return (width, height, size, yaw, pitch, offset, energy) => {
+  return (width, height, size, yaw, offset) => {
     const ratio = Math.min(2.35, 2400 / width);
     const W = 2 * Math.round(width * ratio / 2),
       H = 2 * Math.round(height * ratio / 2),
@@ -489,7 +392,7 @@ void main() {
       poses[i * 4 + 1] = y;
       poses[i * 4 + 2] = step * 1.7 * (.70 + .30 * lift);
       poses[i * 4 + 3] = .18 * Math.cos(phase) + .17 * Math.sin(i * 2.4);
-      fades[i] = lift + (1 - lift) * (.021 + .70 * energy);
+      fades[i] = lift + (1 - lift) * .48;
     }
     gl.uniform4fv(posesLoc, poses);
     gl.uniform1fv(fadesLoc, fades);
@@ -497,10 +400,12 @@ void main() {
     gl.disable(gl.BLEND);
     gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, W, H);
     gl.useProgram(glass.id);
-    gl.viewport(Math.round((W - H) / 2), 0, H, H);
-    gl.uniform1f(extent, 18.35 * H / D);
+    // Limit the ray tracing pass to the mark and its soft shadow.
+    const side = 2 * Math.ceil(D * .57);
+    gl.viewport((W - side) / 2, (H - side) / 2, side, side);
+    gl.uniform1f(extent, 18.35 * side / D);
     gl.uniform2f(logoScale, D / (36.7 * W), D / (36.7 * H));
-    gl.uniform2f(angle, yaw, pitch);
+    gl.uniform1f(angle, yaw);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   };
 }

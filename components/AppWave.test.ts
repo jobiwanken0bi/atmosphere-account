@@ -33,9 +33,10 @@ Deno.test("the app ribbon has a complete still version before the 3D renderer lo
   assertStringIncludes(html, 'src="/assets/cloud-crystal.webp');
   assertStringIncludes(html, 'data-field="/assets/union-field.png');
   assert(!html.includes("<canvas"));
-  const spin = html.match(/<button\b[^>]*>/)?.[0] ?? "";
-  assertStringIncludes(spin, "hidden");
-  assertStringIncludes(spin, lottie.spin);
+  const control = html.match(/<label\b[^>]*>[^]*?<\/label>/)?.[0] ?? "";
+  assertStringIncludes(control, "hidden");
+  assertStringIncludes(control, 'type="checkbox"');
+  assertStringIncludes(control, lottie.pause);
 
   const base = new URL("../static/assets/", import.meta.url);
   const poster = await Deno.stat(new URL("cloud-crystal.webp", base));

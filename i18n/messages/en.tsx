@@ -518,7 +518,7 @@ const en = {
 
   lottie: {
     logoAlt: "Atmosphere logo",
-    spin: "Spin the Atmosphere logo",
+    pause: "Pause the spinning logo and app ribbon",
     networkAlt:
       "The Atmosphere connects apps like Bluesky, Spark, Leaflet and Tangled",
     exploreApps: "Explore apps on ATStore",

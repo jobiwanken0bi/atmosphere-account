@@ -731,17 +731,19 @@
   }
   .maxwell {
     animation: pixel-frames 1.35s steps(24) infinite;
+  }
+  [data-loop] {
     cursor: pointer;
   }
-  .maxwell.is-offscreen, .maxwell:has(:checked) {
+  [data-loop].is-offscreen, [data-loop]:has(:checked) {
     animation-play-state: paused;
   }
-  .maxwell:has(:focus-visible) {
-    outline: 3px solid white;
+  [data-loop]:has(:focus-visible) {
+    outline: 3px solid var(--loop-focus, white);
     outline-offset: 2px;
     border-radius: 1rem;
   }
-  .maxwell:is(:hover, :has(:focus-visible, :checked))::after {
+  [data-loop]:is(:hover, :has(:focus-visible, :checked))::after {
     content: "";
     position: absolute;
     right: 0;
@@ -755,10 +757,10 @@
       linear-gradient(white 0 0) 65% center/3px 10px no-repeat,
       #102645e0;
   }
-  .maxwell:has(:checked)::after {
+  [data-loop]:has(:checked)::after {
     background: #102645e0;
   }
-  .maxwell:has(:checked)::before {
+  [data-loop]:has(:checked)::before {
     content: "";
     position: absolute;
     right: 0.43rem;
@@ -784,7 +786,7 @@
   }
 }
 @media (hover: none) {
-  .maxwell:not(:has(:focus-visible, :checked))::after {
+  [data-loop]:not(:has(:focus-visible, :checked))::after {
     display: none;
   }
 }
@@ -1667,26 +1669,15 @@
 .app-wave:has(canvas) > :not(canvas) {
   visibility: hidden;
 }
-.app-spin {
+.app-pause {
+  --loop-focus: #1669d8;
   position: absolute;
   top: 50%;
   left: 50%;
   translate: -50% -50%;
   width: var(--size);
   height: var(--size);
-  padding: 0;
-  border: 0;
   border-radius: 50%;
-  background: transparent;
-  cursor: grab;
-  touch-action: pan-y pinch-zoom;
-}
-.app-spin:active {
-  cursor: grabbing;
-}
-.app-spin:focus-visible {
-  outline: 3px solid #1669d8;
-  outline-offset: 4px;
 }
 .app-trail {
   flex: 1;
@@ -3032,10 +3023,10 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .maxwell {
+  [data-loop] {
     pointer-events: none;
   }
-  .maxwell input {
+  [data-loop] input {
     display: none;
   }
   .landing *, .landing *::before, .landing *::after {
