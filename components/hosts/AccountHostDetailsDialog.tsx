@@ -55,7 +55,8 @@ export function AccountHostMetadata(
 }
 
 export default function AccountHostDetailsDialog(
-  { host, href, onClose, onAuthorizationStart }: {
+  { host, href, onClose, onAuthorizationStart, returnAppName }: {
+    returnAppName?: string;
     host: CreateAccountHostOption;
     href: string;
     onClose: () => void;
@@ -92,7 +93,7 @@ export default function AccountHostDetailsDialog(
           </div>
           <button
             type="button"
-            class="modal-close-button signin-host-details-close"
+            class="auth-dialog-close signin-host-details-close"
             aria-label={t.closeDetails}
             onClick={onClose}
           >
@@ -107,6 +108,9 @@ export default function AccountHostDetailsDialog(
         )}
         <a
           class="signin-host-details-continue"
+          data-opening={host.oauthAccountCreation
+            ? `Opening ${host.name}…`
+            : undefined}
           href={href}
           target={host.oauthAccountCreation ? undefined : "_blank"}
           rel={host.oauthAccountCreation ? "nofollow" : "noopener noreferrer"}
@@ -116,7 +120,7 @@ export default function AccountHostDetailsDialog(
             }
           }}
         >
-          <span>{t.continueLabel}</span>
+          <span>{t.continueLabel} with {host.name}</span>
           <svg
             class="signin-host-action-arrow"
             viewBox="0 0 24 24"
@@ -125,6 +129,30 @@ export default function AccountHostDetailsDialog(
             <path d="M5 12h14m-6-6 6 6-6 6" />
           </svg>
         </a>
+        {host.oauthAccountCreation && (
+          <p class="signin-return">
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              width="16"
+              height="16"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linejoin="round"
+              stroke-linecap="round"
+            >
+              <path d="M9 6 3 12l6 6M3 12h12a6 6 0 0 0 6-6" />
+            </svg>{" "}
+            You’ll return {returnAppName
+              ? (
+                <>
+                  to <bdi>{returnAppName}</bdi>
+                </>
+              )
+              : "here"} after signup.
+          </p>
+        )}
       </div>
     </div>,
     document.body,

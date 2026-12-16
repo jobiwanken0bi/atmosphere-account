@@ -20,6 +20,8 @@ import {
   normalizeOAuthCapabilities,
   type OAuthCapability,
 } from "../lib/oauth-scopes.ts";
+import { knownAccountHostForPicker } from "../lib/account-hosts.ts";
+import { type HostHint, SignInReturn } from "../components/SignInHandoff.tsx";
 import AtmosphereHandle from "../components/AtmosphereHandle.tsx";
 import {
   accountCreationErrorMessage,
@@ -162,6 +164,7 @@ export const handler = define.handlers({
           continuation={continuation ?? undefined}
           allowAccountCreation={allowAccountCreation}
           initialHandle={initialHandle}
+          returnAppName={createAccountApp?.appName}
           createAccountHosts={createAccountHosts.hosts}
           createAccountHostsUnavailable={createAccountHosts.unavailable}
           createAccountHostsEndpoint={createAccountHostsEndpoint}
@@ -171,9 +174,10 @@ export const handler = define.handlers({
       ),
       { headers: { "cache-control": "no-store" } },
     );
-    if (account.rememberedAccounts.length > 0) {
+    // Refresh from the signed records. Menu props only carry display hints.
+    if (ctx.state.rememberedAccounts.length > 0) {
       const cookies = await refreshRememberedAccountCookies(
-        account.rememberedAccounts,
+        ctx.state.rememberedAccounts,
       );
       for (const cookie of cookies) {
         response.headers.append("set-cookie", cookie);
@@ -333,6 +337,7 @@ export function SignInPageContent(
     continuation,
     allowAccountCreation,
     initialHandle,
+    returnAppName,
     createAccountHosts,
     createAccountHostsUnavailable,
     createAccountHostsEndpoint,
@@ -356,6 +361,7 @@ export function SignInPageContent(
     continuation?: "login_selection";
     allowAccountCreation: boolean;
     initialHandle?: string;
+    returnAppName?: string;
     createAccountHosts: CreateAccountHostOption[];
     createAccountHostsUnavailable: boolean;
     createAccountHostsEndpoint: string;
@@ -429,6 +435,7 @@ export function SignInPageContent(
                 ? (
                   <SignInForm
                     mode="create"
+                    returnAppName={returnAppName}
                     returnTo={next}
                     intent={intent}
                     capabilities={capabilities}
@@ -457,6 +464,9 @@ export function SignInPageContent(
                 ? (
                   <PermissionUpgradeForm
                     user={signedInUser}
+                    host={knownAccountHostForPicker(
+                      account.accountHost?.endpoint,
+                    )}
                     displayName={currentAccountIdentity?.displayName ?? null}
                     avatarUrl={currentAccountIdentity?.avatarUrl ??
                       `/api/registry/avatar/${
@@ -534,6 +544,7 @@ export function contextualAuthorizationBackNavigation(
 
 export function PermissionUpgradeForm(
   {
+    host,
     user,
     displayName,
     avatarUrl,
@@ -544,6 +555,7 @@ export function PermissionUpgradeForm(
     targetName,
     continuation,
   }: {
+    host?: HostHint | null;
     user: { did: string; handle: string };
     displayName?: string | null;
     avatarUrl?: string | null;
@@ -591,6 +603,7 @@ export function PermissionUpgradeForm(
         method="GET"
         action="/oauth/login"
         class="signin-form"
+        data-account-host={host?.host}
         data-submit-once="true"
       >
         <input type="hidden" name="handle" value={user.did} />
@@ -611,7 +624,9 @@ export function PermissionUpgradeForm(
         <button
           type="submit"
           class="signin-form-submit"
-          data-pending-label="Continuing…"
+          data-pending-label={host
+            ? `Opening ${host.displayName}…`
+            : "Opening sign-in…"}
         >
           <span data-submit-once-label>
             {addsRepositoryPermission
@@ -619,6 +634,7 @@ export function PermissionUpgradeForm(
               : "Confirm and continue"}
           </span>
         </button>
+        <SignInReturn host={host} approval />
       </form>
       <form
         method="GET"

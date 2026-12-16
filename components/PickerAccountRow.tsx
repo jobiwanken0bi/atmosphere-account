@@ -18,6 +18,7 @@ export default function PickerAccountRow({ account, appName }: Props) {
   return (
     <a
       href={account.selectionPath}
+      data-opening={`Returning to ${appName}…`}
       class="login-picker-account-row"
       rel="nofollow"
     >
@@ -55,7 +56,7 @@ export default function PickerAccountRow({ account, appName }: Props) {
           </span>
         )}
       </span>
-      <span class="login-picker-account-copy">
+      <span class="login-picker-account-copy" data-opening-slot>
         <strong>
           <AtmosphereHandle handle={account.handle} />
         </strong>

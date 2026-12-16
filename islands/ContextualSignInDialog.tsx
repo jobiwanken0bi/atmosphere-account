@@ -127,7 +127,9 @@ export function ContextualSignInDialogCard(
         capabilities={capabilities}
         action={action}
         targetName={targetName}
-        rememberedAccounts={restrictAccount ? [] : rememberedAccounts}
+        rememberedAccounts={restrictAccount
+          ? rememberedAccounts.filter(({ did }) => did === initialDid)
+          : rememberedAccounts}
         initialHandle={initialHandle}
         initialDid={restrictAccount ? initialDid : undefined}
         allowAccountCreation={allowAccountCreation}

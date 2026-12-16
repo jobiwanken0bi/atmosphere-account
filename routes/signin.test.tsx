@@ -220,7 +220,9 @@ Deno.test("permission upgrade forms retain complete project context", () => {
   assertEquals(count(html, 'name="capability" value="media"'), 2);
   assertStringIncludes(html, "Approve and continue");
   assertEquals(count(html, 'data-submit-once="true"'), 2);
-  assertStringIncludes(html, 'data-pending-label="Continuing…"');
+  assertStringIncludes(html, 'data-pending-label="Opening sign-in…"');
+  assertStringIncludes(html, "You’ll approve access with");
+  assertStringIncludes(html, "return here automatically");
   assertStringIncludes(html, 'data-pending-label="Opening…"');
 });
 
@@ -451,6 +453,8 @@ Deno.test("another-account mode lists only other saved accounts before manual en
   assertStringIncludes(html, "← Back to claim");
   assertStringIncludes(html, 'data-submit-once="true"');
   assertStringIncludes(html, 'data-pending-label="Continuing…"');
+  assertStringIncludes(html, "You’ll sign in with");
+  assertStringIncludes(html, "return here automatically");
 });
 
 function count(value: string, needle: string): number {

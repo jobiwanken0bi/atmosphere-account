@@ -1,5 +1,6 @@
 import {
   assertPickerAssetHosting,
+  assertPickerStyles,
   extractHtmlAssetPaths,
   extractJsImports,
   isGeneratedPickerAssetPath,
@@ -101,4 +102,24 @@ Deno.test("picker smoke rejects the retired reference-client logo override", asy
   );
   assertEquals(source.includes(">Atmosphere Account</h2>"), true);
   assertEquals(source.includes("login-picker-app-mark"), true);
+});
+
+Deno.test("picker requires the shared styles and host handoff styles", async () => {
+  const common = await Deno.readTextFile(
+    new URL("../static/styles.css", import.meta.url),
+  );
+  const pages = await Deno.readTextFile(
+    new URL("../static/assets/pages.css", import.meta.url),
+  );
+  assertPickerStyles([common, pages], "picker");
+  assertThrows(
+    () => assertPickerStyles([common], "picker"),
+    Error,
+    ".login-picker-card",
+  );
+  assertThrows(
+    () => assertPickerStyles([pages], "picker"),
+    Error,
+    "--font-ui:",
+  );
 });

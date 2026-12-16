@@ -86,7 +86,10 @@ Deno.test("hosted browser handoff accepts local callbacks only for picker comple
   )(
     { querySelector: () => null, addEventListener: () => {} },
     class {},
-    { location: { href: "https://login.atmosphereaccount.com/login/select" } },
+    {
+      addEventListener: () => {},
+      location: { href: "https://login.atmosphereaccount.com/login/select" },
+    },
   );
   for (const host of ["localhost", "127.0.0.1", "[::1]"]) {
     const callback = `http://${host}:5173/selected?state=one`;
@@ -132,6 +135,7 @@ Deno.test("browser bridge enables local return only with the server marker", asy
       { querySelector: () => new Anchor(), addEventListener: () => {} },
       Anchor,
       {
+        addEventListener: () => {},
         location: {
           href: "https://login.atmosphereaccount.com/login/select",
           replace: (value: string) => navigations.push(value),

@@ -205,8 +205,7 @@ export function authActionCopy(
       return {
         eyebrow: "Atmosphere Account",
         title: "Manage your account",
-        signInBody:
-          "Choose the account whose settings you want to manage. Identity authentication confirms which account you are using.",
+        signInBody: "Confirm your identity to manage your account settings.",
         upgradeBody: (handle) => `Confirm @${handle} to continue.`,
       };
   }

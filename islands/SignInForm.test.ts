@@ -269,6 +269,8 @@ Deno.test("host information has a separate control from starting signup", () => 
   assertStringIncludes(signupLink, 'href="/oauth/create?host=host.example');
   assertStringIncludes(signupLink, "next=%2Faccount");
   assertStringIncludes(signupLink, "Example Host");
+  assertStringIncludes(signupLink, 'data-opening="Opening Example Host…"');
+  assertStringIncludes(html, "your host’s site");
   assertEquals(signupLink.includes("<button"), false);
   assertStringIncludes(html, 'aria-label="About Example Host"');
   assertStringIncludes(html, 'aria-haspopup="dialog"');
@@ -276,4 +278,70 @@ Deno.test("host information has a separate control from starting signup", () => 
   assertStringIncludes(html, "Europe");
   assertEquals(html.includes(host.description), false);
   assertEquals(html.includes('role="dialog"'), false);
+});
+
+Deno.test("only same-tab signup has a pending host destination", () => {
+  const html = renderToString(h(SignInForm, {
+    mode: "create",
+    createAccountHosts: [{ ...directHost, oauthAccountCreation: false }],
+  }));
+  assertStringIncludes(html, 'target="_blank"');
+  assertEquals(html.includes("data-opening="), false);
+});
+
+Deno.test("only a registered app name personalizes the return message", () => {
+  for (const mode of ["create", "signin"] as const) {
+    const props = {
+      mode,
+      continuation: "login_selection" as const,
+      targetName: "Unverified label",
+      returnTo: "/login/select?state=opaque",
+    };
+    const html = renderToString(
+      h(SignInForm, { ...props, returnAppName: "My App" }),
+    );
+    assertStringIncludes(html, "<bdi>My App</bdi>");
+    assertEquals(
+      renderToString(h(SignInForm, props)).includes("<bdi>Unverified label"),
+      false,
+    );
+  }
+});
+
+Deno.test("saved local switches keep their host context without promising another sign-in", () => {
+  const html = renderToString(h(SignInForm, {
+    rememberedAccounts: [
+      {
+        did: "did:plc:test",
+        handle: "personal.example",
+        accountHost: { host: "bsky.network", displayName: "Bluesky" },
+      },
+    ],
+  }));
+  const saved = html.slice(0, html.indexOf("<details"));
+  assertStringIncludes(saved, 'action="/oauth/switch"');
+  assertStringIncludes(saved, "Hosted by Bluesky");
+  assertEquals(saved.includes("signin-return"), false);
+});
+
+Deno.test("locked sign-in only shows a remembered host for the bound DID", () => {
+  const rememberedAccounts = [{
+    did: "did:plc:test",
+    handle: "user.example",
+    accountHost: { host: "bsky.network", displayName: "Bluesky" },
+  }];
+  for (const initialDid of ["did:plc:test", "did:plc:other"]) {
+    const html = renderToString(h(SignInForm, {
+      initialDid,
+      initialHandle: "user.example",
+      lockInitialHandle: true,
+      rememberedAccounts,
+    }));
+    assertEquals(
+      html.includes("Opening Bluesky…"),
+      initialDid === "did:plc:test",
+    );
+    assertEquals(html.includes("Saved accounts"), false);
+    assertEquals(html.includes('data-signin-preview="true"'), false);
+  }
 });

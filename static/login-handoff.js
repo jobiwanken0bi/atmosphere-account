@@ -218,13 +218,65 @@ document.addEventListener("submit", async (event) => {
       ? error.message
       : "Could not continue.";
     handoffError(form, message);
-    form.dataset.loginHandoffPending = "false";
-    if (submitter instanceof HTMLButtonElement) {
-      submitter.disabled = false;
-      submitter.removeAttribute("aria-busy");
-    }
+    resetHandoff(form);
     document.dispatchEvent(new CustomEvent("atmo:hide-page-skeleton"));
   } finally {
     globalThis.clearTimeout(timeout);
   }
+});
+
+// Keep normal links, including middle-click and opening a new tab. Feedback
+// is scoped to the selected row and never holds up a navigation.
+let openingLink;
+function clearOpeningLink() {
+  if (!openingLink) return;
+  globalThis.clearTimeout(openingLink.timer);
+  openingLink.status.remove();
+  openingLink = null;
+}
+
+document.addEventListener("click", (event) => {
+  if (
+    event.defaultPrevented || event.button !== 0 ||
+    event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+    !(event.target instanceof Element)
+  ) return;
+  const link = event.target.closest("a[data-opening]");
+  if (!link || link.target && link.target !== "_self") return;
+  if (openingLink?.link === link) {
+    event.preventDefault();
+    return;
+  }
+  clearOpeningLink();
+  const status = document.createElement("span");
+  status.className = "signin-link-opening";
+  status.setAttribute("role", "status");
+  (link.querySelector("[data-opening-slot]") ?? link).append(status);
+  status.textContent = link.dataset.opening;
+  openingLink = {
+    link,
+    status,
+    timer: globalThis.setTimeout(clearOpeningLink, HANDOFF_TIMEOUT_MS),
+  };
+});
+
+function resetHandoff(form) {
+  delete form.dataset.loginHandoffPending;
+  form.dispatchEvent(
+    new CustomEvent("atmo:reset-submit-once", { bubbles: true }),
+  );
+  const button = form.querySelector('button[type="submit"]');
+  if (button instanceof HTMLButtonElement) {
+    button.disabled = false;
+    button.removeAttribute("aria-busy");
+  }
+}
+
+// The browser may restore a page with its disabled controls still in place.
+globalThis.addEventListener("pageshow", (event) => {
+  if (!event.persisted) return;
+  clearOpeningLink();
+  document.querySelectorAll('form[data-login-handoff-pending="true"]').forEach(
+    resetHandoff,
+  );
 });

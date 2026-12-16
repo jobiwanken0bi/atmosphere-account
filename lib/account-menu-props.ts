@@ -13,7 +13,10 @@
  */
 import type { State } from "../utils.ts";
 import type { AccountType } from "./account-types.ts";
-import type { HostVerificationStatus } from "./account-hosts.ts";
+import {
+  type HostVerificationStatus,
+  knownAccountHostForPicker,
+} from "./account-hosts.ts";
 
 interface AccountMenuProps {
   user: { did: string; handle: string } | null;
@@ -29,7 +32,11 @@ interface AccountMenuProps {
     endpoint: string;
     verificationStatus: HostVerificationStatus;
   } | null;
-  rememberedAccounts: { did: string; handle: string }[];
+  rememberedAccounts: {
+    did: string;
+    handle: string;
+    accountHost?: ReturnType<typeof knownAccountHostForPicker>;
+  }[];
 }
 
 export function buildAccountMenuProps(
@@ -52,6 +59,12 @@ export function buildAccountMenuProps(
     avatarUrl: user ? `/api/me/avatar?v=${encodeURIComponent(user.did)}` : null,
     publicProfileHandle,
     accountHost: state.accountHost ?? null,
-    rememberedAccounts: state.rememberedAccounts ?? [],
+    rememberedAccounts: (state.rememberedAccounts ?? []).map((
+      { did, handle, pdsUrl },
+    ) => ({
+      did,
+      handle,
+      accountHost: knownAccountHostForPicker(pdsUrl),
+    })),
   };
 }

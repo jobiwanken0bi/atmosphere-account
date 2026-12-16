@@ -27,7 +27,7 @@ Deno.test("host transfer copy names the new manager and separate DNS proof", () 
 Deno.test("personal account authorization remains identity-only in its copy", () => {
   const copy = authActionCopy("account", null);
   assertEquals(copy.eyebrow, "Atmosphere Account");
-  assertStringIncludes(copy.signInBody, "Identity authentication");
+  assertStringIncludes(copy.signInBody, "Confirm your identity");
   assertEquals(copy.signInBody.includes("images"), false);
 });
 

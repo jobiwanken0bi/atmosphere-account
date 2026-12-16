@@ -587,6 +587,7 @@ function LoginPickerBody(
             <AccountEntryDisclosure open={accountEntryOpen}>
               <SignInForm
                 returnTo={selectPath}
+                returnAppName={app.appName}
                 rememberedAccounts={[]}
                 initialHandle={initialHandle}
                 chooseAnotherAccount
@@ -601,6 +602,7 @@ function LoginPickerBody(
               ? (
                 <SignInForm
                   returnTo={selectPath}
+                  returnAppName={app.appName}
                   rememberedAccounts={[]}
                   initialHandle={initialHandle}
                   chooseAnotherAccount
@@ -616,9 +618,12 @@ function LoginPickerBody(
           </div>
         )}
 
-      <p class="login-picker-footnote">
-        {app.appName} will ask your account host to finish signing you in.
-      </p>
+      {pickerAccounts.length > 0 && (
+        <p class="login-picker-footnote">
+          Your host may ask you to sign in before you return to{" "}
+          <bdi>{app.appName}</bdi>.
+        </p>
+      )}
       <a class="login-picker-cancel" href={cancelHref} rel="nofollow">
         Cancel and return to {app.appName}
       </a>

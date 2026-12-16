@@ -351,7 +351,9 @@ if (typeof document !== "undefined") {
     const link = target.closest("a[href]");
     if (!(link instanceof HTMLAnchorElement)) return;
     if (link.target && link.target !== "_self") return;
-    if (link.hasAttribute("download")) return;
+    if (link.hasAttribute("download") || link.hasAttribute("data-opening")) {
+      return;
+    }
 
     const url = new URL(link.href, globalThis.location.href);
     if (url.hash && url.pathname === globalThis.location.pathname) return;

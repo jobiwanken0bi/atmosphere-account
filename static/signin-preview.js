@@ -211,6 +211,68 @@ function renderAuthorizationLink(form, destination) {
   );
 }
 
+// A hint is scoped to one exact identifier and DID. It can update an
+// in-progress animation, but is never used to construct a destination.
+function hostHintFor(form, input) {
+  const name = form.querySelector("[data-host-name]");
+  const opening = form.querySelector("[data-opening-label]");
+  const generic = name?.textContent;
+  let current;
+
+  function show(host) {
+    if (host) form.dataset.accountHost = host.host;
+    else delete form.dataset.accountHost;
+    if (name) name.textContent = host?.displayName ?? generic;
+    if (opening) {
+      opening.textContent = host
+        ? `Opening ${host.displayName}…`
+        : form.dataset.submittingLabel;
+    }
+  }
+
+  function clearUnless(value) {
+    if (!current || current.query === value) return;
+    current.controller.abort();
+    current = null;
+    show(null);
+  }
+
+  async function consider(match) {
+    const query = cleanHandle(input.value);
+    if (
+      !query || !match?.did || (match.handle !== query && match.did !== query)
+    ) return;
+    if (current?.query === query && current.did === match.did) return;
+    clearUnless();
+    const controller = new AbortController();
+    current = { query, did: match.did, controller };
+    if (match.accountHost !== undefined) {
+      show(match.accountHost);
+      return;
+    }
+    try {
+      const response = await fetch(
+        `/api/identity/preview?handle=${
+          encodeURIComponent(query)
+        }&resolve=host`,
+        { signal: controller.signal, headers: { accept: "application/json" } },
+      );
+      if (!response.ok) return;
+      const resolved = (await response.json()).matches?.[0];
+      if (
+        controller.signal.aborted || !form.isConnected ||
+        cleanHandle(input.value) !== query ||
+        resolved?.did !== match.did || resolved.handle !== match.handle
+      ) return;
+      show(resolved.accountHost);
+    } catch {
+      // Optional decoration. Sign-in never waits for this request.
+    }
+  }
+
+  return { consider, clearUnless };
+}
+
 function enhanceForm(form, index) {
   const input = form.querySelector("[data-signin-preview-input]");
   if (!(input instanceof HTMLInputElement)) return;
@@ -240,7 +302,7 @@ function enhanceForm(form, index) {
   const notFoundLabel = form.dataset.previewNotFound ||
     "No matching account found.";
   const submitLabel = form.dataset.submitLabel || "Continue";
-  const submittingLabel = form.dataset.submittingLabel || "Redirecting…";
+  const hint = hostHintFor(form, input);
   const errorLabel = form.dataset.errorLabel ||
     "Login with Atmosphere could not be started. Check the handle or try again shortly.";
   const submitButton = form.querySelector(".signin-form-submit");
@@ -314,10 +376,12 @@ function enhanceForm(form, index) {
         dismissPreview();
         selectedMatch = selected;
         input.value = selected.handle;
+        hint.consider(selected);
         hide();
         input.focus();
         renderSelected(selectedBox, selected, () => {
           input.value = "";
+          hint.clearUnless();
           clearSelected();
           dismissPreview();
           restoreInputFocus();
@@ -334,6 +398,7 @@ function enhanceForm(form, index) {
 
   function schedule(value) {
     const query = cleanHandle(value);
+    hint.clearUnless(query);
     clearTimeout(timer);
     abortPreviewFetch();
     const mySeq = ++seq;
@@ -364,6 +429,10 @@ function enhanceForm(form, index) {
         if (mySeq !== seq) return;
         if (data && data.found) {
           renderMatches(data.matches);
+          const exact = data.matches?.find((m) =>
+            m.handle === query || m.did === query
+          );
+          if (exact) hint.consider(exact);
         } else {
           renderMiss();
         }
@@ -435,30 +504,40 @@ function enhanceForm(form, index) {
       return;
     }
     event.preventDefault();
+    if (form.dataset.loginHandoffPending === "true") return;
+    hint.clearUnless(cleanHandle(input.value));
     dismissPreview();
     clearFormError(form);
-    if (submitButton instanceof HTMLButtonElement) {
-      submitButton.disabled = true;
-      submitButton.textContent = submittingLabel;
-    }
     const destination = sameOriginLoginDestination(form);
     if (!destination) {
       renderFormError(form, errorLabel);
-      if (submitButton instanceof HTMLButtonElement) {
-        submitButton.disabled = false;
-        submitButton.textContent = submitLabel;
-      }
       document.dispatchEvent(new CustomEvent("atmo:hide-page-skeleton"));
       return;
     }
+    form.dataset.loginHandoffPending = "true";
+    const field = input.closest(".signin-handle-field");
+    if (field) field.inert = true;
+    if (submitButton instanceof HTMLButtonElement) submitButton.disabled = true;
+
+    // A stopped navigation can leave the original document active. Restore
+    // controls there and before a page is put in the back/forward cache.
+    const timeout = globalThis.setTimeout(restore, 12_000);
+    globalThis.addEventListener("pagehide", restore, { once: true });
+    function restore() {
+      globalThis.clearTimeout(timeout);
+      globalThis.removeEventListener("pagehide", restore);
+      delete form.dataset.loginHandoffPending;
+      if (field) field.inert = false;
+      if (submitButton instanceof HTMLButtonElement) {
+        submitButton.disabled = false;
+      }
+    }
+
     try {
       globalThis.location.assign(destination);
     } catch {
+      restore();
       renderAuthorizationLink(form, destination);
-      if (submitButton instanceof HTMLButtonElement) {
-        submitButton.disabled = false;
-        submitButton.textContent = submitLabel;
-      }
       document.dispatchEvent(new CustomEvent("atmo:hide-page-skeleton"));
     }
   }, { signal: bindings.signal });
@@ -469,6 +548,7 @@ function enhanceForm(form, index) {
     preview,
     dispose() {
       dismissPreview();
+      hint.clearUnless();
       bindings.abort();
       preview.remove();
     },

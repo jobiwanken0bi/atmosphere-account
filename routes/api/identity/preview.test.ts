@@ -1,6 +1,7 @@
 import { assertEquals } from "jsr:@std/assert@1";
 import {
   parsePreviewActorForTest,
+  resolvedPreviewMatch,
   searchPreviewActorsForTest,
 } from "./preview.ts";
 
@@ -52,4 +53,37 @@ Deno.test("identity preview refuses redirects and oversized search responses", a
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+Deno.test("only resolved, recognized endpoints can supply sign-in branding", () => {
+  const identity = { did: "did:plc:test", handle: "custom.example" };
+  assertEquals(
+    resolvedPreviewMatch({ ...identity, pdsUrl: "https://bsky.social" }),
+    {
+      ...identity,
+      accountHost: { host: "bsky.network", displayName: "Bluesky" },
+    },
+  );
+  for (
+    const pdsUrl of [
+      "https://unknown.example",
+      "https://bsky.social.example",
+      "https://bsky.social/untrusted",
+    ]
+  ) {
+    const match = resolvedPreviewMatch({
+      ...identity,
+      handle: "alice.bsky.social",
+      pdsUrl,
+    });
+    assertEquals(match.accountHost, null);
+    assertEquals("pdsUrl" in match, false);
+  }
+  assertEquals(
+    parsePreviewActorForTest({
+      ...identity,
+      accountHost: { displayName: "Bluesky" },
+    })?.accountHost,
+    undefined,
+  );
 });

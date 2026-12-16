@@ -2411,7 +2411,12 @@
 }
 
 .signin-create-host-heading {
-  margin-top: 0.2rem;
+  margin-top: 0;
+  overflow-wrap: anywhere;
+}
+
+.signin-create-host-heading p {
+  text-wrap: pretty;
 }
 
 .signin-inline-error {
@@ -2511,7 +2516,7 @@
 .signin-manual-label {
   margin: 0;
   padding: 0.8rem 1rem 0.55rem;
-  color: rgba(18, 26, 47, 0.55);
+  color: #485f7c;
   font-family: var(--display);
   font-size: 0.72rem;
   font-weight: 700;
@@ -2617,10 +2622,17 @@
   font-weight: 800;
 }
 
-.signin-account-copy span,
+.signin-account-copy strong .atmosphere-handle {
+  color: #112849;
+  font-weight: 680;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.signin-account-copy > span,
 .signin-host-copy em {
   overflow: hidden;
-  color: rgba(18, 26, 47, 0.58);
+  color: #465b7b;
   font-size: 0.85rem;
   font-style: normal;
   text-overflow: ellipsis;
@@ -3005,10 +3017,14 @@
 }
 
 .signin-host-details-close {
-  top: 0;
-  right: 0;
-  width: 2.75rem;
-  height: 2.75rem;
+  position: static;
+  background: #ecf3fb;
+  color: #314e74;
+}
+
+.signin-host-details-dialog .signin-return svg {
+  display: inline;
+  vertical-align: -0.2em;
 }
 
 .signin-host-details-description {
@@ -3062,10 +3078,12 @@
 
 .signin-account-status {
   flex: 0 0 auto;
-  color: rgba(18, 26, 47, 0.5);
-  font-family: var(--display);
-  font-size: 0.72rem;
-  font-weight: 700;
+  color: #275697;
+  font: 620 0.85rem var(--font-ui);
+}
+
+button.signin-account-row:is(:hover, :focus-visible, [aria-busy="true"]) {
+  background: #eaf4ff;
 }
 
 .signin-upgrade-panel {
@@ -3420,14 +3438,14 @@
   text-overflow: ellipsis;
 }
 
-/* Keep the chip to a single line — the avatar + name is enough confirmation. */
-.signin-selected .signin-form-preview-handle {
-  display: none;
+.signin-selected .signin-form-preview-name {
+  font-size: 0.93rem;
+  line-height: 1.2;
 }
 
-.signin-selected .signin-form-preview-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
+.signin-selected .signin-form-preview-handle {
+  line-height: 1.24;
+  color: #486284;
 }
 
 .signin-selected-clear {
@@ -3876,7 +3894,8 @@
     display: none;
   }
 
-  .login-picker-account-copy > span:not(.login-picker-host-name) {
+  .login-picker-account-copy
+    > span:not(.login-picker-host-name, .signin-link-opening) {
     display: none;
   }
 }
@@ -4096,6 +4115,15 @@
 @media (max-width: 560px) {
   .signin-account-status {
     display: none;
+  }
+
+  button.signin-account-row:not([aria-busy="true"])::after {
+    content: "";
+    width: 0.45rem;
+    height: 0.45rem;
+    border-top: 1.5px solid #3a5e8f;
+    border-right: 1.5px solid #3a5e8f;
+    transform: rotate(45deg);
   }
 
   .signin-page-card:has(.signin-host-chooser) {
@@ -12686,20 +12714,6 @@ form[data-submit-once-pending="true"] button:disabled {
 }
 
 @media (max-width: 520px) {
-  .signin-page-card:not(.login-picker-card) .signin-form-row {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 0.8rem;
-  }
-
-  .signin-page-card:not(.login-picker-card) .signin-handle-field,
-  .signin-page-card:not(.login-picker-card)
-    .signin-form-row
-    .signin-form-submit {
-    flex: none;
-    width: 100%;
-  }
-
   .signin-page-section:not(.login-picker-section),
   .account-home-section:not(.account-dashboard-section) {
     padding-top: calc(var(--nav-bar-height) + 2.25rem);
@@ -13056,7 +13070,7 @@ form[data-submit-once-pending="true"] button:disabled {
   font: 620 0.95rem var(--font-ui);
   text-transform: none;
   letter-spacing: 0;
-  margin-bottom: 0.5rem;
+  margin-bottom: 0;
 }
 
 .signin-flow--rich .signin-form-submit {
@@ -13110,6 +13124,304 @@ form[data-submit-once-pending="true"] button:disabled {
   }
   .signin-host-search input::placeholder {
     font-size: 0.9rem;
+  }
+}
+
+/* The input and action share one surface, including in a narrow dialog. */
+.signin-form-preview-wrap {
+  container-type: inline-size;
+}
+
+.signin-form-row {
+  position: relative;
+  padding: 5px;
+  border-radius: 999px;
+  border: 1px solid #bbcde2;
+  background: #fff;
+  box-shadow: inset 0 1px 3px #203c6310, 0 2px 5px #203c6308;
+  transition: box-shadow 160ms ease, border-color 160ms ease;
+}
+
+.signin-form-row:has(.signin-form-input:focus) {
+  border-color: #3275dd;
+  box-shadow: 0 0 0 3px #2071eb26;
+}
+
+.signin-form-row .signin-handle-prefix {
+  left: 0.68rem;
+}
+
+.signin-form-row .signin-handle-field .signin-form-input {
+  min-height: 2.75rem;
+  padding: 0.6rem 0.15rem 0.6rem 2.25rem;
+  border: 0;
+  background: none;
+  outline: none;
+}
+
+.signin-form-row .signin-selected {
+  border: 0;
+  padding: 0;
+  background: white;
+}
+
+.signin-form-row .signin-selected-clear {
+  width: 2.75rem;
+  color: #354e73;
+  background: transparent;
+}
+
+.signin-form-row .signin-selected-clear:hover {
+  background: #e9f3ff;
+}
+
+.signin-form-row .signin-form-submit,
+.signin-opening,
+.signin-host-details-continue {
+  background: linear-gradient(#2074e7, #104fbd);
+  box-shadow:
+    inset 0 1px 1px #ffffff56,
+    inset 0 -1px 2px #072f8580,
+    0 2px 5px #154fa91e;
+  color: white;
+}
+
+.signin-form-row .signin-form-submit {
+  min-height: 2.75rem;
+  gap: 0.56rem;
+  padding: 0.5rem 1rem;
+  font: 650 0.95rem var(--font-ui);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.signin-form-row .signin-form-submit:active {
+  filter: brightness(0.9);
+}
+
+.signin-form-row .signin-form-submit::after {
+  content: "";
+  width: 1.14rem;
+  height: 1.14rem;
+  background: currentColor;
+  clip-path: polygon(
+    7% 45%,
+    73% 45%,
+    45% 17%,
+    52% 10%,
+    93% 50%,
+    52% 90%,
+    45% 83%,
+    73% 55%,
+    7% 55%
+  );
+}
+
+.signin-form-row .signin-form-submit:hover {
+  background: linear-gradient(#1765cf, #103f98);
+}
+
+@container (max-width: 26rem) {
+  .signin-form[data-submit-label="Continue"]
+    .signin-form-row
+    .signin-form-submit {
+    width: 2.75rem;
+    padding: 0;
+    font-size: 0;
+    gap: 0;
+  }
+}
+
+.signin-return {
+  margin: 0;
+  font: 440 0.9rem/1.55 var(--font-ui);
+  text-align: center;
+  color: #465e7c;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.signin-return strong {
+  color: #1b4077;
+  font-weight: 650;
+  text-wrap: nowrap;
+}
+
+.signin-return bdi {
+  font-weight: 620;
+}
+
+.signin-host-symbol {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 1.12em;
+  height: 1.12em;
+  vertical-align: -0.18em;
+  margin-inline-end: 0.25em;
+}
+
+.signin-host-symbol svg {
+  grid-area: 1 / 1;
+  width: 100%;
+  height: 100%;
+}
+
+.signin-host-butterfly,
+[data-account-host="bsky.network"] .signin-host-globe {
+  opacity: 0;
+  transform: scale(0.65);
+}
+
+[data-account-host="bsky.network"] .signin-host-butterfly {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.signin-account-copy .signin-host-butterfly,
+.signin-return .signin-host-butterfly {
+  color: #0786ff;
+}
+
+.login-picker-card:has(.signin-account-entry[open]) .login-picker-footnote,
+.signin-opening {
+  display: none;
+}
+
+[data-login-handoff-pending="true"] .signin-opening {
+  display: flex;
+  position: absolute;
+  inset: 5px;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  padding-inline: 1rem;
+  z-index: 3;
+  border-radius: 999px;
+  font: 650 1rem/1.3 var(--font-ui);
+  text-align: center;
+  cursor: progress;
+  overflow-wrap: anywhere;
+}
+
+[data-login-handoff-pending="true"] .signin-handle-field {
+  pointer-events: none;
+  opacity: 0;
+}
+
+[data-login-handoff-pending="true"] .signin-form-submit {
+  opacity: 1;
+}
+
+.signin-opening .signin-host-symbol {
+  margin: 0 0.25rem;
+}
+
+.signin-opening .signin-host-symbol::before {
+  content: "";
+  border-radius: 50%;
+  border: 1.5px solid #ffffff61;
+  border-top-color: currentColor;
+  border-right-color: currentColor;
+}
+
+.signin-opening .signin-host-symbol::before {
+  position: absolute;
+  inset: -0.4rem;
+}
+
+/* Keep the selected identity and host domain in place while navigating. */
+.signin-host-option:has(.signin-link-opening),
+.login-picker-account-list .login-picker-account-row:has(.signin-link-opening) {
+  background: linear-gradient(110deg, #e4f2ff, #f2f8ff);
+}
+
+[data-opening-slot]:has(.signin-link-opening) > span:not(.signin-link-opening),
+[data-opening]:has(.signin-link-opening)
+  :is(.login-picker-account-action, .signin-host-action-arrow),
+.signin-host-details-continue:has(.signin-link-opening) > span:first-child {
+  display: none;
+}
+
+.login-picker-account-copy .signin-link-opening,
+.signin-host-name + .signin-link-opening {
+  color: #1153ae;
+  font-weight: 630;
+  overflow-wrap: anywhere;
+}
+
+.login-picker-account-copy .signin-link-opening {
+  font-size: 0.84rem;
+  line-height: 1.35;
+}
+
+[data-opening]:has(.signin-link-opening) {
+  cursor: progress;
+}
+
+button.signin-account-row[aria-busy="true"]::after,
+.login-picker-account-row:has(.signin-link-opening)::after,
+.signin-host-row:has(.signin-link-opening) .signin-host-action::after,
+.signin-host-details-continue:has(.signin-link-opening)::after {
+  content: "";
+  display: block;
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  border-radius: 50%;
+  color: #1762c5;
+  border: 2px solid #1759b430;
+  border-top-color: currentColor;
+  border-right-color: currentColor;
+}
+
+.signin-host-details-continue:has(.signin-link-opening)::after {
+  color: white;
+  border-color: #fff5 white white #fff5;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .signin-host-symbol svg {
+    transition: transform 200ms ease, opacity 160ms ease;
+  }
+
+  .signin-handle-field {
+    transition: opacity 200ms ease;
+  }
+
+  .signin-opening {
+    animation: signin-expand 320ms cubic-bezier(0.2, 0.76, 0.24, 1) both;
+  }
+
+  /* Reveal the whole label once the expanding pill can contain it. */
+  .signin-opening > span {
+    animation: signin-appear 140ms ease-out 100ms both;
+  }
+
+  .signin-opening .signin-host-symbol::before,
+  button.signin-account-row[aria-busy="true"]::after,
+  .login-picker-account-row:has(.signin-link-opening)::after,
+  .signin-host-row:has(.signin-link-opening) .signin-host-action::after,
+  .signin-host-details-continue:has(.signin-link-opening)::after {
+    animation: signin-spin 850ms linear infinite;
+  }
+
+  .signin-link-opening {
+    animation: signin-appear 180ms ease-out both;
+  }
+}
+
+@keyframes signin-expand {
+  from {
+    clip-path: inset(0 0 0 calc(100% - 2.75rem) round 999px);
+  }
+  to {
+    clip-path: inset(0 round 999px);
+  }
+}
+
+@keyframes signin-appear {
+  from {
+    opacity: 0;
   }
 }
 

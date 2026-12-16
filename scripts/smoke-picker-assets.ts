@@ -183,6 +183,15 @@ export function isGeneratedPickerAssetPath(path: string): boolean {
     path.startsWith("/_appview/assets/");
 }
 
+// The picker loads shared site styles and the non-home page styles. Validate
+// both surfaces together while still fetching and checking every stylesheet.
+export function assertPickerStyles(css: string[], label: string): void {
+  const styles = css.join("\n");
+  assertContains(styles, "--font-ui:", label);
+  assertContains(styles, ".login-picker-card", label);
+  assertContains(styles, ".signin-opening", label);
+}
+
 export function extractHtmlAssetPaths(html: string): {
   stylesheets: string[];
   staticScripts: string[];
@@ -374,10 +383,10 @@ export async function main(): Promise<void> {
   );
 
   for (const origin of options.assetOrigins) {
-    for (const path of assets.stylesheets) {
-      const css = await smokePath(origin, path, "css");
-      assertContains(css, ".login-picker", `${origin}${path}`);
-    }
+    const styles = await Promise.all(
+      assets.stylesheets.map((path) => smokePath(origin, path, "css")),
+    );
+    assertPickerStyles(styles, origin);
     for (const path of assets.staticScripts) {
       await smokePath(origin, path, "javascript");
     }

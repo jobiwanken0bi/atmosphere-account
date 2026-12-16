@@ -185,6 +185,74 @@ async function main() {
   }
 }
 
+// A host hint may arrive while the browser is already leaving. Hold only
+// the optional lookup and prove that the real login starts independently.
+async function smokeHostHandoff(page) {
+  const account = {
+    did: "did:plc:aaaaaaaaaaaaaaaaaaaaaaaa",
+    handle: "custom.example",
+  };
+  let releaseHost;
+  const gate = new Promise((resolve) => {
+    releaseHost = resolve;
+  });
+  await page.route("**/api/identity/preview?*", async (route) => {
+    const resolve = new URL(route.request().url()).searchParams.has("resolve");
+    if (resolve) await gate;
+    const accountHost = resolve
+      ? { host: "eurosky.social", displayName: "Eurosky" }
+      : undefined;
+    await route.fulfill({
+      json: { found: true, matches: [{ ...account, accountHost }] },
+    });
+  });
+  await page.route(
+    "**/oauth/login?*",
+    (route) => route.fulfill({ status: 204 }),
+  );
+  const input = page.locator(".signin-form-input");
+  const opening = page.locator(".signin-opening");
+  const lookup = page.waitForRequest("**/api/identity/preview?*resolve=host*");
+  await input.fill(account.handle);
+  await lookup;
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  try {
+    const login = page.waitForRequest("**/oauth/login?*", { timeout: 3000 });
+    await input.press("Enter");
+    await login;
+    if (
+      !await opening.isVisible() ||
+      await opening.innerText() !== "Opening sign-in…" ||
+      await opening.evaluate((node) =>
+        node.getAnimations({ subtree: true }).length
+      )
+    ) {
+      throw new Error("delayed host lookup affected login or reduced motion");
+    }
+  } finally {
+    releaseHost();
+  }
+  await opening.getByText("Opening Eurosky…", { exact: true }).waitFor();
+  await page.evaluate(() => {
+    globalThis.dispatchEvent(
+      new PageTransitionEvent("pagehide", { persisted: true }),
+    );
+    globalThis.dispatchEvent(
+      new PageTransitionEvent("pageshow", { persisted: true }),
+    );
+  });
+  if (
+    await opening.isVisible() ||
+    !await page.locator(".signin-form-submit").isEnabled()
+  ) {
+    throw new Error("returning to sign-in left the user stuck");
+  }
+  await input.fill("other");
+  if (await page.locator("[data-account-host]").count()) {
+    throw new Error("edited handle kept stale branding");
+  }
+}
+
 async function smokeInlineAccountEntry(browser, page) {
   // Exercise the real login-domain router without an upstream search request.
   // Browser response fixtures below must not conceal cross-origin redirects.
@@ -198,7 +266,11 @@ async function smokeInlineAccountEntry(browser, page) {
   ) {
     throw new Error("login-origin handle typeahead is not served in place");
   }
+  const hostLookups = [];
   await page.route("**/api/identity/preview?*", async (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    const resolveHost = params.get("resolve") === "host";
+    if (resolveHost) hostLookups.push(params.get("handle"));
     if (
       new URL(route.request().url()).searchParams.get("handle")?.startsWith(
         "delayed",
@@ -214,6 +286,9 @@ async function smokeInlineAccountEntry(browser, page) {
           did: "did:plc:aaaaaaaaaaaaaaaaaaaaaaaa",
           handle: "preview-picker.test",
           displayName: "Preview account",
+          accountHost: resolveHost
+            ? { host: "bsky.network", displayName: "Bluesky" }
+            : undefined,
         }],
       }),
     }).catch(() => {});
@@ -304,6 +379,7 @@ async function smokeInlineAccountEntry(browser, page) {
           }),
       );
     }
+    const lookupsBefore = hostLookups.length;
     await input.fill("preview");
     const suggestion = disclosure.getByRole("button", {
       name: /Preview account/,
@@ -324,19 +400,36 @@ async function smokeInlineAccountEntry(browser, page) {
         "picker typeahead is clipped or does not use the handle/action row",
       );
     }
+    if (lookupsBefore !== hostLookups.length) {
+      throw new Error("fuzzy search resolved a host before selection");
+    }
     await input.press("ArrowDown");
     await suggestion.press("Enter");
     if (await input.inputValue() !== "preview-picker.test") {
       throw new Error("keyboard typeahead selection did not fill the handle");
     }
+    await disclosure.locator(
+      '[data-account-host="bsky.network"] [data-host-name]',
+    ).waitFor();
+    if (
+      hostLookups.length !== lookupsBefore + 1 ||
+      hostLookups.at(-1) !== "preview-picker.test" ||
+      await disclosure.locator("[data-host-name]").textContent() !==
+        "Bluesky" ||
+      await disclosure.locator(".signin-return bdi").textContent() !==
+        await page.locator(".login-picker-app h2").textContent()
+    ) throw new Error("selection did not identify its host and return app");
     await page.waitForTimeout(250);
     if (await suggestion.isVisible()) {
       throw new Error("typeahead reopened after selecting an account");
     }
     await disclosure.getByRole("button", { name: "Clear selected account" })
       .click();
-    if (await input.inputValue()) {
-      throw new Error("selected account did not clear");
+    if (
+      await input.inputValue() ||
+      await disclosure.locator("[data-account-host]").count()
+    ) {
+      throw new Error("selected account or host did not clear");
     }
     if (width === 390) {
       for (const dismissal of ["escape", "outside"]) {
@@ -490,6 +583,7 @@ async function smokeInlineAccountEntry(browser, page) {
     if (composingEscapeReachedDialog) {
       throw new Error("direct handle IME Escape reached dialog handler");
     }
+    await smokeHostHandoff(direct);
   } finally {
     await direct.close();
   }

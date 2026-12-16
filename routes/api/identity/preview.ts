@@ -11,6 +11,7 @@
 
 import { define } from "../../../utils.ts";
 import { isDid, isHandle, resolveIdentity } from "../../../lib/identity.ts";
+import { knownAccountHostForPicker } from "../../../lib/account-hosts.ts";
 import { bskyCdnAvatarUrl } from "../../../lib/avatar.ts";
 import { getBskyProfile } from "../../../lib/pds.ts";
 import { withRateLimit } from "../../../lib/rate-limit.ts";
@@ -31,6 +32,8 @@ export interface PreviewMatch {
   handle: string;
   displayName?: string;
   avatarUrl?: string;
+  // Absent on fuzzy matches. Null means we resolved an unfamiliar host.
+  accountHost?: ReturnType<typeof knownAccountHostForPicker>;
 }
 
 interface PreviewSuccess {
@@ -145,6 +148,25 @@ export async function searchPreviewActorsForTest(
   return await searchActors(query);
 }
 
+// Branding is a display hint only. Never infer it from a handle suffix or
+// trust an AppView profile to name the service that will handle login.
+export function resolvedPreviewMatch(
+  { did, handle, pdsUrl }: { did: string; handle: string; pdsUrl: string },
+): PreviewMatch {
+  return { did, handle, accountHost: knownAccountHostForPicker(pdsUrl) };
+}
+
+async function resolvePreview(identifier: string, hostOnly = false) {
+  const identity = await resolveIdentity(identifier);
+  const match = resolvedPreviewMatch(identity);
+  if (hostOnly) return match;
+  const profile = await getBskyProfile(identity.pdsUrl, identity.did);
+  const cid = profile?.avatar?.ref?.$link;
+  match.displayName = profile?.displayName;
+  if (cid) match.avatarUrl = bskyCdnAvatarUrl(identity.did, cid);
+  return match;
+}
+
 export const handler = define.handlers({
   GET: withRateLimit(async (ctx) => {
     const raw = (ctx.url.searchParams.get("handle") ??
@@ -154,26 +176,17 @@ export const handler = define.handlers({
       return json({ found: false, reason: "invalid_handle" });
     }
 
-    // Pasted DID — single resolved row (not in search index the same way).
-    if (isDid(raw)) {
+    // Resolve just one selected or exact match without running typeahead
+    // again or fetching a profile from the account host.
+    const hostOnly = ctx.url.searchParams.get("resolve") === "host";
+    if (hostOnly || isDid(raw)) {
+      if (!isDid(raw) && !isHandle(raw.toLowerCase())) {
+        return json({ found: false, reason: "invalid_handle" });
+      }
       try {
-        const identity = await resolveIdentity(raw);
-        const profile = await getBskyProfile(identity.pdsUrl, identity.did);
-        let avatarUrl: string | undefined;
-        const cid = profile?.avatar?.ref?.$link;
-        if (cid) {
-          avatarUrl = bskyCdnAvatarUrl(identity.did, cid);
-        }
         return json({
           found: true,
-          matches: [
-            {
-              did: identity.did,
-              handle: identity.handle,
-              displayName: profile?.displayName,
-              avatarUrl,
-            },
-          ],
+          matches: [await resolvePreview(raw, hostOnly)],
         });
       } catch {
         return json({ found: true, matches: [] });
@@ -188,21 +201,10 @@ export const handler = define.handlers({
       );
       if (!exact && isHandle(normalizedHandle)) {
         try {
-          const identity = await resolveIdentity(raw);
-          const profile = await getBskyProfile(identity.pdsUrl, identity.did);
-          let avatarUrl: string | undefined;
-          const cid = profile?.avatar?.ref?.$link;
-          if (cid) {
-            avatarUrl = bskyCdnAvatarUrl(identity.did, cid);
-          }
+          const resolved = await resolvePreview(raw);
           matches = rankMatches(raw, [
-            {
-              did: identity.did,
-              handle: identity.handle,
-              displayName: profile?.displayName,
-              avatarUrl,
-            },
-            ...matches.filter((m) => m.did !== identity.did),
+            resolved,
+            ...matches.filter((m) => m.did !== resolved.did),
           ]);
         } catch {
           /* keep search-only results */

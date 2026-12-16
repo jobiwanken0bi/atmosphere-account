@@ -1,5 +1,11 @@
 import { ATSTORE_URL } from "../lib/app-discovery.ts";
 import type { ComponentChildren } from "preact";
+import {
+  type HostHint,
+  HostSymbol,
+  SignInOpening,
+  SignInReturn,
+} from "../components/SignInHandoff.tsx";
 import AtmosphereHandle from "../components/AtmosphereHandle.tsx";
 import AccountHostDetailsDialog, {
   AccountHostMark,
@@ -29,7 +35,11 @@ interface Props {
    * DID is auto-classified as a project account. Defaults to user.
    */
   intent?: "user" | "project";
-  rememberedAccounts?: Array<{ did: string; handle: string }>;
+  rememberedAccounts?: Array<
+    { did: string; handle: string; accountHost?: HostHint | null }
+  >;
+  /** Registered app shown by the picker, never inferred from the next URL. */
+  returnAppName?: string;
   rich?: boolean;
   mode?: SignInMode;
   initialHandle?: string;
@@ -62,6 +72,7 @@ export default function SignInForm(
     returnTo,
     intent,
     rememberedAccounts = [],
+    returnAppName,
     rich = false,
     mode = "signin",
     initialHandle,
@@ -88,10 +99,15 @@ export default function SignInForm(
   const id = useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const handleId = `signin-handle-${id}`;
   const previewId = `signin-handle-preview-${id}`;
+  const lockedHost = lockInitialHandle && initialDid
+    ? rememberedAccounts.find((account) => account.did === initialDid)
+      ?.accountHost
+    : undefined;
   const hasRememberedAccounts = !lockInitialHandle &&
     rememberedAccounts.length > 0;
   const manualInitiallyVisible = !hasRememberedAccounts || !!initialHandle ||
     manualAccountEntry;
+  const returnId = `signin-return-${id}`;
   const continueLabel = submitLabel ?? "Continue";
   const normalizedAction = action ?? "account";
   const canCreateAccount = allowAccountCreation &&
@@ -99,6 +115,7 @@ export default function SignInForm(
     isOAuthActionCapabilityRequest(normalizedAction, capabilities);
   const loginSelectionContinuation = continuation ??
     (isLoginSelectionReturnTo(returnTo) ? "login_selection" : undefined);
+  const needsHost = forceReauthorization || !!loginSelectionContinuation;
   const loginHref = signinFallbackHref({
     returnTo,
     intent,
@@ -131,6 +148,35 @@ export default function SignInForm(
             {createAccountError}
           </p>
         )}
+        <div class="signin-rich-header signin-create-host-heading">
+          <h2>Choose an account host</h2>
+          <p>
+            You’ll enter any password or invite code on your host’s site, then
+            return {loginSelectionContinuation
+              ? (
+                <>
+                  to <bdi>{returnAppName ?? "the app"}</bdi>
+                </>
+              )
+              : "here"} automatically.
+          </p>
+        </div>
+        <CreateAccountHostChooser
+          returnAppName={loginSelectionContinuation
+            ? returnAppName ?? "the app"
+            : undefined}
+          initialHosts={createAccountHosts}
+          initialError={createAccountHostsUnavailable}
+          disabled={createAccountStartUnavailable}
+          endpoint={createAccountHostsEndpoint}
+          returnTo={returnTo}
+          intent={intent}
+          capabilities={capabilities}
+          action={action}
+          targetName={targetName}
+          continuation={loginSelectionContinuation}
+          onAuthorizationStart={onAuthorizationStart}
+        />
         <div
           class="signin-create-explainer"
           role="group"
@@ -144,8 +190,7 @@ export default function SignInForm(
               <h2>Your host</h2>
             </div>
             <p>
-              Your host is where your account lives. Create an account with a
-              host and you’ll return here when it’s ready. You can use the same
+              Your host is where your account lives. You can use the same
               account with any <a href={ATSTORE_URL} rel="noreferrer">app</a>
               {" "}
               in the Atmosphere.
@@ -159,33 +204,11 @@ export default function SignInForm(
               <h2>Your account</h2>
             </div>
             <p>
-              Your account is yours: you can move it to another host later, and
-              if you own a domain, you can use it as your handle - for example,
-              {" "}
-              <strong>you.com</strong>.
+              Your account is yours to move to another host. You can even use
+              your own domain as your handle, like <strong>you.com</strong>.
             </p>
           </article>
         </div>
-        <div class="signin-rich-header signin-create-host-heading">
-          <h2>Choose an account host</h2>
-          <p>
-            These hosts let you start signup here. You’ll enter any password or
-            invite code with the host.
-          </p>
-        </div>
-        <CreateAccountHostChooser
-          initialHosts={createAccountHosts}
-          initialError={createAccountHostsUnavailable}
-          disabled={createAccountStartUnavailable}
-          endpoint={createAccountHostsEndpoint}
-          returnTo={returnTo}
-          intent={intent}
-          capabilities={capabilities}
-          action={action}
-          targetName={targetName}
-          continuation={loginSelectionContinuation}
-          onAuthorizationStart={onAuthorizationStart}
-        />
         <p class="signin-existing-account-link">
           Already have an account?{" "}
           <a href={existingAccountHref}>Login with Atmosphere</a>
@@ -214,18 +237,14 @@ export default function SignInForm(
                 <form
                   key={account.did}
                   method="POST"
-                  action={forceReauthorization || loginSelectionContinuation
-                    ? "/oauth/login"
-                    : "/oauth/switch"}
+                  action={needsHost ? "/oauth/login" : "/oauth/switch"}
                   class="signin-account-switch-form"
                   onSubmit={onAuthorizationStart}
                   data-submit-once="true"
                 >
                   <input
                     type="hidden"
-                    name={forceReauthorization || loginSelectionContinuation
-                      ? "handle"
-                      : "did"}
+                    name={needsHost ? "handle" : "did"}
                     value={account.did}
                   />
                   {returnTo && (
@@ -260,7 +279,7 @@ export default function SignInForm(
                   <button
                     type="submit"
                     class="signin-account-row"
-                    data-pending-label="Continuing…"
+                    data-pending-label={needsHost ? "Opening…" : "Continuing…"}
                     data-dialog-initial-focus={index === 0 &&
                         !manualInitiallyVisible
                       ? "true"
@@ -286,10 +305,16 @@ export default function SignInForm(
                       <strong>
                         <AtmosphereHandle handle={account.handle} />
                       </strong>
-                      <span>Saved on this device</span>
+                      <span data-account-host={account.accountHost?.host}>
+                        {account.accountHost && <HostSymbol />}
+                        {account.accountHost
+                          ? `Hosted by ${account.accountHost.displayName}`
+                          : "Saved on this device"}
+                      </span>
                     </span>
                     <span
                       class="signin-account-status"
+                      aria-live="polite"
                       data-submit-once-label
                     >
                       Continue
@@ -298,6 +323,12 @@ export default function SignInForm(
                 </form>
               ))}
             </div>
+            {needsHost && (
+              <SignInReturn
+                approval={forceReauthorization}
+                appName={returnAppName}
+              />
+            )}
           </div>
         )}
 
@@ -310,11 +341,12 @@ export default function SignInForm(
             action="/oauth/login"
             class="signin-form"
             onSubmit={onAuthorizationStart}
+            data-account-host={lockedHost?.host}
             data-signin-preview={lockInitialHandle ? undefined : "true"}
             data-preview-loading={t.signin.previewLoading}
             data-preview-not-found={t.signin.previewNotFound}
             data-submit-label={continueLabel}
-            data-submitting-label="Redirecting…"
+            data-submitting-label="Opening sign-in…"
             data-error-label="Login with Atmosphere could not be started. Check the handle or try again shortly."
           >
             {lockInitialHandle && initialDid && (
@@ -359,6 +391,7 @@ export default function SignInForm(
                       ? undefined
                       : "handle"}
                     type="text"
+                    aria-describedby={returnId}
                     inputMode="email"
                     autoCapitalize="none"
                     autoCorrect="off"
@@ -392,8 +425,15 @@ export default function SignInForm(
                 <button type="submit" class="signin-form-submit">
                   {continueLabel}
                 </button>
+                <SignInOpening host={lockedHost} />
               </div>
             </div>
+            <SignInReturn
+              id={returnId}
+              host={lockedHost}
+              appName={returnAppName}
+              approval={forceReauthorization || lockInitialHandle}
+            />
           </form>
 
           {createAccountHref && (
@@ -437,6 +477,7 @@ function isLoginSelectionReturnTo(returnTo?: string): boolean {
 
 function CreateAccountHostChooser(
   {
+    returnAppName,
     initialHosts,
     initialError,
     disabled,
@@ -449,6 +490,7 @@ function CreateAccountHostChooser(
     continuation,
     onAuthorizationStart,
   }: {
+    returnAppName?: string;
     initialHosts: CreateAccountHostOption[];
     initialError?: boolean;
     disabled?: boolean;
@@ -749,6 +791,9 @@ function CreateAccountHostChooser(
                       host.oauthAccountCreation ? " is-direct" : ""
                     }`}
                     href={href}
+                    data-opening={host.oauthAccountCreation
+                      ? `Opening ${host.name}…`
+                      : undefined}
                     target={host.oauthAccountCreation ? undefined : "_blank"}
                     rel={host.oauthAccountCreation
                       ? "nofollow"
@@ -764,7 +809,7 @@ function CreateAccountHostChooser(
                     <AccountHostMark host={host} />
                     <span class="signin-host-copy">
                       <span class="signin-host-identity">
-                        <strong>
+                        <strong data-opening-slot>
                           <span class="signin-host-name">{host.name}</span>
                         </strong>
                         <span class="signin-host-domain" title={host.host}>
@@ -809,12 +854,10 @@ function CreateAccountHostChooser(
       {hostDetails && (
         <AccountHostDetailsDialog
           host={hostDetails.host}
+          returnAppName={returnAppName}
           href={hostDetails.href}
           onClose={() => setHostDetails(null)}
-          onAuthorizationStart={() => {
-            setHostDetails(null);
-            onAuthorizationStart?.();
-          }}
+          onAuthorizationStart={onAuthorizationStart}
         />
       )}
     </div>
