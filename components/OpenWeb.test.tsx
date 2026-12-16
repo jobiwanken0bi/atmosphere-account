@@ -1,7 +1,9 @@
 import { assertEquals, assertStringIncludes } from "jsr:@std/assert@1";
 import { renderToString } from "preact-render-to-string";
 import { getMessages } from "../i18n/messages/index.ts";
+import JoinAtmosphere from "../islands/JoinAtmosphere.tsx";
 import Footer from "./Footer.tsx";
+import Hero from "./Hero.tsx";
 import OpenWeb from "./OpenWeb.tsx";
 
 Deno.test("the parody profiles are a single illustration with no account actions", () => {
@@ -17,16 +19,43 @@ Deno.test("web badges appear only in the homepage footer", () => {
   const compact = renderToString(<Footer variant="compact" />);
   const { footer } = getMessages("en");
   for (
-    const label of [footer.stamp, footer.blockedStamp, footer.openWebStamp]
+    const label of [
+      footer.stamp,
+      footer.blockedStamp,
+      footer.openWebStamp,
+      footer.gifCredits,
+    ]
   ) {
     assertStringIncludes(home, label);
     assertEquals(compact.includes(label), false);
   }
 });
 
-Deno.test("pixel strips have 24 steps and a final resting frame", async () => {
+Deno.test("hero reactions stay decorative and the account total remains a link", () => {
+  const hero = renderToString(<Hero />);
+  assertStringIncludes(hero, 'class="moments" aria-hidden="true"');
+  assertStringIncludes(hero, 'class="maxwell"');
+  assertStringIncludes(hero, "{ ^-^ }");
+  const date = new Date().toISOString();
+  const join = renderToString(
+    <JoinAtmosphere
+      initialSnapshot={{ count: 42_000_001, updatedAt: date, checkedAt: date }}
+    />,
+  );
+  assertStringIncludes(join, "42,000,001</a>");
+  assertStringIncludes(join, 'href="https://bsky.jazco.dev/stats"');
+  const fallback = renderToString(<JoinAtmosphere initialSnapshot={null} />);
+  assertStringIncludes(fallback, getMessages("en").join.fallback);
+  for (const html of [join, fallback]) {
+    assertStringIncludes(html, 'class="party-parrot" aria-hidden="true"');
+  }
+});
+
+Deno.test("sticker strips match their animation steps with a final resting frame", async () => {
   for (
-    const [name, width, height] of [
+    const [name, width, height, steps = 24] of [
+      ["party-parrot", 112, 112, 10],
+      ["ad-bin", 48, 60],
       ["winged-heart", 72, 46],
       ["heart-phone", 48, 60],
       ["buddy-computer", 40, 36],
@@ -41,7 +70,7 @@ Deno.test("pixel strips have 24 steps and a final resting frame", async () => {
       new URL(`../static/assets/${name}.png`, import.meta.url),
     );
     const header = new DataView(png.buffer, png.byteOffset);
-    assertEquals(header.getUint32(16), width * 25, name);
+    assertEquals(header.getUint32(16), width * (steps + 1), name);
     assertEquals(header.getUint32(20), height, name);
   }
 });

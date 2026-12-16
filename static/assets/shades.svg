@@ -1,0 +1,14 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 38 10"
+  shape-rendering="crispEdges"
+>
+  <path
+    fill="#0b0a10"
+    d="M0 0h38v2h-2v3h-1v2h-2v2h-9V8h-2V6h-1V4h-1V3h-2v1h-1v2h-1v2h-2v1H5V7H3V5H2V2H0Z"
+  />
+  <path
+    fill="white"
+    d="M4 2h2v2H4zm2 2h2v2H6zm2 2h2v2H8zm0-4h2v2H8zm2 2h2v2h-2zm13-2h2v2h-2zm2 2h2v2h-2zm2 2h2v2h-2zm0-4h2v2h-2zm2 2h2v2h-2z"
+  />
+</svg>

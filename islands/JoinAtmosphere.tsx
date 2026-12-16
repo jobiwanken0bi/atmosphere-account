@@ -80,10 +80,15 @@ export default function JoinAtmosphere(
       <span class="pixel-art heart-mail" data-sticker aria-hidden="true" />
       <div class="container landing-join-inner">
         <h2 id="landing-join-heading" class="landing-join-heading">
-          {snapshot
-            ? (
-              <>
-                <span class="landing-join-lead">{t.lead}</span>{" "}
+          {snapshot && (
+            <>
+              <span class="landing-join-lead">{t.lead}</span>
+              {" "}
+            </>
+          )}
+          <span class="landing-join-stat">
+            {snapshot
+              ? (
                 <a
                   class="landing-join-count"
                   href="https://bsky.jazco.dev/stats"
@@ -95,11 +100,17 @@ export default function JoinAtmosphere(
                   }. ${t.countSource}`}
                 >
                   {snapshot.count.toLocaleString(locale)}
-                </a>{" "}
-                <span class="landing-join-tail">{t.tail}</span>
-              </>
-            )
-            : <span class="landing-join-fallback">{t.fallback}</span>}
+                </a>
+              )
+              : <span class="landing-join-fallback">{t.fallback}</span>}
+            <span class="party-parrot" aria-hidden="true" data-sticker />
+          </span>
+          {snapshot && (
+            <>
+              {" "}
+              <span class="landing-join-tail">{t.tail}</span>
+            </>
+          )}
         </h2>
         <a
           class="explore-cta-primary landing-join-button"

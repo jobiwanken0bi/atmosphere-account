@@ -407,6 +407,25 @@ const en = {
     blockedStamp: "Big Tech blocked",
     stamp: "Best viewed with friends",
     openWebStamp: "I love the open web",
+    gifCredits: "GIF credits",
+    gifSources: (): VNode => (
+      <>
+        <p>
+          Our spinning cat uses{" "}
+          <a href="https://sketchfab.com/3d-models/maxwell-the-cat-dingus-2ca7f3c1957847d6a145fc35de9046b0">
+            Maxwell
+          </a>{" "}
+          by bean (alwayshasbean), animated here under{" "}
+          <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.
+        </p>
+        <p>
+          We added color to Geiger Powell’s original{" "}
+          <a href="https://github.com/jmhobbs/cultofthepartyparrot.com/blob/main/LICENSE">
+            Party Parrot
+          </a>.
+        </p>
+      </>
+    ),
     links: {
       atProtocol: "AT Protocol",
       exploreHosts: "Hosts",

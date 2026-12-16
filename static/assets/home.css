@@ -398,10 +398,22 @@
   --tilt: -7deg;
   padding: 0.9em;
 }
-.photo-post .shot-dog {
-  width: 100%;
+.dog-snap {
+  display: block;
+  position: relative;
   margin: 0.72em 0 0.92em;
   border-radius: 0.77em;
+  overflow: hidden;
+}
+.dog-snap .shot-dog {
+  width: 100%;
+}
+.deal-shades {
+  position: absolute;
+  inset: 0;
+  rotate: 14deg;
+  opacity: 0;
+  background: url("/assets/shades.svg") 52% 15% / 72% auto no-repeat;
 }
 .heart-count {
   --red: #f21e57;
@@ -452,7 +464,7 @@
 }
 .player {
   top: 15%;
-  right: 23%;
+  right: 28%;
   --tilt: 5deg;
   font-size: 0.94em;
 }
@@ -574,6 +586,57 @@
   filter: drop-shadow(0 4px 3px #55297726);
 }
 
+/* The text faces drift with the surrounding posts. */
+.text-face {
+  color: white;
+  font: 620 clamp(0.9rem, 1.4vw, 1.45rem) / 1.2 var(--display);
+  letter-spacing: -0.055em;
+  white-space: pre;
+  text-shadow: 0 1px 3px #00377a99;
+}
+.grin {
+  left: 46%;
+  top: 20%;
+  --tilt: -9deg;
+}
+.side-eye {
+  left: 33%;
+  bottom: 22%;
+  --tilt: 7deg;
+}
+.shrug {
+  right: 13.3%;
+  bottom: 39%;
+  --tilt: -5deg;
+}
+.rainbow-wheel {
+  position: absolute;
+  left: -0.3em;
+  bottom: -0.42em;
+  width: 1.65em;
+  aspect-ratio: 1;
+  background: url("/assets/rainbow-wheel.svg") center / contain no-repeat;
+  filter: drop-shadow(0 2px 2px #06274a4d);
+}
+.maxwell {
+  position: absolute;
+  left: calc(100% + 0.82em);
+  bottom: 1.6em;
+  width: clamp(4.35rem, 7.8vw, 8.25rem);
+  aspect-ratio: 160 / 130;
+  background: url("/assets/maxwell.webp") 0 0/2500% 100% no-repeat;
+  filter: drop-shadow(0 5px 4px #05133140);
+}
+.party-parrot {
+  display: inline-block;
+  vertical-align: -0.02em;
+  width: 1.08em;
+  aspect-ratio: 1;
+  margin-left: 0.14em;
+  rotate: 5deg;
+  background: url("/assets/party-parrot.png") 0 0/1100% 100% no-repeat;
+}
+
 .web-stamps {
   display: flex;
   justify-content: center;
@@ -660,6 +723,18 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  .rainbow-wheel.is-playing {
+    animation: beachball 2.65s ease-in-out;
+  }
+  .deal-shades.is-playing {
+    animation: deal 2.6s 0.65s both;
+  }
+  .maxwell.is-playing, .player:hover .maxwell {
+    animation: pixel-frames 1.35s steps(24) 2;
+  }
+  .party-parrot.is-playing {
+    animation: pixel-frames 0.78s steps(10) 4;
+  }
   .pocket-phone.is-playing {
     animation: pixel-frames 2s steps(24) 0.4s;
   }
@@ -671,6 +746,30 @@
   }
   .morpho.is-playing::before, .morpho.is-playing::after {
     animation: flutter 0.3s ease-in-out 8;
+  }
+}
+@keyframes beachball {
+  to {
+    transform: rotate(4turn);
+  }
+}
+@keyframes deal {
+  0% {
+    transform: translateY(-46%);
+    opacity: 0;
+  }
+  6%, 79% {
+    opacity: 1;
+  }
+  21% {
+    transform: translateY(2%);
+  }
+  29%, 79% {
+    transform: none;
+  }
+  100% {
+    transform: translateY(48%) rotate(16deg);
+    opacity: 0;
   }
 }
 @keyframes pixel-frames {
@@ -742,6 +841,9 @@
   .pocket-phone {
     bottom: 35%;
   }
+  .beach-post {
+    width: 14.15em;
+  }
 }
 @media (max-width: 1040px) and (min-width: 761px) {
   .hero-subhead {
@@ -754,7 +856,7 @@
   }
   .profile-mini {
     right: 3%;
-    top: 22%;
+    top: 26%;
     width: 13em;
   }
   .beach-post {
@@ -771,6 +873,10 @@
   }
   .player {
     right: 22%;
+  }
+  .grin {
+    left: 46%;
+    top: 26.5%;
   }
 }
 @media (max-width: 760px) {
@@ -810,6 +916,29 @@
   .moments {
     font-size: clamp(0.56rem, 1.98vw, 0.715rem);
   }
+  .text-face {
+    font-size: clamp(0.84rem, 3.7vw, 1.1rem);
+  }
+  .grin {
+    left: auto;
+    right: 10%;
+    top: calc(14% + 5.6rem);
+  }
+  .rainbow-wheel {
+    inset: -2.23em 0.44em auto auto;
+  }
+  .side-eye {
+    display: none;
+  }
+  .shrug {
+    bottom: 20.5%;
+    right: 42%;
+  }
+  .maxwell {
+    left: 2%;
+    bottom: calc(100% - 0.48em);
+    width: clamp(4.1rem, 19.8vw, 5.25rem);
+  }
   .profile-mini, .typing, .friend-note {
     display: none;
   }
@@ -825,7 +954,7 @@
   .photo-post .social-reactions {
     display: none;
   }
-  .photo-post .shot-dog {
+  .dog-snap {
     margin: 0.5em 0 0;
   }
   .messages {
@@ -1130,6 +1259,13 @@
   justify-content: center;
   user-select: none;
 }
+.ad-bin {
+  width: clamp(3.7rem, 5.25vw, 5rem);
+  aspect-ratio: 4 / 5;
+  left: 17%;
+  top: 63%;
+  background-image: url("/assets/ad-bin.png");
+}
 .winged-heart {
   display: block;
   width: clamp(6rem, 10vw, 9rem);
@@ -1243,6 +1379,15 @@
     inset: auto;
     font-size: clamp(0.625rem, 2.8vw, 0.9rem);
     width: 8.7em;
+  }
+  .open-web-art {
+    position: relative;
+  }
+  .ad-bin {
+    width: min(12vw, 3.1rem);
+    left: 22%;
+    bottom: -1.25rem;
+    top: auto;
   }
   .winged-heart {
     width: min(23vw, 6.5rem);
@@ -2046,6 +2191,13 @@
 .landing-join-heading {
   margin-bottom: 2.1rem;
 }
+.landing-join-stat {
+  display: inline-block;
+  max-width: 100%;
+}
+.landing-join-tail {
+  display: block;
+}
 .landing-join-heading .landing-join-count {
   color: #0062db;
   display: inline-block;
@@ -2069,6 +2221,24 @@
 }
 .landing + .footer .footer-quote {
   color: #425570;
+}
+.gif-credits {
+  margin: 0.25rem auto 0;
+  text-align: center;
+  color: #425570;
+  font-size: 0.88rem;
+  line-height: 1.6;
+  padding-inline: 1rem;
+}
+.gif-credits summary {
+  cursor: pointer;
+  width: fit-content;
+  margin: auto;
+  padding: 0.7rem;
+}
+.gif-credits a {
+  color: #0958bb;
+  text-decoration: underline;
 }
 @media (max-width: 970px) {
   .provider-grid {
@@ -2210,6 +2380,10 @@
   }
   .post-kinds span {
     font-size: 0.86rem;
+  }
+  .landing-join-heading {
+    font-size: min(8.55vw, 2.35rem);
+    line-height: 1.1;
   }
   .landing .providers .text-section {
     font-size: clamp(2.08rem, 9vw, 2.5rem);

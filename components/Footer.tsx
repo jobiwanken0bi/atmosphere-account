@@ -82,6 +82,12 @@ export default function Footer({ variant = "default" }: FooterProps = {}) {
           />
         </div>
       )}
+      {!compact && (
+        <details class="gif-credits">
+          <summary>{t.footer.gifCredits}</summary>
+          {t.footer.gifSources()}
+        </details>
+      )}
     </footer>
   );
 }

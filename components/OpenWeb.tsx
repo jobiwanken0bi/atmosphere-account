@@ -35,6 +35,7 @@ export default function OpenWeb() {
     <section class="section open-web" id="open-web">
       <div class="open-web-art" role="img" aria-label={t.art}>
         <BlockedProfile handle="zuck" />
+        <span class="pixel-art ad-bin" aria-hidden="true" data-sticker />
         <span class="winged-heart" data-sticker />
         <BlockedProfile handle="elonmusk" />
       </div>

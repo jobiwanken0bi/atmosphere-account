@@ -65,7 +65,10 @@ export function HeroMoments() {
     <div class="moments" aria-hidden="true">
       <div class="moment photo-post">
         <Status />
-        <Photo scene="dog" />
+        <span class="dog-snap">
+          <Photo scene="dog" />
+          <span class="deal-shades" data-sticker />
+        </span>
         <Reactions />
         <span class="heart-count">
           <ContentVisualIcon name="like" /> 24
@@ -74,9 +77,11 @@ export function HeroMoments() {
       <div class="moment messages">
         <span class="chat from-them">{t.found}</span>
         <span class="chat from-you">{t.hi}</span>
+        <span class="rainbow-wheel" data-sticker />
       </div>
       <div class="moment player">
         <NowPlaying />
+        <span class="maxwell" data-sticker />
       </div>
       <div class="moment profile-mini">
         <Photo scene="flowers" />
@@ -106,6 +111,9 @@ export function HeroMoments() {
         <i />
       </span>
       <span class="moment pocket-phone" data-sticker />
+      <span class="moment text-face grin">{"{ ^-^ }"}</span>
+      <span class="moment text-face side-eye">(¬_¬)</span>
+      <span class="moment text-face shrug">¯\_(ツ)_/¯</span>
     </div>
   );
 }
