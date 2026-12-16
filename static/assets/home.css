@@ -283,8 +283,7 @@
 .friend-faces,
 .heart-count,
 .chat,
-.friend-note,
-.typing {
+.friend-note {
   display: flex;
   align-items: center;
 }
@@ -349,16 +348,14 @@
   font-size: 1.17em;
   letter-spacing: -0.025em;
 }
-.music-bars, .typing {
+.music-bars {
   display: flex;
   gap: 0.21em;
   align-items: center;
-}
-.music-bars {
   height: 2em;
   margin-left: 0.4em;
 }
-.music-bars i, .typing i {
+.music-bars i {
   background: currentColor;
   border-radius: 2em;
   width: 0.28em;
@@ -378,7 +375,7 @@
   z-index: -1;
   user-select: none;
   line-height: 1.35;
-  font-size: clamp(0.62rem, 0.95vw, 0.98rem);
+  font-size: clamp(0.62rem, 0.95vw, 0.94rem);
   font-weight: 535;
 }
 .moment {
@@ -437,7 +434,7 @@
   fill: white;
 }
 .messages {
-  left: 24%;
+  left: 26%;
   top: 15%;
   --tilt: -3deg;
   display: grid;
@@ -445,7 +442,7 @@
   font-size: 1.13em;
   letter-spacing: -0.02em;
 }
-.chat, .typing {
+.chat {
   padding: 0.55em 1em;
   box-shadow: var(--shine);
   border: 1px solid #59647685;
@@ -464,7 +461,7 @@
 }
 .player {
   top: 15%;
-  right: 28%;
+  right: 29.5%;
   --tilt: 5deg;
   font-size: 0.94em;
 }
@@ -553,20 +550,13 @@
   border-radius: 4em;
   --tilt: -4deg;
 }
-.typing {
-  right: 4.8%;
+.world-mail {
+  right: 8%;
   bottom: 34%;
-  width: 4.6em;
-  height: 2.9em;
-  justify-content: center;
-  gap: 0.34em;
-  --tilt: 7deg;
-  border-bottom-right-radius: 0.4em;
-}
-.typing i {
-  width: 0.53em;
-  height: 0.53em;
-  color: #738095;
+  width: clamp(6.2rem, min(11.4vw, 17svh), 10rem);
+  aspect-ratio: 4 / 3;
+  filter: drop-shadow(0 5px 5px #04196455);
+  background: url("/assets/world-mail.webp") 0 0 / contain no-repeat;
 }
 /* The pixel drawings have 24 frames and a copy of frame one at the end.
    A single background keeps the artwork still until its first appearance. */
@@ -578,10 +568,10 @@
 }
 
 .pocket-phone {
-  left: 5.5%;
+  left: 7.4%;
   bottom: 34%;
   --tilt: -8deg;
-  width: clamp(4rem, min(6.5vw, 10svh), 6rem);
+  width: clamp(4rem, min(7.8vw, 11.5svh), 7.3rem);
   aspect-ratio: 4 / 5;
   background: url("/assets/phone-aero.webp") center / contain no-repeat;
   filter: drop-shadow(0 5px 5px #39155255);
@@ -678,28 +668,60 @@
   }
 }
 
-/* The text faces drift with the surrounding posts. */
+/* Little reactions on the pale sky below the hero. */
 .text-face {
-  color: white;
-  font: 620 clamp(0.9rem, 1.4vw, 1.45rem) / 1.2 var(--display);
+  position: absolute;
+  font: 650 clamp(1rem, 1.66vw, 1.55rem) / 1.2 var(--display);
   letter-spacing: -0.055em;
   white-space: pre;
-  text-shadow: 0 1px 3px #00377a99;
-}
-.grin {
-  left: 46%;
-  top: 20%;
-  --tilt: -9deg;
+  color: #2368af;
+  text-shadow: 0 2px white;
+  user-select: none;
+  pointer-events: none;
 }
 .side-eye {
-  left: 33%;
-  bottom: 22%;
-  --tilt: 7deg;
+  left: 4%;
+  bottom: 19%;
+  rotate: 8deg;
+}
+.feature-section, .choices > .text-body {
+  position: relative;
+}
+.grin {
+  top: 0.65em;
+  right: 12%;
+  rotate: 9deg;
 }
 .shrug {
-  right: 13.3%;
-  bottom: 39%;
-  --tilt: -5deg;
+  top: 22%;
+  left: calc(100% + 2rem);
+  rotate: -7deg;
+}
+@media (max-width: 920px) {
+  .shrug {
+    position: static;
+    display: block;
+    width: fit-content;
+    margin: 1rem auto -0.3rem;
+  }
+}
+@media (max-width: 850px) {
+  .side-eye {
+    left: 0;
+    top: calc(100% + clamp(4rem, 16vw, 5.2rem));
+    bottom: auto;
+  }
+  .grin {
+    right: 4%;
+  }
+}
+@media (max-width: 540px) {
+  .grin {
+    position: static;
+    display: block;
+    width: fit-content;
+    margin: 0 auto 0.68rem;
+  }
 }
 .rainbow-wheel {
   position: absolute;
@@ -712,9 +734,9 @@
 }
 .maxwell {
   position: absolute;
-  left: calc(100% + 0.82em);
-  bottom: 1.6em;
-  width: clamp(4.35rem, 7.8vw, 8.25rem);
+  left: calc(100% + 0.45em);
+  bottom: 1.2em;
+  width: clamp(4.6rem, min(9.1vw, 14svh), 9.4rem);
   aspect-ratio: 160 / 130;
   background: url("/assets/maxwell.webp") 0 0/2500% 100% no-repeat;
   filter: drop-shadow(0 5px 4px #05133140);
@@ -815,6 +837,24 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  .messages .from-you.is-playing {
+    position: relative;
+    transform-origin: bottom right;
+    animation: chat-reply 1.2s ease-out;
+  }
+  .messages .from-you.is-playing::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    translate: -50% -50%;
+    width: 0.48em;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: #07457d;
+    opacity: 0;
+    animation: chat-dots 0.4s 2;
+  }
   .rainbow-wheel.is-playing {
     animation: beachball 2.65s ease-in-out;
   }
@@ -882,6 +922,13 @@
   .pocket-phone.is-playing::after {
     animation: send-heart 1.27s steps(16) 2.08s;
   }
+  .world-mail {
+    background-image: url("/assets/world-mail.avif");
+    background-size: 3300% 100%;
+  }
+  .world-mail.is-playing {
+    animation: pixel-frames 1.72s steps(32) 1.85s;
+  }
   .web-stamps .is-playing, .winged-heart.is-playing, .pixel-art.is-playing {
     animation: pixel-frames 2.4s steps(24);
   }
@@ -895,6 +942,25 @@
 @media (hover: none) {
   [data-loop]:not(:has(:focus-visible, :checked))::after {
     display: none;
+  }
+}
+@keyframes chat-dots {
+  0%, 100% {
+    opacity: 1;
+    box-shadow: -0.95em -0.14em #07457d, 0.95em 0.14em #07457d;
+  }
+  50% {
+    box-shadow: -0.95em 0.14em #07457d, 0.95em -0.14em #07457d;
+  }
+}
+@keyframes chat-reply {
+  0%, 66% {
+    color: transparent;
+    transform: scale(0.68, 0.94);
+  }
+  84% {
+    color: var(--ink);
+    transform: scale(1.05);
   }
 }
 @keyframes beachball {
@@ -977,9 +1043,9 @@
     transform: scaleY(0.32);
   }
 }
-@media (min-width: 1120px) and (min-aspect-ratio: 5/3) {
+@media (min-width: 1120px) and (min-aspect-ratio: 8/5) {
   .moments {
-    font-size: min(0.88vw, 1.8vh + 0.045rem, 0.91rem);
+    font-size: min(0.88vw, 1.65svh, 0.91rem);
   }
   .photo-post {
     top: 14%;
@@ -1023,10 +1089,6 @@
   .player {
     right: 22%;
   }
-  .grin {
-    left: 46%;
-    top: 26.5%;
-  }
 }
 @media (max-width: 760px) {
   .nav:has(+ .landing) {
@@ -1040,7 +1102,7 @@
   }
   .hero {
     min-height: clamp(43rem, 97svh, 56rem);
-    padding: clamp(14rem, 43vw, 16rem) 0.75rem clamp(11.5rem, 32vw, 14rem);
+    padding: clamp(14rem, 48vw, 17.5rem) 0.75rem clamp(11.5rem, 32vw, 14rem);
   }
   .hero-story {
     width: 100%;
@@ -1065,30 +1127,21 @@
   .moments {
     font-size: clamp(0.56rem, 1.98vw, 0.715rem);
   }
-  .text-face {
-    font-size: clamp(0.84rem, 3.7vw, 1.1rem);
-  }
-  .grin {
-    left: auto;
-    right: 10%;
-    top: calc(14% + 5.6rem);
-  }
   .rainbow-wheel {
     inset: -2.23em 0.44em auto auto;
   }
-  .side-eye {
-    display: none;
-  }
-  .shrug {
-    bottom: 20.5%;
-    right: 42%;
+  .world-mail {
+    --globe: clamp(4.2rem, 20vw, 6rem);
+    bottom: 13%;
+    left: calc(54% - var(--globe) / 2);
+    width: var(--globe);
   }
   .maxwell {
     left: 2%;
     bottom: calc(100% - 0.48em);
-    width: clamp(4.1rem, 19.8vw, 5.25rem);
+    width: clamp(4.4rem, 22vw, 6rem);
   }
-  .profile-mini, .typing, .friend-note {
+  .profile-mini, .friend-note {
     display: none;
   }
   .photo-post {
@@ -1114,9 +1167,9 @@
   }
   .pocket-phone {
     top: calc(11% + 4.45rem);
-    left: max(9.3rem, 44%);
+    left: max(8.85rem, 42%);
     bottom: auto;
-    width: clamp(2.65rem, 12.4vw, 3.375rem);
+    width: clamp(3.3rem, 16vw, 4.25rem);
   }
   .player {
     bottom: 8%;
@@ -1139,7 +1192,13 @@
 @media (min-width: 400px) and (max-width: 760px) {
   .pocket-phone {
     top: calc(11% + 3rem);
-    left: 40.5%;
+    left: 39%;
+  }
+}
+@media (max-width: 430px) {
+  .world-mail {
+    left: calc(49% - var(--globe) / 2);
+    bottom: 16.9%;
   }
 }
 @media (max-width: 360px) {

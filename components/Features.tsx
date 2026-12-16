@@ -122,6 +122,7 @@ export default function Features() {
   ];
   return (
     <section class="section feature-section" id="built-different">
+      <span class="text-face grin" aria-hidden="true">{"{ ^-^ }"}</span>
       <h2 class="text-section">{t.heading}</h2>
       <div class="post-wall">
         {examples.map(({ title, description, visual }) => (

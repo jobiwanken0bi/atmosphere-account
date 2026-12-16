@@ -116,7 +116,10 @@ export default function YourChoice() {
   return (
     <section class="section choices" id="your-choice">
       <h2 class="text-section">{t.heading}</h2>
-      <p class="text-body">{t.intro}</p>
+      <p class="text-body">
+        {t.intro}
+        <span class="text-face shrug" aria-hidden="true">¯\_(ツ)_/¯</span>
+      </p>
       <div class="choice-list">
         {choices.map(({ title, body, art }) => (
           <div key={title} class="choice-card">

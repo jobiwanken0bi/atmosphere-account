@@ -3,6 +3,8 @@ import { renderToString } from "preact-render-to-string";
 import { getMessages } from "../i18n/messages/index.ts";
 import JoinAtmosphere from "../islands/JoinAtmosphere.tsx";
 import Footer from "./Footer.tsx";
+import Features from "./Features.tsx";
+import YourChoice from "./ModerationAndAlgorithms.tsx";
 import Hero from "./Hero.tsx";
 import OpenWeb from "./OpenWeb.tsx";
 
@@ -46,12 +48,25 @@ Deno.test("web badges and photo credits appear only in the homepage footer", () 
   }
 });
 
+Deno.test("the text faces are decorative reactions below the hero", () => {
+  assertEquals(renderToString(<Hero />).includes("text-face"), false);
+  for (const Section of [OpenWeb, Features, YourChoice]) {
+    assertEquals(
+      /class="text-face [^"]+" aria-hidden="true"/.test(
+        renderToString(<Section />),
+      ),
+      true,
+    );
+  }
+});
+
 Deno.test("the hero cat has a pause control and the account total remains a link", () => {
   const hero = renderToString(<Hero />);
   assertStringIncludes(hero, 'class="music-note" aria-hidden="true"');
   assertStringIncludes(hero, 'class="maxwell"');
   assertStringIncludes(hero, getMessages("en").social.pauseMaxwell);
-  assertStringIncludes(hero, "{ ^-^ }");
+  assertStringIncludes(hero, 'class="moment pocket-phone"');
+  assertStringIncludes(hero, 'class="moment world-mail"');
   const date = new Date().toISOString();
   const join = renderToString(
     <JoinAtmosphere

@@ -77,7 +77,7 @@ export function HeroMoments() {
         </div>
         <div class="moment messages">
           <span class="chat from-them">{t.found}</span>
-          <span class="chat from-you">{t.hi}</span>
+          <span class="chat from-you" data-sticker>{t.hi}</span>
           <span class="rainbow-wheel" data-sticker />
         </div>
         <div class="moment profile-mini">
@@ -102,15 +102,8 @@ export function HeroMoments() {
           <Friends />
           <span>{t.followed}</span>
         </div>
-        <span class="moment typing">
-          <i />
-          <i />
-          <i />
-        </span>
         <span class="moment pocket-phone" data-sticker />
-        <span class="moment text-face grin">{"{ ^-^ }"}</span>
-        <span class="moment text-face side-eye">(¬_¬)</span>
-        <span class="moment text-face shrug">¯\_(ツ)_/¯</span>
+        <span class="moment world-mail" data-sticker />
       </div>
       <div class="moment player">
         <NowPlaying />

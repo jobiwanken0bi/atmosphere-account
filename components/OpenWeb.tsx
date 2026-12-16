@@ -29,6 +29,7 @@ export default function OpenWeb() {
             </svg>
           </span>
         </div>
+        <span class="text-face side-eye" aria-hidden="true">(¬_¬)</span>
         <span class="pixel-art ad-bin" aria-hidden="true" data-sticker />
         <span class="winged-heart" data-sticker />
         <div class="reaction-photo group-bid">
