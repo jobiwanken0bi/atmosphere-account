@@ -146,18 +146,19 @@ const en = {
       </>
     ),
     problem:
-      "Apps like Instagram, TikTok, and X can bury your friends’ posts under ads and recommendations. You stay for the people, even when you’re over the app.",
+      "Apps like Instagram, TikTok, and X control your account and your data. When they pile on the ads, they’re betting you won’t start over.",
     alternative: (): VNode => (
       <>
-        On the Atmosphere, you can switch apps and keep following the same
-        people. <strong>Your friends don’t have to move.</strong>
+        On the Atmosphere, you own your account. Switch apps and your content
+        and follows come with you.{" "}
+        <strong>Your friends don’t have to move.</strong>
       </>
     ),
     robot: "I’m not a robot",
     offer: "$44B for the group chat?",
     reply: "no ❤️",
     art:
-      "Two memes. Mark Zuckerberg fails an “I’m not a robot” check. Elon Musk offers $44 billion for the group chat. The reply is “no” with a heart.",
+      "Two memes. Mark Zuckerberg, his face covered in sunscreen, fails an “I’m not a robot” check. Elon Musk offers $44 billion for the group chat. A dog gives him side-eye beside the reply, “no” with a heart.",
   },
 
   onePlace: {
@@ -402,6 +403,7 @@ const en = {
     lead: "Join",
     tail: "others and counting.",
     fallback: "Join the Atmosphere.",
+    pauseDance: "Pause the dancing GIF",
     createAccount: "Create an account",
     countSource: "Account count from Jaz’s tracker (opens in a new tab)",
   },
@@ -416,13 +418,10 @@ const en = {
     artSources: (): VNode => (
       <>
         <p>
-          <a href="https://commons.wikimedia.org/wiki/File:Mark_Zuckerberg_F8_2018_Keynote_(41793468502).jpg">
-            Mark Zuckerberg F8 2018 Keynote
-          </a>{" "}
-          by Anthony Quintano{" "}
-          (<a href="https://creativecommons.org/licenses/by/2.0/">
-            CC BY 2.0
-          </a>), cropped for the meme.
+          Mark Zuckerberg in sunscreen, AI-enhanced from a screenshot.{" "}
+          <a href="https://www.usmagazine.com/celebrity-news/pictures/mark-zuckerberg-wears-too-much-sunscreen-on-face-twitter-reacts/">
+            Us Weekly credits the photo series to MEGA.
+          </a>
         </p>
         <p>
           <a href="https://commons.wikimedia.org/wiki/File:DOGE_Elon_Musk_in_2025_(cropped).jpg">
@@ -437,12 +436,6 @@ const en = {
           </a>{" "}
           by bean (alwayshasbean), animated here under{" "}
           <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.
-        </p>
-        <p>
-          We added color to Geiger Powell’s original{" "}
-          <a href="https://github.com/jmhobbs/cultofthepartyparrot.com/blob/main/LICENSE">
-            Party Parrot
-          </a>.
         </p>
       </>
     ),

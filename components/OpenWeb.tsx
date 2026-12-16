@@ -11,8 +11,8 @@ export default function OpenWeb() {
             <img
               src={asset("/assets/zuck-portrait.webp")}
               alt=""
-              width={960}
-              height={633}
+              width={620}
+              height={954}
               loading="lazy"
               decoding="async"
             />
@@ -46,6 +46,15 @@ export default function OpenWeb() {
           <span class="bid-thread">
             <span class="chat from-them">{t.offer}</span>
             <span class="chat from-you">{t.reply}</span>
+            <img
+              class="reply-sticker"
+              src={asset("/assets/side-eye.webp")}
+              alt=""
+              width={288}
+              height={288}
+              loading="lazy"
+              decoding="async"
+            />
           </span>
         </div>
       </div>

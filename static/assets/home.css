@@ -742,15 +742,6 @@
   background: url("/assets/maxwell.webp") 0 0/2500% 100% no-repeat;
   filter: drop-shadow(0 5px 4px #05133140);
 }
-.party-parrot {
-  display: inline-block;
-  vertical-align: -0.02em;
-  width: 1.08em;
-  aspect-ratio: 1;
-  margin-left: 0.14em;
-  rotate: 5deg;
-  background: url("/assets/party-parrot.png") 0 0/1100% 100% no-repeat;
-}
 
 .web-stamps {
   display: flex;
@@ -902,8 +893,10 @@
     border-block: 0.33rem solid transparent;
     border-left: 0.54rem solid white;
   }
-  .party-parrot.is-playing {
-    animation: pixel-frames 0.78s steps(10) 4;
+  .party-dance img {
+    /* The original GIF has 31 distinct frames at 80 ms each. */
+    animation: dance 2.48s steps(31, jump-none) infinite;
+    animation-play-state: inherit;
   }
   .pocket-phone {
     background: none;
@@ -941,6 +934,14 @@
 @media (hover: none) {
   [data-loop]:not(:has(:focus-visible, :checked))::after {
     display: none;
+  }
+}
+@keyframes dance {
+  from {
+    object-position: 0 0;
+  }
+  to {
+    object-position: 100% 0;
   }
 }
 @keyframes chat-dots {
@@ -1667,9 +1668,9 @@
   rotate: -9deg;
 }
 .human-check img {
-  width: 319%;
-  left: -69%;
-  top: -28%;
+  width: 112%;
+  left: -10%;
+  top: -12%;
 }
 .robot-check {
   position: absolute;
@@ -1718,18 +1719,20 @@
   top: 18%;
   rotate: 8deg;
 }
-.group-bid img {
+.group-bid .reaction-crop img {
   width: 177%;
   left: -39%;
   top: -50%;
 }
 .bid-thread {
   display: grid;
-  gap: 0.22em;
+  grid-template-columns: minmax(0, 1fr) 64%;
+  gap: 0.6em 0.2em;
   position: absolute;
   top: 92%;
-  right: 4%;
+  right: 6%;
   width: 102%;
+  transform-origin: top center;
   rotate: -12deg;
   line-height: 1.17;
   font-weight: 590;
@@ -1739,12 +1742,24 @@
   padding: 0.57em 0.9em;
 }
 .bid-thread .from-them {
+  grid-column: 1 / -1;
   text-align: left;
   text-wrap: balance;
 }
 .bid-thread .from-you {
-  margin-right: -1.2em;
+  align-self: center;
+  margin: 0 0 0.85em;
   font-size: 1.04em;
+  white-space: nowrap;
+  rotate: 8deg;
+}
+.reply-sticker {
+  width: 100%;
+  height: auto;
+  rotate: 4deg;
+  filter: drop-shadow(-1px 1px white) drop-shadow(1px -1px white) drop-shadow(
+    0 4px 5px #102f5833
+  );
 }
 @media (max-width: 850px) {
   .landing .open-web {
@@ -1754,7 +1769,7 @@
     position: relative;
     justify-content: space-between;
     width: min(28rem, 97%);
-    margin: 0 auto clamp(5.95rem, 26vw, 7.8rem);
+    margin: 0 auto clamp(7.4rem, 34vw, 10.5rem);
   }
   .open-web .text-section {
     font-size: clamp(2rem, 8.9vw, 2.8rem);
@@ -1777,14 +1792,12 @@
     padding: 0.65em 0.53em;
   }
   .bid-thread {
+    right: 14%;
     font-size: clamp(0.72rem, 3.22vw, 1rem);
-  }
-  .bid-thread .from-you {
-    margin-right: -0.63em;
   }
   .ad-bin {
     width: min(10.5vw, 3.125rem);
-    left: 33%;
+    left: 22%;
     bottom: clamp(-6.65rem, -22.7vw, -5.1rem);
     top: auto;
   }
@@ -3384,12 +3397,35 @@
 .landing-join-heading {
   margin-bottom: 2.1rem;
 }
+.landing-join-lead, .landing-join-stat {
+  vertical-align: middle;
+}
 .landing-join-stat {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
   max-width: 100%;
+}
+.party-dance {
+  --loop-focus: #075ed6;
+  position: relative;
+  flex: none;
+  width: max(3.75rem, 1.96em);
+  aspect-ratio: 4 / 3;
+  rotate: 6deg;
+}
+.party-dance img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 70% 0;
+  border-radius: 0.24em;
+  box-shadow: 0 0 0 0.075em white, var(--float);
 }
 .landing-join-tail {
   display: block;
+  margin-top: 0.18em;
 }
 .landing-join-heading .landing-join-count {
   color: #0062db;

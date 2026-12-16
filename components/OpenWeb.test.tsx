@@ -13,7 +13,8 @@ Deno.test("the memes are one illustration with no real checks, payments, or acco
   assertStringIncludes(html, 'role="img"');
   assertStringIncludes(html, getMessages("en").openWeb.art);
   assertEquals(/<(?:a|form|button|input)\b/.test(html), false);
-  assertEquals(html.match(/loading="lazy"/g)?.length, 2);
+  assertStringIncludes(html, "/assets/side-eye.webp");
+  assertEquals(html.match(/loading="lazy"/g)?.length, 3);
   const { openWeb } = getMessages("en");
   for (const copy of [openWeb.robot, openWeb.offer, openWeb.reply]) {
     assertStringIncludes(html, copy);
@@ -27,9 +28,9 @@ Deno.test("web badges and photo credits appear only in the homepage footer", () 
   const { footer } = getMessages("en");
   for (
     const credit of [
-      "Anthony Quintano",
+      "AI-enhanced from a screenshot",
+      "MEGA",
       "Molly Riley",
-      "https://creativecommons.org/licenses/by/2.0/",
     ]
   ) {
     assertStringIncludes(home, credit);
@@ -76,19 +77,24 @@ Deno.test("the hero loops have pause controls and the account total remains a li
       initialSnapshot={{ count: 42_000_001, updatedAt: date, checkedAt: date }}
     />,
   );
+  assertStringIncludes(
+    join,
+    'aria-label="Join 42,000,001 others and counting."',
+  );
   assertStringIncludes(join, "42,000,001</a>");
   assertStringIncludes(join, 'href="https://bsky.jazco.dev/stats"');
   const fallback = renderToString(<JoinAtmosphere initialSnapshot={null} />);
   assertStringIncludes(fallback, getMessages("en").join.fallback);
   for (const html of [join, fallback]) {
-    assertStringIncludes(html, 'class="party-parrot" aria-hidden="true"');
+    assertStringIncludes(html, "/assets/party-dance.webp");
+    assertStringIncludes(html, 'loading="lazy"');
+    assertStringIncludes(html, getMessages("en").join.pauseDance);
   }
 });
 
 Deno.test("sticker strips match their animation steps with a final resting frame", async () => {
   for (
     const [name, width, height, steps = 24] of [
-      ["party-parrot", 112, 112, 10],
       ["ad-bin", 48, 60],
       ["winged-heart", 72, 46],
       ["heart-phone", 48, 60],

@@ -1,4 +1,5 @@
-import { useEffect, useState } from "preact/hooks";
+import { asset } from "fresh/runtime";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { useLocale, useT } from "../i18n/mod.ts";
 import {
   ACCOUNT_COUNT_REFRESH_MS,
@@ -14,6 +15,19 @@ export default function JoinAtmosphere(
   const t = useT().join;
   const locale = useLocale();
   const [snapshot, setSnapshot] = useState(initialSnapshot);
+  const count = snapshot?.count.toLocaleString(locale);
+  const dance = useRef<HTMLLabelElement>(null);
+
+  // Observe after hydration so the first count update can't restart a hidden loop.
+  useEffect(() => {
+    const sticker = dance.current;
+    if (!sticker || !("IntersectionObserver" in globalThis)) return;
+    const visibility = new IntersectionObserver(([entry]) => {
+      sticker.classList.toggle("is-offscreen", !entry.isIntersecting);
+    });
+    visibility.observe(sticker);
+    return () => visibility.disconnect();
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -79,7 +93,11 @@ export default function JoinAtmosphere(
     <section class="landing-join" aria-labelledby="landing-join-heading">
       <span class="pixel-art heart-mail" data-sticker aria-hidden="true" />
       <div class="container landing-join-inner">
-        <h2 id="landing-join-heading" class="landing-join-heading">
+        <h2
+          id="landing-join-heading"
+          class="landing-join-heading"
+          aria-label={count ? `${t.lead} ${count} ${t.tail}` : t.fallback}
+        >
           {snapshot && (
             <>
               <span class="landing-join-lead">{t.lead}</span>
@@ -95,15 +113,27 @@ export default function JoinAtmosphere(
                   target="_blank"
                   rel="noopener noreferrer"
                   title={t.countSource}
-                  aria-label={`${
-                    snapshot.count.toLocaleString(locale)
-                  }. ${t.countSource}`}
+                  aria-label={`${count}. ${t.countSource}`}
                 >
-                  {snapshot.count.toLocaleString(locale)}
+                  {count}
                 </a>
               )
               : <span class="landing-join-fallback">{t.fallback}</span>}
-            <span class="party-parrot" aria-hidden="true" data-sticker />
+            <label ref={dance} class="party-dance" data-loop>
+              <img
+                src={asset("/assets/party-dance.webp")}
+                alt=""
+                width={224}
+                height={168}
+                loading="lazy"
+                decoding="async"
+              />
+              <input
+                type="checkbox"
+                class="sr-only"
+                aria-label={t.pauseDance}
+              />
+            </label>
           </span>
           {snapshot && (
             <>
