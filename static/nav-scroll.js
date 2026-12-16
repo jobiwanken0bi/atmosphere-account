@@ -50,22 +50,47 @@ globalThis.addEventListener("pageshow", () => {
   syncScrollState();
 });
 
-// Let the wink finish even when the pointer has already moved on.
 const winkMotion = globalThis.matchMedia(
   "(prefers-reduced-motion: no-preference)",
 );
+const homeLogo = document.querySelector('.nav-logo[href="#page-top"]');
+const footerLogo = document.querySelector(".footer-logo");
+let winkTimer;
+
+// Give the homepage one little hello, then leave some space between winks.
+// A visitor-triggered wink starts the wait over, even on the footer.
+function scheduleWink(delay = 11_000 + Math.random() * 5_000) {
+  globalThis.clearTimeout(winkTimer);
+  if (!homeLogo || !winkMotion.matches || document.hidden) return;
+  winkTimer = globalThis.setTimeout(() => {
+    const footer = footerLogo?.getBoundingClientRect();
+    const inView = footer && footer.top >= 0 &&
+      footer.bottom <= globalThis.innerHeight;
+    wink(inView ? footerLogo : homeLogo);
+  }, delay);
+}
+
+function wink(brand) {
+  if (!winkMotion.matches || document.hidden) return;
+  brand.classList.add("is-winking");
+  scheduleWink();
+}
+
+if (homeLogo) {
+  scheduleWink(3_000);
+  document.addEventListener("visibilitychange", () => scheduleWink());
+  winkMotion.addEventListener("change", () => scheduleWink());
+}
+
 for (const brand of document.querySelectorAll(".nav-logo, .footer-logo")) {
-  const wink = () => {
-    if (winkMotion.matches) brand.classList.add("is-winking");
-  };
   brand.addEventListener("pointerenter", (event) => {
-    if (event.pointerType !== "touch") wink();
+    if (event.pointerType !== "touch") wink(brand);
   });
   brand.addEventListener("pointerdown", (event) => {
-    if (event.pointerType === "touch") wink();
+    if (event.pointerType === "touch") wink(brand);
   });
   brand.addEventListener("focus", () => {
-    if (brand.matches(":focus-visible")) wink();
+    if (brand.matches(":focus-visible")) wink(brand);
   });
   const reset = (event) => {
     if (event.animationName === "cloud-tilt") {

@@ -271,16 +271,33 @@ h1, h2, h3, h4 {
   width: 100%;
   height: auto;
 }
-.cloud-mark svg, .cloud-wink {
-  opacity: 0;
+.cloud-mark svg {
+  visibility: hidden;
+}
+.cloud-wink {
+  stroke-opacity: 0;
 }
 .cloud-eye, .cloud-wink {
   transform-origin: 19.9px 13px;
 }
+/* Repaint the small SVGs at each pose so the browser doesn't rotate a
+   low-resolution snapshot of the face. Each eye has its own transform. */
+@property --cloud-pose {
+  syntax: "<transform-list>";
+  inherits: false;
+  initial-value: rotate(0deg);
+}
 @media (prefers-reduced-motion: no-preference) {
+  .is-winking :is(.cloud-mark, .cloud-eye, .cloud-wink) {
+    transform: var(--cloud-pose);
+  }
   .is-winking .cloud-mark,
   .is-winking .cloud-mark :where(img, svg, .cloud-eye, .cloud-wink) {
     animation: cloud-tilt 1.24s cubic-bezier(0.3, 0.02, 0.26, 1) both;
+  }
+  /* Swap the curl and smile on the exact same frame. */
+  .is-winking .cloud-mark :is(img, svg) {
+    animation-timing-function: step-end;
   }
   .is-winking .cloud-mark img {
     animation-name: cloud-outline;
@@ -319,55 +336,56 @@ h1, h2, h3, h4 {
     );
   }
 }
+/* Match the transform list at every stop so each part interpolates. */
 @keyframes cloud-tilt {
   0%, 100% {
-    transform: none;
+    --cloud-pose: translateY(0%) rotate(0deg) scale(1);
   }
   8% {
-    transform: translateY(2%) scale(1.025, 0.92);
+    --cloud-pose: translateY(2%) rotate(0deg) scale(1.025, 0.92);
   }
   20% {
-    transform: translateY(-5%) rotate(-7deg) scale(1.045);
+    --cloud-pose: translateY(-5%) rotate(-7deg) scale(1.045);
   }
   32% {
-    transform: rotate(-4deg) scale(1.035);
+    --cloud-pose: translateY(0%) rotate(-4deg) scale(1.035);
   }
   44% {
-    transform: translateY(-2%) rotate(-8deg) scale(1.045);
+    --cloud-pose: translateY(-2%) rotate(-8deg) scale(1.045);
   }
   60%, 78% {
-    transform: rotate(-4deg) scale(1.03);
+    --cloud-pose: translateY(0%) rotate(-4deg) scale(1.03);
   }
   89% {
-    transform: translateY(1.5%) scale(1.015, 0.97);
+    --cloud-pose: translateY(1.5%) rotate(0deg) scale(1.015, 0.97);
   }
 }
 @keyframes cloud-smile {
   0%, 8%, 91%, 100% {
-    opacity: 0;
+    visibility: hidden;
   }
   9%, 90% {
-    opacity: 1;
+    visibility: visible;
   }
 }
 @keyframes cloud-eye {
   0%, 29%, 65%, 100% {
-    opacity: 1;
-    transform: none;
+    stroke-opacity: 1;
+    --cloud-pose: scaleY(1);
   }
   33%, 60% {
-    opacity: 0;
-    transform: scaleY(0.15);
+    stroke-opacity: 0;
+    --cloud-pose: scaleY(0.15);
   }
 }
 @keyframes cloud-wink {
   0%, 30%, 65%, 100% {
-    opacity: 0;
-    transform: scaleY(0.2);
+    stroke-opacity: 0;
+    --cloud-pose: scaleY(0.2);
   }
   36%, 59% {
-    opacity: 1;
-    transform: none;
+    stroke-opacity: 1;
+    --cloud-pose: scaleY(1);
   }
 }
 

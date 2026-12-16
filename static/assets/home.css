@@ -34,8 +34,8 @@
   background: #fbfdffe6;
   border-bottom-color: transparent;
   padding: 0.42rem max(3.2vw, calc(50% - 46rem));
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
 }
 .nav:has(+ .landing) .nav-btn-ghost {
   background: transparent;
