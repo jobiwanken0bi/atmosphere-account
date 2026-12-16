@@ -152,10 +152,10 @@ if (
   }, { threshold: 0.6 });
   for (const sticker of document.querySelectorAll("[data-sticker]")) {
     enter.observe(sticker);
-    sticker.addEventListener(
-      "pointerenter",
-      () => sticker.classList.add("is-playing"),
-    );
+    const summary = sticker.closest("summary");
+    const play = () => sticker.classList.add("is-playing");
+    (summary ?? sticker).addEventListener("pointerenter", play);
+    summary?.addEventListener("focus", play);
     sticker.addEventListener("animationend", (event) => {
       if (!event.pseudoElement && event.target === sticker) {
         sticker.classList.remove("is-playing");

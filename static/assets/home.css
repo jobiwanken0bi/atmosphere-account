@@ -570,7 +570,7 @@
 }
 /* The pixel drawings have 24 frames and a copy of frame one at the end.
    A single background keeps the artwork still until its first appearance. */
-.pocket-phone, .web-stamps > span, .winged-heart, .pixel-art {
+.web-stamps > span, .winged-heart, .pixel-art {
   background-position: 0 0;
   background-repeat: no-repeat;
   background-size: 2500% 100%;
@@ -580,10 +580,84 @@
 .pocket-phone {
   left: 5.5%;
   bottom: 34%;
+  --tilt: -8deg;
   width: clamp(4rem, min(6.5vw, 10svh), 6rem);
   aspect-ratio: 4 / 5;
-  background-image: url("/assets/heart-phone.png");
-  filter: drop-shadow(0 4px 3px #55297726);
+  background: url("/assets/phone-aero.webp") center / contain no-repeat;
+  filter: drop-shadow(0 5px 5px #39155255);
+}
+.pocket-phone::after {
+  content: "";
+  position: absolute;
+  top: 20%;
+  left: 23%;
+  width: 38%;
+  aspect-ratio: 1;
+  background: #ff2857;
+  opacity: 0;
+  clip-path: polygon(
+    0 15%,
+    14% 15%,
+    14% 0,
+    43% 0,
+    43% 15%,
+    57% 15%,
+    57% 0,
+    86% 0,
+    86% 15%,
+    100% 15%,
+    100% 45%,
+    86% 45%,
+    86% 60%,
+    72% 60%,
+    72% 75%,
+    57% 75%,
+    57% 90%,
+    43% 90%,
+    43% 75%,
+    28% 75%,
+    28% 60%,
+    14% 60%,
+    14% 45%,
+    0 45%
+  );
+}
+@keyframes phone-ring {
+  10%, 20%, 30% {
+    transform: rotate(6deg);
+  }
+  15%, 25%, 35% {
+    transform: rotate(-6deg);
+  }
+  0%, 42%, 100% {
+    transform: rotate(0);
+  }
+}
+@keyframes send-heart {
+  0% {
+    opacity: 0;
+    transform: scale(0.35);
+  }
+  15% {
+    opacity: 1;
+  }
+  68% {
+    opacity: 1;
+    transform: translate(128%, -70%) scale(1.1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(170%, -90%) scale(0.6);
+  }
+}
+@media (max-width: 760px) {
+  .pocket-phone {
+    --tilt: -4deg;
+  }
+  .pocket-phone::after {
+    left: 19%;
+    width: 32%;
+  }
 }
 
 /* The text faces drift with the surrounding posts. */
@@ -773,7 +847,10 @@
     animation: pixel-frames 0.78s steps(10) 4;
   }
   .pocket-phone.is-playing {
-    animation: pixel-frames 2s steps(24) 0.4s;
+    animation: phone-ring 2s 0.36s;
+  }
+  .pocket-phone.is-playing::after {
+    animation: send-heart 1.35s steps(16) 0.88s;
   }
   .web-stamps .is-playing, .winged-heart.is-playing, .pixel-art.is-playing {
     animation: pixel-frames 2.4s steps(24);
@@ -881,7 +958,7 @@
     top: 24%;
   }
   .pocket-phone {
-    bottom: 35%;
+    left: 9%;
   }
   .beach-post {
     width: 14.15em;
@@ -2933,45 +3010,238 @@
 }
 .choice-list {
   display: grid;
-  gap: 0.7rem;
+  gap: 0.92rem;
   text-align: left;
   margin: 2rem 0 1.5rem;
 }
 .choice-list details {
-  border-radius: 1.25rem;
+  --pool: #b7e4ff;
+  --column: 10.7rem;
+  position: relative;
+  border-radius: 1.55rem;
   padding: 0;
+  background:
+    radial-gradient(ellipse 10rem 9rem at 4.8rem 40%, var(--pool), transparent),
+    linear-gradient(145deg, #ffffffda, #ffffffec);
+}
+.choice-list details:nth-child(2) {
+  --pool: #e2cdff;
+}
+.choice-list details:last-child {
+  --pool: #ffe0bb;
 }
 .choice-list summary {
   cursor: pointer;
   display: flex;
   align-items: center;
-  gap: 0.95rem;
-  padding: 1.3rem 1.5rem;
+  gap: 0.6rem;
+  padding: 1rem 1.6rem 1rem var(--column);
+  min-height: 7rem;
   list-style: none;
-  border-radius: 1.25rem;
+  border-radius: inherit;
 }
 .choice-list summary::-webkit-details-marker {
   display: none;
 }
-.choice-list summary svg {
-  color: #125fc5;
-  flex: none;
-}
 .choice-list summary::after {
-  content: "+";
-  font-size: 1.7rem;
-  color: #2e4364;
-  line-height: 1;
+  content: "";
+  flex: none;
+  width: 2.1rem;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 1px solid #8eafd0;
+  box-shadow: var(--shine);
+  color: #173f6c;
+  background:
+    linear-gradient(currentColor 0 0) center / 43% 2px no-repeat,
+    linear-gradient(currentColor 0 0) center / 2px 43% no-repeat,
+    var(--silver);
   margin-left: auto;
 }
-.choice-list [open] summary::after {
-  content: "−";
+.choice-list details[open] summary::after {
+  background-size: 43% 2px, 0 0, auto;
 }
-.choice-list summary:hover h3 {
+.choice-list summary:is(:hover, :focus-visible) h3 {
   color: #0060d5;
 }
+.choice-list summary:is(:hover, :focus-visible)::after {
+  --silver: var(--aqua);
+  border-color: #4280d1;
+}
 .choice-list details p {
-  padding: 0 2rem 1.5rem 3.9rem;
+  padding: 0 2rem 1.7rem var(--column);
+}
+.choice-art {
+  display: grid;
+  place-items: center;
+  position: relative;
+  flex: none;
+  width: 9rem;
+  height: 5.8rem;
+  filter: drop-shadow(0 0.16rem 0.12rem #10245e1f) drop-shadow(
+    0 0.4rem 0.4rem #1d376a29
+  );
+}
+.choice-art img {
+  width: 60%;
+  height: auto;
+}
+.choice-art svg {
+  position: absolute;
+}
+.pixel-troll {
+  width: 24%;
+  top: 43%;
+  left: 2%;
+}
+.pixel-troll + img {
+  margin-left: 14%;
+  rotate: 9deg;
+}
+.pixel-note {
+  top: 7%;
+  right: 2%;
+  width: 19%;
+}
+.pixel-note + img {
+  margin-right: 8%;
+  width: 55%;
+  rotate: -9deg;
+}
+.case-wings {
+  width: 100%;
+  top: 0;
+}
+.case-wings + img {
+  width: 63%;
+  margin-top: 5%;
+  rotate: -5deg;
+}
+
+/* On wide rows the artwork stays centered beside the expanded answer.
+   On phones the illustration and title share a single tappable row. */
+@media (min-width: 680px) {
+  .choice-art {
+    position: absolute;
+    top: 50%;
+    left: 0.82rem;
+    translate: 0 -50%;
+  }
+  .choice-list details[open] summary {
+    min-height: 0;
+    padding-block: 1.38rem 0.64rem;
+  }
+}
+@media (width < 680px) {
+  .choice-list details {
+    background:
+      radial-gradient(
+        ellipse 8rem 5.7rem at 2.4rem 2.8rem,
+        var(--pool),
+        transparent
+      ),
+      #ffffffe8;
+  }
+  .choice-list summary {
+    padding: 0.66rem 1rem 0.66rem 0.45rem;
+    min-height: 5.6rem;
+  }
+  .choice-art {
+    width: clamp(4.5rem, 22vw, 7rem);
+    height: auto;
+    aspect-ratio: 1.55;
+  }
+  .choice-list summary::after {
+    width: 1.8rem;
+  }
+  .choice-list details p {
+    padding: 0 1.15rem 1.4rem;
+  }
+}
+@media (forced-colors: active) {
+  .choice-list details summary::after {
+    forced-color-adjust: none;
+    --silver: Canvas;
+    border-color: ButtonText;
+    color: ButtonText;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .choice-art.is-playing {
+    animation: choice-lift 2.2s ease-in-out;
+  }
+  .is-playing .pixel-troll {
+    animation: bounce-off 1.7s steps(18);
+  }
+  .is-playing .pixel-troll + img {
+    animation: deflect 1.7s ease-out;
+  }
+  .is-playing .pixel-note {
+    animation: sound-check 0.94s steps(9) 2;
+  }
+  .is-playing .pixel-note + img {
+    animation: mix 0.94s ease-in-out 2;
+  }
+  .is-playing .case-wings g g {
+    transform-origin: 28% 58%;
+    animation: wingbeat 0.42s steps(5) 5;
+  }
+  .is-playing .case-wings + img {
+    animation: take-off 2.1s ease-in-out;
+  }
+}
+@keyframes choice-lift {
+  35% {
+    transform: translateY(-5%);
+  }
+}
+@keyframes bounce-off {
+  24% {
+    transform: translate(40%, -10%);
+  }
+  52% {
+    transform: translate(-24%, -84%) rotate(-24deg);
+  }
+  68% {
+    transform: translate(-24%, 18%) rotate(12deg);
+  }
+}
+@keyframes deflect {
+  24% {
+    transform: translateX(6%) rotate(6deg);
+  }
+  34% {
+    transform: translateX(-3%) rotate(-13deg);
+  }
+}
+@keyframes sound-check {
+  38% {
+    transform: translate(8%, -39%) rotate(13deg);
+  }
+  70% {
+    transform: translate(-4%, 12%) rotate(-8deg);
+  }
+}
+@keyframes mix {
+  34% {
+    rotate: 1deg;
+  }
+  66% {
+    rotate: -14deg;
+  }
+}
+@keyframes wingbeat {
+  50% {
+    rotate: -36deg;
+  }
+}
+@keyframes take-off {
+  32% {
+    rotate: 6deg;
+  }
+  72% {
+    rotate: -9deg;
+  }
 }
 .heart-mail {
   width: clamp(3.4rem, 5.5vw, 5rem);
@@ -3150,12 +3420,6 @@
   }
   .post-wall {
     gap: 0.76rem;
-  }
-  .choice-list summary {
-    padding: 1rem 1.1rem;
-  }
-  .choice-list details p {
-    padding: 0 1.15rem 1.4rem;
   }
 }
 @media (max-width: 500px) {
