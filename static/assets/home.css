@@ -1014,7 +1014,7 @@
 }
 .host-handle-explainer {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(16rem, 19rem);
+  grid-template-columns: minmax(0, 1fr) minmax(19rem, 22rem);
   align-items: center;
   margin-top: 1rem;
 }
@@ -1024,83 +1024,247 @@
 .host-handle-explainer-copy .text-eyebrow {
   margin-bottom: 0.28rem;
 }
+
+/* The entire badge is a single select. The portrait, label and glass
+   rocker sit above it without stealing clicks or keyboard focus. */
 .host-handle-demo {
-  display: grid;
-  min-width: 0;
-  grid-template-columns: auto minmax(0, 1fr);
-  column-gap: 0.82rem;
-  align-items: center;
-  border: var(--outline);
-  border-radius: 1.3rem;
-  padding: 0.94rem;
-  background: #fff;
-  box-shadow: var(--float);
-}
-.host-handle-demo .shot-portrait {
-  grid-row: span 2;
-  border-radius: 50%;
-  width: 3.3rem;
-}
-.host-handle-demo > span:not(.snapshot) {
-  font-size: 0.85rem;
-  font-weight: 590;
-  color: #495973;
-  letter-spacing: -0.01em;
-  margin-left: 0.32rem;
+  display: block;
+  position: relative;
+  container-type: inline-size;
+  width: min(100% + 1rem, 22rem);
+  justify-self: center;
+  --inset: 4cqi;
+  --portrait: clamp(2.25rem, 25cqi - 2rem, 3.5rem);
+  --toggle: max(1.875rem, 10.5cqi);
+  --indent: calc(2 * var(--inset) + var(--portrait));
 }
 .host-handle-demo select {
-  background: var(--silver);
-  border: 1px solid #839bc06e;
-  min-height: 44px;
-  min-width: 0;
+  appearance: none;
+  display: block;
   width: 100%;
-  margin-top: 0.2rem;
-  padding: 0 0.45rem;
-  font: inherit;
-  font-size: 1rem;
-  font-weight: 625;
+  padding: 2.5rem calc(var(--toggle) + var(--inset) + 0.4rem) 1.08rem
+    var(--indent);
+  border: 1px solid #7faacb;
+  border-radius: 1.45rem;
+  background:
+    linear-gradient(120deg, #fff9, transparent 60%),
+    linear-gradient(#fff, #f3fbff 47%, #d7edff 50%, #e8faff 94%, #c1e4ff);
+  color: #092649;
+  box-shadow:
+    inset 0 0 0 2px #ffffffe0,
+    inset 0 -4px 9px #5bb8ff4d,
+    0 2px 3px #063c8221,
+    0 9px 22px #06499320;
+  font: 660 clamp(1rem, 5.35cqi, 1.2rem) / 1.3 var(--font-ui);
   letter-spacing: -0.035em;
-  color: var(--ink);
-  border-radius: 0.8rem;
   cursor: pointer;
-  box-shadow: 0 2px 3px #14376c0c, inset 0 1px 1px #fff;
+  transition: border-color 150ms, box-shadow 150ms;
+}
+.host-handle-demo .shot-portrait, .handle-prompt, .handle-toggle {
+  position: absolute;
+  pointer-events: none;
+}
+.host-handle-demo .shot-portrait {
+  top: 50%;
+  left: var(--inset);
+  translate: 0 -50%;
+  width: var(--portrait);
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px white, 0 0 0 3px #7495b460, 0 3px 5px #12345444;
+}
+.host-handle-demo .shot-portrait::after {
+  content: "";
+  position: absolute;
+  bottom: -2%;
+  right: -3%;
+  width: 30%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background:
+    radial-gradient(ellipse 70% 70% at 48% 16%, #fff, transparent 70%),
+    linear-gradient(#6cff7f, #0fc045 58%, #91ff79);
+  border: 2px solid white;
+  box-shadow: 0 1px 2px #14314255, inset 0 0 0 1px #09753378;
+}
+.handle-prompt {
+  left: var(--indent);
+  top: 1.09rem;
+  font-size: 0.875rem;
+  font-weight: 570;
+  line-height: 1.35;
+  letter-spacing: -0.012em;
+  color: #3f5c7b;
+}
+.handle-toggle {
+  width: var(--toggle);
+  height: var(--toggle);
+  top: 50%;
+  right: var(--inset);
+  translate: 0 -50%;
+  padding: 1.9cqi;
+  color: white;
+  border-radius: 50%;
+  border: 1px solid #055cbe;
+  background:
+    radial-gradient(ellipse 60% 44% at 50% 8%, #ffffffce, transparent),
+    linear-gradient(#74c6ff, #3491fd 44%, #0067dc 50%, #0083fc 76%, #7ee7ff);
+  box-shadow:
+    inset 0 1px 2px #fff,
+    inset 0 -1px 2px #0256b7,
+    0 1px 1px #fff,
+    0 2px 5px #064c9d4a;
+  transition: scale 150ms;
+}
+.host-handle-demo select:is(:hover, :focus-visible, :open) {
+  border-color: #147aff;
+  box-shadow: inset 0 0 0 2px white, var(--shine), 0 0 0 3px #208eff21;
 }
 .host-handle-demo select:focus-visible {
   outline: var(--focus-ring);
-  outline-offset: 2px;
+  outline-offset: 3px;
+}
+.host-handle-demo select:is(:active, :open) + .handle-toggle {
+  scale: 0.93;
+  box-shadow: inset 0 2px 5px #07358399, 0 1px 2px #fff;
+}
+
+@container (width < 17.5rem) {
+  .host-handle-demo .shot-portrait {
+    display: none;
+  }
+  .handle-prompt, .host-handle-demo select {
+    --indent: 1rem;
+  }
+}
+
+/* Native menu navigation, typeahead and dismissal, with OS pickers as
+   the fallback in browsers without customizable select. */
+@supports (appearance: base-select) {
+  .host-handle-demo select, .host-handle-demo select::picker(select) {
+    appearance: base-select;
+  }
+  .host-handle-demo select::picker-icon {
+    display: none;
+  }
+  .host-handle-demo select::picker(select) {
+    width: anchor-size(width);
+    margin-block: 0.38rem;
+    padding: 0.34rem;
+    border: 1px solid #7a9fc3;
+    border-radius: 1.27rem;
+    background: linear-gradient(155deg, #fff, #f1faff 56%, #e2f5ff);
+    box-shadow:
+      inset 0 0 0 2px #ffffffc9,
+      0 3px 6px #12345421,
+      0 15px 32px #12345438;
+  }
+  .host-handle-demo option {
+    display: flex;
+    gap: 0.72rem;
+    align-items: center;
+    min-height: 46px;
+    padding: 0.42rem 0.76rem;
+    border: 1px solid transparent;
+    border-radius: 0.91rem;
+    color: #0e2a4b;
+    font: 580 1rem / 1.25 var(--font-ui);
+    letter-spacing: -0.02em;
+    cursor: pointer;
+  }
+  .host-handle-demo option::before {
+    content: "";
+    width: 1.64rem;
+    aspect-ratio: 1;
+    flex: none;
+    border-radius: 29%;
+    background: url("/assets/handle-icons.svg") right / 300% 100%;
+    box-shadow:
+      inset 0 0 0 1px #08215615,
+      inset 0 2px 2px #fff7,
+      0 1px 3px #12345430;
+  }
+  .host-handle-demo option[value$=".bsky.social"]::before {
+    background: url("/atmosphere-app-icons/bluesky.jpg") center / cover;
+  }
+  .host-handle-demo option[value$=".blacksky.app"]::before {
+    background: url("/atmosphere-app-icons/blacksky.jpg") center / cover;
+  }
+  .host-handle-demo option[value$=".sprk.so"]::before {
+    background: url("/atmosphere-app-icons/spark.png") center / cover;
+  }
+  .host-handle-demo option[value$=".selfhosted.social"]::before {
+    background-position: left;
+  }
+  .host-handle-demo option[value$=".eurosky.social"]::before {
+    background-position: center;
+  }
+  .host-handle-demo option:checked {
+    color: white;
+    background: linear-gradient(
+      #62aeff,
+      #116dd3 28%,
+      #0962c9 48%,
+      #004ebd 51%,
+      #0462d5 74%,
+      #319aff
+    );
+    border-color: #145fc9;
+    box-shadow:
+      inset 0 1px 2px #fffa,
+      inset 0 -1px 2px #8df1ff99,
+      0 1px 3px #0a70d633;
+    text-shadow: 0 1px 2px #064796;
+  }
+  .host-handle-demo option:checked::before {
+    outline: 1px solid #ffffffa6;
+  }
+  .host-handle-demo option::checkmark {
+    order: 1;
+    margin-left: auto;
+    font-weight: 700;
+  }
+  .host-handle-demo option:is(:hover, :focus-visible):not(:checked) {
+    border-color: #80b8f0;
+    background: linear-gradient(#f8fdff, #ceeaff);
+  }
+  .host-handle-demo option:focus-visible {
+    outline: 2px solid #1257b7;
+    outline-offset: -1px;
+  }
+  @container (width < 18rem) {
+    .host-handle-demo option {
+      padding-inline: 0.52rem;
+      gap: 0.44rem;
+      font-size: 0.93rem;
+    }
+    .host-handle-demo option::before {
+      width: 1.4rem;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .host-handle-demo select:open::picker(select) {
+      animation: handle-reveal 140ms ease-out;
+    }
+    @keyframes handle-reveal {
+      from {
+        opacity: 0;
+        scale: 0.97;
+      }
+    }
+  }
 }
 @media (max-width: 900px) {
   .host-handle-explainer {
     grid-template-columns: minmax(0, 1fr);
   }
-  .host-handle-demo {
-    width: 100%;
-    max-width: 20rem;
-    justify-self: center;
-  }
 }
-@media (max-width: 394px) {
-  .host-handle-demo {
-    padding: 0.64rem;
-    column-gap: 0.48rem;
+@media (forced-colors: active) {
+  .handle-toggle {
+    color: ButtonText;
+    border-color: ButtonText;
   }
-  .host-handle-demo .shot-portrait {
-    width: 2.15rem;
-  }
-  .host-handle-demo select {
-    font-size: 0.9rem;
-    padding-inline: 0.25rem;
-  }
-}
-@media (max-width: 352px) {
-  .host-handle-demo {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .host-handle-demo .shot-portrait {
-    display: none;
-  }
-  .host-handle-demo select {
-    font-size: 1rem;
+  .host-handle-demo option:checked {
+    outline: 2px solid Highlight;
   }
 }
 

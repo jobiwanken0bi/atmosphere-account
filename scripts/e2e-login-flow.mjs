@@ -734,7 +734,26 @@ async function smokePublicExperience(browser) {
         const preview = page.getByRole("combobox", {
           name: "Try a different handle",
         });
-        await preview.selectOption("you.com");
+        await assertMinimumTarget(page, ".host-handle-demo select", 44);
+        if (
+          await preview.evaluate((el) =>
+            getComputedStyle(el).appearance === "base-select"
+          )
+        ) {
+          await preview.press("Space");
+          const fits = await preview.locator("option").evaluateAll((rows) =>
+            rows.every((row) =>
+              row.clientHeight >= 44 && row.scrollWidth <= row.clientWidth + 1
+            )
+          );
+          if (!fits) {
+            throw new Error("The handle menu clips a choice on mobile");
+          }
+          await page.keyboard.press("End");
+          await page.keyboard.press("Enter");
+        } else {
+          await preview.selectOption("you.com");
+        }
         if (await preview.inputValue() !== "you.com") {
           throw new Error(
             "The illustrative host switch didn't update the handle",

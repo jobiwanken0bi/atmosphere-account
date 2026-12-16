@@ -113,7 +113,7 @@ export default function BlueskySection() {
           </div>
         </div>
 
-        <div class="host-handle-explainer glass">
+        <div class="host-handle-explainer glass" id="handle-preview">
           <div class="host-handle-explainer-copy">
             <p class="text-eyebrow">{handleExplainer.eyebrow}</p>
             <p class="text-body-sm">{handleExplainer.body}</p>
