@@ -8,7 +8,7 @@ function OneIdentity() {
   return (
     <div class="identity-orbit">
       <div class="satellites" data-sticker>
-        {["bluesky.jpg", "spark.png", "leaflet.jpg", "tangled.jpg"].map((
+        {["bluesky.jpg", "streamplace.svg", "leaflet.jpg", "tangled.jpg"].map((
           file,
         ) => (
           <img

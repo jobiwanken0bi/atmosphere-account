@@ -8,7 +8,7 @@ export const atmosphereApps = [
   { name: "Margin", file: "margin.jpg" },
   { name: "Mu Social", file: "mu-social.jpg" },
   { name: "Blacksky", file: "blacksky.jpg" },
-  { name: "Stream Place", file: "stream-place.jpg" },
+  { name: "Streamplace", file: "streamplace.svg" },
   { name: "Popfeed", file: "popfeed.jpg" },
   { name: "Offprint", file: "offprint.jpg" },
   { name: "Leaflet", file: "leaflet.jpg" },

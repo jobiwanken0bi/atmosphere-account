@@ -1857,7 +1857,7 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1.18rem;
 }
-.feature-post, .choice-list details {
+.feature-post, .choice-card {
   padding: clamp(1.15rem, 2.33vw, 2.25rem);
   border-radius: 1.65rem;
   border: var(--outline);
@@ -3014,68 +3014,29 @@
   text-align: left;
   margin: 2rem 0 1.5rem;
 }
-.choice-list details {
+.choice-card {
   --pool: #b7e4ff;
-  --column: 10.7rem;
-  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.62rem 0.88rem;
+  padding: 1.55rem 2rem 1.7rem 0.82rem;
   border-radius: 1.55rem;
-  padding: 0;
   background:
     radial-gradient(ellipse 10rem 9rem at 4.8rem 40%, var(--pool), transparent),
     linear-gradient(145deg, #ffffffda, #ffffffec);
 }
-.choice-list details:nth-child(2) {
+.choice-card:nth-child(2) {
   --pool: #e2cdff;
 }
-.choice-list details:last-child {
+.choice-card:last-child {
   --pool: #ffe0bb;
 }
-.choice-list summary {
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  padding: 1rem 1.6rem 1rem var(--column);
-  min-height: 7rem;
-  list-style: none;
-  border-radius: inherit;
-}
-.choice-list summary::-webkit-details-marker {
-  display: none;
-}
-.choice-list summary::after {
-  content: "";
-  flex: none;
-  width: 2.1rem;
-  aspect-ratio: 1;
-  border-radius: 50%;
-  border: 1px solid #8eafd0;
-  box-shadow: var(--shine);
-  color: #173f6c;
-  background:
-    linear-gradient(currentColor 0 0) center / 43% 2px no-repeat,
-    linear-gradient(currentColor 0 0) center / 2px 43% no-repeat,
-    var(--silver);
-  margin-left: auto;
-}
-.choice-list details[open] summary::after {
-  background-size: 43% 2px, 0 0, auto;
-}
-.choice-list summary:is(:hover, :focus-visible) h3 {
-  color: #0060d5;
-}
-.choice-list summary:is(:hover, :focus-visible)::after {
-  --silver: var(--aqua);
-  border-color: #4280d1;
-}
-.choice-list details p {
-  padding: 0 2rem 1.7rem var(--column);
-}
 .choice-art {
+  grid-row: 1 / 3;
   display: grid;
   place-items: center;
   position: relative;
-  flex: none;
   width: 9rem;
   height: 5.8rem;
   filter: drop-shadow(0 0.16rem 0.12rem #10245e1f) drop-shadow(
@@ -3118,22 +3079,11 @@
   rotate: -5deg;
 }
 
-/* On wide rows the artwork stays centered beside the expanded answer.
-   On phones the illustration and title share a single tappable row. */
-@media (min-width: 680px) {
-  .choice-art {
-    position: absolute;
-    top: 50%;
-    left: 0.82rem;
-    translate: 0 -50%;
-  }
-  .choice-list details[open] summary {
-    min-height: 0;
-    padding-block: 1.38rem 0.64rem;
-  }
-}
+/* On phones the illustration sits beside the title and the text spans both columns. */
 @media (width < 680px) {
-  .choice-list details {
+  .choice-card {
+    gap: 0.66rem 0.6rem;
+    padding: 0.85rem 1.15rem 1.4rem;
     background:
       radial-gradient(
         ellipse 8rem 5.7rem at 2.4rem 2.8rem,
@@ -3142,28 +3092,15 @@
       ),
       #ffffffe8;
   }
-  .choice-list summary {
-    padding: 0.66rem 1rem 0.66rem 0.45rem;
-    min-height: 5.6rem;
-  }
   .choice-art {
+    grid-row: auto;
     width: clamp(4.5rem, 22vw, 7rem);
     height: auto;
     aspect-ratio: 1.55;
+    margin-left: -0.7rem;
   }
-  .choice-list summary::after {
-    width: 1.8rem;
-  }
-  .choice-list details p {
-    padding: 0 1.15rem 1.4rem;
-  }
-}
-@media (forced-colors: active) {
-  .choice-list details summary::after {
-    forced-color-adjust: none;
-    --silver: Canvas;
-    border-color: ButtonText;
-    color: ButtonText;
+  .choice-card p {
+    grid-column: 1 / -1;
   }
 }
 @media (prefers-reduced-motion: no-preference) {

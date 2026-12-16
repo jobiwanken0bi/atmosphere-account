@@ -78,24 +78,22 @@ export default function YourChoice() {
       <h2 class="text-section">{t.heading}</h2>
       <p class="text-body">{t.intro}</p>
       <div class="choice-list">
-        {choices.map(({ title, body, art, accent }, index) => (
-          <details key={title} open={index === 0}>
-            <summary>
-              <span class="choice-art" aria-hidden="true" data-sticker>
-                {accent}
-                <img
-                  src={asset(`/assets/${art}.webp`)}
-                  width={art === "feature-case" ? 432 : 192}
-                  height={art === "feature-case" ? 288 : 192}
-                  alt=""
-                  loading="lazy"
-                  decoding="async"
-                />
-              </span>
-              <h3 class="text-subsection">{title}</h3>
-            </summary>
+        {choices.map(({ title, body, art, accent }) => (
+          <div key={title} class="choice-card">
+            <span class="choice-art" aria-hidden="true" data-sticker>
+              {accent}
+              <img
+                src={asset(`/assets/${art}.webp`)}
+                width={art === "feature-case" ? 432 : 192}
+                height={art === "feature-case" ? 288 : 192}
+                alt=""
+                loading="lazy"
+                decoding="async"
+              />
+            </span>
+            <h3 class="text-subsection">{title}</h3>
             <p class="text-body">{body}</p>
-          </details>
+          </div>
         ))}
       </div>
       <p class="text-body-sm">{t.footnote}</p>

@@ -863,12 +863,23 @@ async function smokePublicExperience(browser) {
         ) {
           throw new Error("Space privacy explanation did not open");
         }
-        await page.locator(".choice-list summary").nth(1).click();
+        const choices = page.locator(".choice-list");
         if (
-          !await page.locator(".choice-list details").nth(1).locator("p")
-            .isVisible()
+          await choices.locator("details, summary, button").count() ||
+          await choices.locator(".choice-card p:visible").count() !== 3
         ) {
-          throw new Error("Feed choices did not open");
+          throw new Error(
+            "All three account choices should be readable without interaction",
+          );
+        }
+        const orbit = await page.locator(".identity-orbit img").evaluateAll(
+          (icons) => icons.map((icon) => new URL(icon.src).pathname),
+        );
+        if (
+          !orbit.includes("/atmosphere-app-icons/streamplace.svg") ||
+          orbit.includes("/atmosphere-app-icons/spark.png")
+        ) {
+          throw new Error("Unexpected app icons in Universal identity");
         }
         await assertPageShell(page, "homepage with examples open");
       }
@@ -887,13 +898,17 @@ async function smokePublicExperience(browser) {
     for (const width of [1440, 320, 660, 811, 1051]) {
       await page.setViewportSize({ width, height: 900 });
       for (
-        const [selector, count] of [[".feature-post", 4], [".provider-card", 3]]
+        const [selector, count] of [
+          [".feature-post", 4],
+          [".provider-card", 3],
+          [".choice-card", 3],
+        ]
       ) {
         const fits = await page.locator(selector).evaluateAll(
           (cards, expected) =>
             cards.length === expected &&
             cards.every((card) => {
-              const art = card.querySelector(".feature-visual");
+              const art = card.querySelector(".feature-visual, .choice-art");
               return art && card.scrollWidth <= card.clientWidth + 1 &&
                 art.getAnimations({ subtree: true }).length === 0;
             }),
