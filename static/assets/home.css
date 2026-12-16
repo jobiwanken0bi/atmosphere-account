@@ -3099,14 +3099,74 @@
   width: 55%;
   rotate: -9deg;
 }
-.case-wings {
-  width: 100%;
-  top: 0;
+/* The same profile moves between two app icons, even at phone size. */
+.app-switch {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-items: center;
+  grid-template-columns: 38% 24% 38%;
 }
-.case-wings + img {
-  width: 63%;
-  margin-top: 5%;
-  rotate: -5deg;
+.switch-tile {
+  --rim: #0962cf;
+  position: relative;
+  grid-column: 1;
+  grid-row: 1;
+  transform: perspective(12rem) rotateY(20deg) rotate(-10deg);
+  background: var(--rim);
+  border-radius: 28%;
+  box-shadow: 0 0.17em 0 var(--rim), 0 0.21em 0.28em #25185659;
+}
+.switch-tile:nth-child(2) {
+  --rim: #7b0b57;
+  grid-column: 3;
+  transform: perspective(12rem) rotateY(-20deg) rotate(10deg);
+}
+.switch-tile img {
+  width: 100%;
+  border-radius: inherit;
+}
+.switch-tile::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background:
+    radial-gradient(
+      ellipse 84% 60% at 40% -21%,
+      #fffd,
+      #fff2 95%,
+      transparent 97%
+    ),
+    linear-gradient(130deg, #fff5, transparent 26% 75%, #fff7);
+  box-shadow:
+    inset 0 0 0 1px #ffffff91,
+    inset 0 0.12em 0.09em -0.04em white,
+    inset 0 -0.16em 0.1em -0.03em var(--rim),
+    inset 0 0 0.16em 0.12em #ffffff7d;
+}
+.app-switch svg {
+  top: 27%;
+  left: 40%;
+  width: 20%;
+}
+.switch-profile {
+  position: absolute;
+  left: 17%;
+  top: 59%;
+  width: 27.5%;
+}
+.switch-profile .shot-portrait {
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px white, 0 0.12em 0.35em #152552a6;
+}
+.switch-profile .presence {
+  position: absolute;
+  right: -3%;
+  bottom: -1%;
+  width: 30%;
+  height: 30%;
+  box-shadow: 0 0 0 1.5px white;
 }
 
 /* On phones the illustration sits beside the title and the text spans both columns. */
@@ -3149,12 +3209,22 @@
   .is-playing .pixel-note + img {
     animation: mix 0.94s ease-in-out 2;
   }
-  .is-playing .case-wings g g {
-    transform-origin: 28% 58%;
-    animation: wingbeat 0.42s steps(5) 5;
+  .choice-art.is-playing:has(.app-switch) {
+    animation-duration: 3s;
   }
-  .is-playing .case-wings + img {
-    animation: take-off 2.1s ease-in-out;
+  .is-playing .switch-profile {
+    animation:
+      switch-side 1.5s ease-in-out 2 alternate,
+      switch-hop 1.5s ease-in-out 2 alternate;
+  }
+  .is-playing .app-switch svg {
+    animation: switch-arrows 1.5s ease-in-out 2;
+  }
+  .is-playing .switch-tile {
+    animation: dock-profile 0.48s ease-out 2.52s;
+  }
+  .is-playing .switch-tile:nth-child(2) {
+    animation-delay: 1.02s;
   }
 }
 @keyframes choice-lift {
@@ -3197,17 +3267,44 @@
     rotate: -14deg;
   }
 }
-@keyframes wingbeat {
-  50% {
-    rotate: -36deg;
+/* Two axes keep the profile moving horizontally at the top of its jump. */
+@keyframes switch-side {
+  24% {
+    translate: 0;
+  }
+  76%, 100% {
+    translate: 140% 0;
   }
 }
-@keyframes take-off {
-  32% {
-    rotate: 6deg;
+@keyframes switch-hop {
+  24%, 76% {
+    transform: translateY(7%) scale(0.95);
+    animation-timing-function: ease-out;
   }
-  72% {
-    rotate: -9deg;
+  50% {
+    transform: translateY(-151%) scale(1.14);
+    animation-timing-function: ease-in;
+  }
+  15%, 85% {
+    transform: translateY(-5%);
+  }
+}
+@keyframes switch-arrows {
+  19%, 81% {
+    transform: none;
+  }
+  38%, 62% {
+    transform: translateY(104%) scale(0.75);
+  }
+}
+@keyframes dock-profile {
+  25% {
+    scale: 0.91;
+    translate: 0 6%;
+  }
+  62% {
+    scale: 1.08;
+    translate: 0 -4%;
   }
 }
 .heart-mail {

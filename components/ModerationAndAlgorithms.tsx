@@ -1,5 +1,6 @@
 import { asset } from "fresh/runtime";
 import { useT } from "../i18n/mod.ts";
+import { Photo } from "./SocialMoments.tsx";
 
 function Troll() {
   return (
@@ -38,58 +39,89 @@ function Note() {
   );
 }
 
-function Wings() {
+function AppSwitch() {
   return (
-    <svg class="case-wings" viewBox="0 0 60 32" shape-rendering="crispEdges">
-      {[false, true].map((right) => (
-        <g
-          key={String(right)}
-          transform={right ? "translate(60) scale(-1 1)" : undefined}
-        >
-          <g>
-            <path
-              fill="#295090"
-              d="M0 3h2v1h2v2h4v2h5v1h4v2h3v13h-7v-1h-3v-2H8v-2H6v-2H4v-3H2v-3H0Z"
-            />
-            <path
-              fill="white"
-              d="M1 5h1v1h2v1h3v2h5v1h4v2h3v10h-7v-2H9v-2H7v-2H5v-3H3v-3H1Z"
-            />
-            <path
-              fill="#94c9ff"
-              d="M2 10h2v1h3v1h4v1H6v-1H3v-1H2ZM5 15h3v1h4v1H7v-1H5ZM10 19h4v1h3v3h-4v-1h-2v-1h-1Z"
-            />
-          </g>
-        </g>
+    <span class="app-switch">
+      {["bluesky.jpg", "mu-social.jpg"].map((file) => (
+        <span class="switch-tile" key={file}>
+          <img
+            src={`/atmosphere-app-icons/${file}`}
+            width="128"
+            height="128"
+            alt=""
+            loading="lazy"
+            decoding="async"
+          />
+        </span>
       ))}
-    </svg>
+      <svg viewBox="0 0 16 16" shape-rendering="crispEdges">
+        {[false, true].map((back) => (
+          <g
+            key={String(back)}
+            transform={back ? "rotate(180 8 8)" : undefined}
+          >
+            <path
+              fill="#75380c"
+              d="M9 0h2v1h1v1h1v1h1v2h-1v1h-1v1h-1v1H9V6H1V2h8Z"
+            />
+            <path fill="#ffad08" d="M10 1h1v1h1v1h1v2h-1v1h-1v1h-1V5H2V3h8Z" />
+            <path fill="#fff6a2" d="M2 3h9v1H2Z" />
+          </g>
+        ))}
+      </svg>
+      <span class="switch-profile">
+        <Photo scene="portrait" />
+        <i class="presence" />
+      </span>
+    </span>
+  );
+}
+
+function ChoiceIcon({ name }: { name: "shield" | "mixer" }) {
+  return (
+    <img
+      src={asset(`/assets/${name}-aero.webp`)}
+      width="192"
+      height="192"
+      alt=""
+      loading="lazy"
+      decoding="async"
+    />
   );
 }
 
 export default function YourChoice() {
   const t = useT().yourChoice;
   const choices = [
-    { ...t.cards.moderation, art: "shield-aero", accent: <Troll /> },
-    { ...t.cards.algorithms, art: "mixer-aero", accent: <Note /> },
-    { ...t.cards.portability, art: "feature-case", accent: <Wings /> },
+    {
+      ...t.cards.moderation,
+      art: (
+        <>
+          <Troll />
+          <ChoiceIcon name="shield" />
+        </>
+      ),
+    },
+    {
+      ...t.cards.algorithms,
+      art: (
+        <>
+          <Note />
+          <ChoiceIcon name="mixer" />
+        </>
+      ),
+    },
+    { ...t.cards.portability, art: <AppSwitch /> },
   ];
   return (
     <section class="section choices" id="your-choice">
       <h2 class="text-section">{t.heading}</h2>
       <p class="text-body">{t.intro}</p>
       <div class="choice-list">
-        {choices.map(({ title, body, art, accent }) => (
+        {choices.map(({ title, body, art }) => (
           <div key={title} class="choice-card">
             <span class="choice-art" aria-hidden="true" data-sticker>
-              {accent}
-              <img
-                src={asset(`/assets/${art}.webp`)}
-                width={art === "feature-case" ? 432 : 192}
-                height={art === "feature-case" ? 288 : 192}
-                alt=""
-                loading="lazy"
-                decoding="async"
-              />
+              {art}
             </span>
             <h3 class="text-subsection">{title}</h3>
             <p class="text-body">{body}</p>
