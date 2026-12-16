@@ -1745,7 +1745,7 @@
 }
 .feature-section > h2 {
   text-align: center;
-  margin-bottom: 2.4rem;
+  margin-bottom: clamp(1.5rem, 3vw, 2.4rem);
 }
 .post-wall {
   display: grid;
@@ -1759,106 +1759,519 @@
   box-shadow: 0 2px 4px #022b630a, 0 10px 32px #14376c0b, inset 0 1px 0 white;
   background: linear-gradient(155deg, #ffffffed, #ffffffc4);
 }
+.feature-post {
+  container-type: inline-size;
+  background:
+    radial-gradient(
+      ellipse 69% 55% at 50% 20%,
+      var(--tint, #b0e3ff) 0%,
+      transparent 98%
+    ),
+    linear-gradient(#ffffffcf, #fffffff7);
+}
+.feature-post:nth-child(2) {
+  --tint: #ffe4c9;
+}
+.feature-post:nth-child(3) {
+  --tint: #dfd1ff;
+}
+.feature-post:nth-child(4) {
+  --tint: #baf6e7;
+}
 .feature-post p {
   margin-top: 0.7rem;
 }
+
+/* All four scenes share a 22 × 11.5 canvas, scaled to the card. */
 .feature-visual {
-  height: 8rem;
   display: grid;
+  grid-template-columns: 100%;
   place-items: center;
-  font-size: clamp(0.82rem, 1.3vw, 1.08rem);
-  margin: 0 0 1.2rem;
+  font-size: min(4.55cqi, 1.03rem);
+  line-height: 1.25;
+  margin: -0.26em 0 1.35em;
 }
-.mention, .keepsakes, .build-apps {
+.feature-visual > div {
+  position: relative;
+  width: 22em;
+  height: 11.5em;
+  isolation: isolate;
+}
+.feature-tag {
   display: flex;
+  position: absolute;
   align-items: center;
-}
-.mention {
-  gap: 0.72em;
-  rotate: -4deg;
-}
-.mention .chat {
-  gap: 0.4em;
+  gap: 0.58em;
+  background: linear-gradient(#fff, #f6fbff 48%, #e9f1fc 52%, #fff);
+  box-shadow:
+    var(--float),
+    inset 0 -1px 3px #bfd4f4;
+  border: 1px solid #7997bcaa;
+  border-radius: 5em;
+  padding: 0.66em 1.05em;
+  font-weight: 670;
+  color: #0d2244;
+  letter-spacing: -0.025em;
   white-space: nowrap;
-  background: var(--aqua);
-  border-color: #327be2;
-  border-bottom-left-radius: 0.28em;
 }
-.mention .shot-cat {
-  width: 2.75em;
+
+/* The same person and handle stay put as the apps move. */
+.identity-orbit {
+  display: grid;
+  justify-items: center;
+  top: 0.34em;
+}
+.identity-orbit .shot-portrait, .identity-orbit .feature-tag {
+  pointer-events: none;
+}
+.satellites {
+  position: absolute;
+  inset: 0;
+  rotate: -5deg;
+}
+.satellites::before, .satellites::after {
+  content: "";
+  position: absolute;
+  inset: 12% 7% 22%;
+  border: 1px solid #539eea8c;
+  box-shadow: 0 1px 0 white, inset 0 1px 0 white;
   border-radius: 50%;
-  border: 2px solid white;
-  box-shadow: var(--float);
 }
-.keepsakes .snapshot {
-  width: 5.4em;
-  border: 0.3em solid white;
-  box-shadow: var(--float);
-  rotate: -15deg;
-  border-radius: 0.6em;
+.satellites::after {
+  rotate: 18deg;
+  inset: 19% 6% 23%;
 }
-.keepsakes .snapshot + .snapshot {
-  margin-left: -0.6em;
-}
-.keepsakes .shot-portrait {
-  transform: translateY(-0.65em);
-  rotate: 0deg;
+.satellites img {
+  position: absolute;
+  width: 3.45em;
+  height: auto;
+  border: 0.13em solid white;
+  border-radius: 27%;
+  box-shadow: 0 0 0 1px #2051901a, 0 0.32em 0.55em #1759a633;
   z-index: 1;
 }
-.keepsakes .shot-surf {
-  rotate: 14deg;
+.satellites img:first-child {
+  --station: 59%;
+  left: 5%;
+  top: 9%;
+  transform: rotate(-13deg);
 }
-.build-apps {
-  gap: 0.67em;
+.satellites img:nth-child(2) {
+  --station: 5.9%;
+  right: 2%;
+  top: 51%;
+  transform: rotate(12deg);
 }
-.build-apps > * {
-  width: 3.5em;
-  height: 3.5em;
-  border-radius: 26%;
+.satellites img:nth-child(3) {
+  --station: 45%;
+  bottom: 12%;
+  left: 7%;
+  transform: rotate(10deg);
+  width: 2.72em;
+}
+.satellites img:last-child {
+  --station: 93%;
+  top: 5%;
+  right: 14%;
+  transform: rotate(13deg);
+  width: 2.76em;
+}
+@supports (offset-path: ellipse(50% 50%)) {
+  .identity-orbit .satellites img {
+    inset: 0 auto auto 0;
+    /* Match the outer ring in scene units. With percentages, Chromium
+       can reuse the previous card width when the grid switches columns. */
+    offset-path: ellipse(9.46em 3.795em at 11em 5.175em);
+    offset-rotate: 0deg;
+    offset-distance: var(--station);
+  }
+}
+.identity-orbit .shot-portrait {
+  position: relative;
+  margin-top: 0.8em;
+  width: 7.45em;
+  border: 0.23em solid white;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 1px #5688bf96,
+    0 0 0 0.47em #ffffff7d,
+    0 0 0 0.53em #86b5ee88,
+    0 0.64em 1em #10498852;
+}
+.identity-orbit .feature-tag {
+  bottom: 0.8em;
+}
+.identity-orbit .presence {
+  width: 0.82em;
+  height: 0.82em;
+}
+
+/* A pair of prints packs into the same case as the profile tag. */
+.carry-on > .snapshot {
+  position: absolute;
+  top: 1.28em;
+  width: 6.9em;
+  border: 0.31em solid white;
+  border-bottom-width: 0.7em;
+  border-radius: 0.72em;
   box-shadow: var(--float);
-  border: 0.1em solid #fff;
 }
-.build-apps span {
+.carry-on .shot-surf {
+  --pack: 6.15em;
+  left: 1.4em;
+  rotate: -18deg;
+}
+.carry-on .shot-dog {
+  --pack: -5.95em;
+  right: 1.6em;
+  rotate: 17deg;
+}
+.carry-on img {
+  position: absolute;
+  width: 12.4em;
+  height: auto;
+  bottom: 0;
+  left: 4.8em;
+  rotate: -5deg;
+  filter: drop-shadow(0 0.22em 0.18em #91452033) drop-shadow(
+    0 0.5em 0.56em #b4561f38
+  );
+}
+.case-tag {
+  position: absolute;
+  left: 9.6em;
+  top: 5.18em;
+  width: 2.94em;
+  padding: 0.82em 0.22em 0.25em;
+  border-radius: 0.72em;
+  background: var(--silver);
+  border: 1px solid #74502791;
+  transform-origin: 50% 0;
+  rotate: 14deg;
+  box-shadow: 0.12em 0.25em 0.38em #6c290875, inset 0 0 0 1px white;
+}
+.case-tag::before {
+  content: "";
+  position: absolute;
+  bottom: 84%;
+  left: 39%;
+  height: 39%;
+  width: 22%;
+  border: 0.16em solid #6a4a25;
+  border-radius: 1em;
+  box-shadow: inset 0 1px white, 0 1px #ffffffe0;
+}
+.case-tag .shot-portrait {
+  border-radius: 0.46em;
+}
+
+/* A tiny workbench turns the example code into an app with familiar faces. */
+.app-workbench::before {
+  content: "";
+  position: absolute;
+  inset: -8% 0;
+  background: radial-gradient(#7b52c766 1px, transparent 1px) center / 0.86em
+    0.86em;
+  mask-image: radial-gradient(ellipse at center, #000 34%, transparent 70%);
+}
+.window-lights {
+  display: block;
+  width: 0.62em;
+  height: 0.62em;
+  border-radius: 50%;
+  background: #ff625e;
+  box-shadow: 0.87em 0 #ffbe32, 1.74em 0 #25cd54;
+}
+.code-sample {
+  position: absolute;
+  left: 1.27em;
+  top: 1.45em;
+  rotate: -7deg;
+  width: 12.7em;
+  padding: 0.88em 1em 1.08em;
+  border-radius: 1.1em;
+  background: linear-gradient(136deg, #56516c, #231b3b 68%);
+  border: 1px solid #332963;
+  box-shadow:
+    inset 0 1px 1px #ffffffbf,
+    inset 0 -1px 1px #080718,
+    0 0.5em 1em #30146538;
+}
+.code-sample code {
+  display: block;
+  margin-top: 0.86em;
+  color: #ffbaff;
+  font: 600 0.93em / 1.58 "IBM Plex Mono", monospace;
+  letter-spacing: -0.04em;
+}
+.code-sample code span {
+  display: block;
+  color: #84fff0;
+  padding-left: 1.3em;
+}
+.app-design {
+  position: absolute;
+  top: 0;
+  right: 1.48em;
+  width: 6.8em;
+  rotate: 8deg;
+  transform-origin: 0 0;
+  border: 1px solid #6b37ff;
+  padding: 0.37em;
+}
+.app-design::before {
+  content: "";
+  position: absolute;
+  left: -0.25em;
+  top: -0.25em;
+  background: white;
+  width: 0.46em;
+  height: 0.46em;
+  box-shadow:
+    0 0 0 1px #6b37ff,
+    6.73em 0 white,
+    6.73em 0 0 1px #6b37ff,
+    0 6.73em white,
+    0 6.73em 0 1px #6b37ff,
+    6.73em 6.73em white,
+    6.73em 6.73em 0 1px #6b37ff;
+}
+.app-design img {
+  width: 100%;
+  height: auto;
+  filter: drop-shadow(0 0.24em 0.2em #45248955);
+}
+.app-design svg {
+  position: absolute;
+  width: 2.16em;
+  top: 96%;
+  left: 96%;
+  rotate: -13deg;
+  filter: drop-shadow(0 2px 2px #13084144);
+}
+.app-workbench .feature-tag {
+  bottom: 0.19em;
+  right: 3.2em;
+  padding: 0.42em 1.04em 0.42em 0.5em;
+  rotate: -2deg;
+}
+.app-workbench .friend-faces .snapshot {
+  width: 2.12em;
+}
+
+/* The address in the browser and the handle below share one domain. */
+.site-window {
+  display: grid;
+  position: absolute;
+  inset: 0.64em 2.76em 1.08em;
+  border-radius: 1.04em;
+  overflow: hidden;
+  background: var(--silver);
+  border: 1px solid #6994ae;
+  box-shadow: var(--float);
+  rotate: -3deg;
+  grid-template-rows: auto 1fr;
+}
+.address-bar {
+  display: flex;
+  align-items: center;
+  gap: 2.4em;
+  background: var(--silver);
+  padding: 0.42em 0.74em;
+  box-shadow: inset 0 1px 1px white;
+}
+.address-bar > span {
+  display: flex;
+  gap: 0.45em;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.93em;
+  font-weight: 600;
+  color: #273c58;
+  background: #fff;
+  border-radius: 0.53em;
+  border: 1px solid #7587986e;
+  padding: 0.17em 1.7em;
+  box-shadow: inset 0 1px 2px #192e4626;
+}
+.address-bar svg {
+  width: 1.08em;
+  height: 1.08em;
+  color: #0a77ed;
+}
+.site-sky {
+  position: relative;
   display: grid;
   place-items: center;
-  background: #e1efff;
-  border: 1px dashed #659add;
-  color: #1a65c4;
-  font-weight: 450;
-  font-size: 1.7em;
-  width: 2.06em;
-  height: 2.06em;
-  box-shadow: none;
+  padding-bottom: 0.44em;
+  color: white;
+  background: url("/assets/clouds.avif") center 74% / cover;
+  font: italic 700 2.32em / 1 Georgia, "Times New Roman", serif;
+  letter-spacing: -0.065em;
+  text-shadow: 0 0.05em #1157c8, 0 0.08em 0.2em #05489fc9;
+}
+.site-sky::before, .site-sky::after {
+  content: "";
+  position: absolute;
+  width: 0.53em;
+  aspect-ratio: 1;
+  background: #fff9b2;
+  clip-path: polygon(
+    50% 0,
+    61% 38%,
+    100% 50%,
+    61% 62%,
+    50% 100%,
+    39% 62%,
+    0 50%,
+    39% 38%
+  );
+  top: 15%;
+  left: 12%;
+}
+.site-sky::after {
+  width: 0.36em;
+  left: 85%;
+  top: 47%;
 }
 .pixel-art {
   position: absolute;
   filter: drop-shadow(0 4px 3px #1020471f);
 }
 .buddy-computer {
-  width: 4.55em;
+  width: 5.35em;
   aspect-ratio: 40 / 36;
-  bottom: -0.38em;
-  left: -1.4em;
-  rotate: -3deg;
+  bottom: 0.36em;
+  left: 0.4em;
+  rotate: -4deg;
   background-image: url("/assets/buddy-computer.png");
 }
-.domain-example {
-  position: relative;
-  display: grid;
-  gap: 0.35em;
-  rotate: 3deg;
+.personal-site .feature-tag {
+  right: 0.4em;
+  bottom: 0.52em;
+  padding: 0.32em 0.94em 0.32em 0.37em;
+  font-size: 1.1em;
+  rotate: 6deg;
 }
-.domain-example .social-author {
-  background: white;
-  border: var(--outline);
-  box-shadow: var(--float);
-  padding: 0.46em 1em 0.46em 0.58em;
-  border-radius: 4em;
+.personal-site .shot-portrait {
+  width: 2.27em;
+  border-radius: 50%;
 }
-.domain-example .chat {
-  margin-right: -1.15em;
-  font-weight: 620;
+
+/* The homepage's sticker observer plays each scene on entry and pointer
+   return. Keep the resting frame complete if motion or scripts are off. */
+@media (prefers-reduced-motion: no-preference) {
+  .satellites.is-playing {
+    animation: orbit-lift 3.2s ease-in-out;
+  }
+  .satellites.is-playing img {
+    animation: orbit-lap 3.1s cubic-bezier(0.38, 0.06, 0.32, 1);
+  }
+  .carry-on.is-playing {
+    animation: lift-case 2.1s ease-in-out;
+  }
+  .carry-on.is-playing > .snapshot {
+    animation: pack-print 1.65s ease-in-out;
+  }
+  .carry-on.is-playing .shot-dog {
+    animation-delay: 0.12s;
+  }
+  .carry-on.is-playing .case-tag {
+    animation: swing-tag 1.9s ease-in-out;
+  }
+  .app-workbench.is-playing {
+    animation: workbench-lift 1.9s ease-in-out;
+  }
+  .app-workbench.is-playing .app-design {
+    animation: resize-app 1.26s ease-in-out;
+  }
+  .app-workbench.is-playing .feature-tag {
+    animation: feature-notice 1.5s 0.2s ease-in-out;
+  }
+  .buddy-computer.is-playing + .feature-tag {
+    animation: feature-notice 1.6s ease-in-out;
+  }
+  .personal-site:has(.is-playing) .site-sky::before,
+  .personal-site:has(.is-playing) .site-sky::after {
+    animation: site-twinkle 0.82s ease-in-out 2 alternate;
+  }
 }
+@keyframes orbit-lift {
+  50% {
+    scale: 1.04;
+  }
+}
+@keyframes orbit-lap {
+  to {
+    offset-distance: calc(var(--station) + 100%);
+  }
+}
+@keyframes lift-case {
+  34% {
+    translate: 0 -0.72em;
+    rotate: 5deg;
+  }
+  68% {
+    translate: 0 0.14em;
+    rotate: -2deg;
+  }
+}
+@keyframes pack-print {
+  38%, 49% {
+    translate: var(--pack) 2.72em;
+    scale: 0.68;
+    rotate: 0deg;
+  }
+  80% {
+    translate: 0 -0.32em;
+  }
+}
+@keyframes swing-tag {
+  32% {
+    rotate: -13deg;
+  }
+  60% {
+    rotate: 24deg;
+  }
+  78% {
+    rotate: 8deg;
+  }
+}
+@keyframes workbench-lift {
+  42% {
+    translate: 0 -0.26em;
+  }
+}
+@keyframes resize-app {
+  32% {
+    scale: 0.67;
+  }
+  71% {
+    scale: 1.05;
+  }
+}
+@keyframes feature-notice {
+  28% {
+    scale: 0.91;
+    translate: 0 0.25em;
+  }
+  55% {
+    scale: 1.04;
+    translate: 0 -0.35em;
+  }
+}
+@keyframes site-twinkle {
+  0% {
+    scale: 1;
+  }
+  55% {
+    scale: 0.32;
+  }
+  100% {
+    scale: 1.34;
+  }
+}
+
 .landing .providers {
   isolation: isolate;
   position: relative;
@@ -2528,9 +2941,6 @@
   .profile-sticker {
     right: -0.5%;
   }
-  .feature-visual {
-    height: 6.4rem;
-  }
   .post-wall {
     gap: 0.76rem;
   }
@@ -2557,9 +2967,6 @@
   }
   .profile-example {
     width: 92%;
-  }
-  .feature-visual {
-    font-size: clamp(0.685rem, 3.55vw, 0.9rem);
   }
   .app-trail {
     grid-template-columns: repeat(4, minmax(0, 1fr));

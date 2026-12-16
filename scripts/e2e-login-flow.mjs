@@ -845,6 +845,18 @@ async function smokePublicExperience(browser) {
     }
 
     await openSuccessfulPage(page, ORIGIN + "/");
+    // Reflow the loaded page. A fresh mobile navigation alone doesn't
+    // catch motion paths retaining the previous desktop dimensions.
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    for (const width of [1440, 320, 811]) {
+      await page.setViewportSize({ width, height: 900 });
+      const fits = await page.locator(".feature-post").evaluateAll((cards) =>
+        cards.length === 4 &&
+        cards.every((card) => card.scrollWidth <= card.clientWidth + 1)
+      );
+      if (!fits) throw new Error(`Feature art overflows at ${width}px`);
+    }
+    await page.emulateMedia({ reducedMotion: null });
     if (await page.locator('a[href="https://atstore.fyi/"]').count() < 2) {
       throw new Error("ATStore links missing");
     }
