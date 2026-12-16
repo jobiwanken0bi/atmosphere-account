@@ -77,6 +77,7 @@ export default function JoinAtmosphere(
 
   return (
     <section class="landing-join" aria-labelledby="landing-join-heading">
+      <span class="pixel-art heart-mail" data-sticker aria-hidden="true" />
       <div class="container landing-join-inner">
         <h2 id="landing-join-heading" class="landing-join-heading">
           {snapshot

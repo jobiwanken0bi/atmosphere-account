@@ -565,7 +565,7 @@
 }
 /* The pixel drawings have 24 frames and a copy of frame one at the end.
    A single background keeps the artwork still until its first appearance. */
-.pocket-phone, .web-stamps > span, .winged-heart {
+.pocket-phone, .web-stamps > span, .winged-heart, .pixel-art {
   background-position: 0 0;
   background-repeat: no-repeat;
   background-size: 2500% 100%;
@@ -670,7 +670,7 @@
   .pocket-phone.is-playing {
     animation: pixel-frames 2s steps(24) 0.4s;
   }
-  .web-stamps .is-playing, .winged-heart.is-playing {
+  .web-stamps .is-playing, .winged-heart.is-playing, .pixel-art.is-playing {
     animation: pixel-frames 2.4s steps(24);
   }
   .morpho.is-playing {
@@ -1270,7 +1270,7 @@
   text-align: center;
   overflow: clip;
   padding-inline: 0;
-  background: linear-gradient(155deg, #fcfeffdd, #f2f6ff9c);
+  background: #f3f9ff;
 }
 .one-place-copy {
   max-width: 45rem;
@@ -1281,17 +1281,59 @@
   max-width: 36rem;
   margin: 1.15rem auto 0;
 }
+.app-stage {
+  --size: clamp(9rem, 21vw, 17rem);
+  position: relative;
+  height: calc(var(--size) + clamp(3rem, 5vw, 4rem));
+  margin: clamp(0.75rem, 2vw, 1.5rem) 0 0;
+}
+.app-wave, .app-wave canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
 .app-wave {
+  mask-image: linear-gradient(
+    90deg,
+    transparent,
+    black 5%,
+    black 95%,
+    transparent
+  );
   display: flex;
   align-items: center;
   justify-content: center;
-  margin: 3.8rem auto 3rem -2.5%;
-  width: 105%;
+}
+.app-wave:has(canvas) > :not(canvas) {
+  visibility: hidden;
+}
+.app-spin {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+  width: var(--size);
+  height: var(--size);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: grab;
+  touch-action: pan-y pinch-zoom;
+}
+.app-spin:active {
+  cursor: grabbing;
+}
+.app-spin:focus-visible {
+  outline: 3px solid #1669d8;
+  outline-offset: 4px;
 }
 .app-trail {
-  width: 46%;
+  flex: 1;
+  min-width: 0;
   display: grid;
-  grid-template-columns: repeat(12, 1fr);
+  grid-template-columns: repeat(12, minmax(0, 1fr));
 }
 .app-trail span {
   margin: 0 -5%;
@@ -1343,10 +1385,9 @@
 }
 .app-center {
   order: 1;
-  width: 8%;
+  width: var(--size);
   height: auto;
-  filter: drop-shadow(0 5px 8px #1045ad2e);
-  padding: 0 0.45%;
+  filter: drop-shadow(0 7px 6px #22334433);
 }
 .app-trail:nth-child(2) {
   order: 2;
@@ -1467,7 +1508,20 @@
   height: 2.06em;
   box-shadow: none;
 }
+.pixel-art {
+  position: absolute;
+  filter: drop-shadow(0 4px 3px #1020471f);
+}
+.buddy-computer {
+  width: 4.55em;
+  aspect-ratio: 40 / 36;
+  bottom: -0.38em;
+  left: -1.4em;
+  rotate: -3deg;
+  background-image: url("/assets/buddy-computer.png");
+}
 .domain-example {
+  position: relative;
   display: grid;
   gap: 0.35em;
   rotate: 3deg;
@@ -1670,7 +1724,16 @@
   outline: var(--focus-ring);
   outline-offset: 3px;
 }
+.instant-camera {
+  width: 4.85em;
+  aspect-ratio: 44 / 46;
+  right: -1.35em;
+  bottom: -1.4em;
+  z-index: 1;
+  background-image: url("/assets/instant-camera.png");
+}
 .post-screen {
+  position: relative;
   display: grid;
   align-items: stretch;
   font-size: clamp(0.86rem, 1.5vw, 1rem);
@@ -1975,7 +2038,16 @@
 .choice-list details p {
   padding: 0 2rem 1.5rem 3.9rem;
 }
+.heart-mail {
+  width: clamp(3.4rem, 5.5vw, 5rem);
+  aspect-ratio: 44 / 42;
+  left: 50%;
+  top: 0;
+  translate: -50% -74%;
+  background-image: url("/assets/heart-mail.png");
+}
 .landing .landing-join {
+  position: relative;
   text-align: center;
   margin-bottom: var(--gap);
 }
@@ -2015,9 +2087,6 @@
   }
   .provider-card {
     padding: 1.1rem;
-  }
-  .app-wave {
-    margin: 3rem auto 2rem -2.5%;
   }
 }
 @media (max-width: 810px) {
@@ -2087,20 +2156,17 @@
   .landing .one-place {
     padding-inline: 0;
   }
-  .app-wave {
-    gap: 2.3rem;
-    flex-wrap: wrap;
-    position: relative;
-    margin: 2.75rem 0 1.3rem -2.5%;
-  }
   .app-trail {
-    width: 100%;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+  .app-trail span:nth-child(n+8) {
+    display: none;
   }
   .app-trail span {
-    transform: translateY(calc(var(--jump) * 0.55)) rotate(var(--angle));
+    transform: translateY(calc(var(--jump) * 0.65)) rotate(var(--angle));
   }
-  .app-center {
-    display: none;
+  .app-trail:nth-child(2) span {
+    transform: translateY(calc(var(--jump) * -0.65)) rotate(var(--angle));
   }
   .post-kinds {
     margin-top: 0.5rem;
@@ -2144,8 +2210,11 @@
   .feature-visual {
     font-size: clamp(0.685rem, 3.55vw, 0.9rem);
   }
-  .app-wave {
-    gap: 1.5rem;
+  .app-trail {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .app-trail span:nth-child(n+5) {
+    display: none;
   }
   .post-kinds {
     gap: 0.52rem 0.86rem;

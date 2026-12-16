@@ -1,3 +1,4 @@
+import { asset } from "fresh/runtime";
 import { ATSTORE_URL } from "../lib/app-discovery.ts";
 import { useT } from "../i18n/mod.ts";
 
@@ -33,31 +34,39 @@ export default function AppWave() {
 
   return (
     <div class="app-display">
-      <div class="app-wave" role="img" aria-label={t.lottie.networkAlt}>
-        {[0, 12].map((start) => (
-          <div key={start} class="app-trail">
-            {atmosphereApps.slice(start, start + 12).map((app) => (
-              <span key={app.name} title={app.name}>
-                <img
-                  src={`/atmosphere-app-icons/${app.file}`}
-                  alt=""
-                  loading="lazy"
-                  decoding="async"
-                  fetchPriority="low"
-                  width={64}
-                  height={64}
-                />
-              </span>
-            ))}
-          </div>
-        ))}
-        <img
-          class="app-center"
-          src="/assets/union-glass.svg"
-          alt=""
-          loading="lazy"
-          width="96"
-          height="96"
+      <div class="app-stage" data-field={asset("/assets/union-field.png")}>
+        <div class="app-wave" role="img" aria-label={t.lottie.networkAlt}>
+          {[0, 12].map((start) => (
+            <div key={start} class="app-trail">
+              {atmosphereApps.slice(start, start + 12).map((app) => (
+                <span key={app.name} title={app.name}>
+                  <img
+                    src={`/atmosphere-app-icons/${app.file}`}
+                    alt=""
+                    loading="lazy"
+                    decoding="async"
+                    fetchPriority="low"
+                    width={64}
+                    height={64}
+                  />
+                </span>
+              ))}
+            </div>
+          ))}
+          <img
+            class="app-center"
+            src={asset("/assets/cloud-crystal.webp")}
+            alt=""
+            loading="lazy"
+            width="480"
+            height="480"
+          />
+        </div>
+        <button
+          type="button"
+          class="app-spin"
+          hidden
+          aria-label={t.lottie.spin}
         />
       </div>
       <a

@@ -19,7 +19,7 @@ const onePlaceIcons: ContentVisualIconName[] = [
 export default function OnePlace() {
   const t = useT().onePlace;
   return (
-    <section class="section one-place">
+    <section id="apps" class="section one-place">
       <div class="one-place-copy">
         <h2 class="text-section">{t.heading}</h2>
         <p class="text-body">{t.body}</p>

@@ -48,6 +48,7 @@ export default function Features() {
       visual: (
         <div class="domain-example">
           <Status />
+          <span class="pixel-art buddy-computer" data-sticker />
           <span class="chat from-you">{social.domain}</span>
         </div>
       ),

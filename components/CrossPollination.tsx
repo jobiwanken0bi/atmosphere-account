@@ -110,6 +110,11 @@ export default function CrossPollination() {
           ))}
         </div>
         <div class="post-screen" aria-live="polite" aria-atomic="true">
+          <span
+            class="pixel-art instant-camera"
+            data-sticker
+            aria-hidden="true"
+          />
           <div class="post-feed">
             <PostAuthor />
             <span>{social.caption}</span>

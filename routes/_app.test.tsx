@@ -149,8 +149,9 @@ Deno.test("global static assets carry Fresh immutable-cache locks", () => {
   }
 });
 
-Deno.test("the explainer and app routes request only their own CSS", () => {
+Deno.test("the explainer loads the app wave and homepage styles only on home", () => {
   const home = renderAppShell("/");
+  assertIncludes(home, "/app-wave.js?__frsh_c=");
   assertIncludes(home, "/assets/home.css?__frsh_c=");
   assertOmits(home, "/assets/pages.css");
   assertIncludes(home, "/assets/dm-sans-latin.woff2");
@@ -158,5 +159,6 @@ Deno.test("the explainer and app routes request only their own CSS", () => {
     const html = renderAppShell(route);
     assertIncludes(html, "/assets/pages.css?__frsh_c=");
     assertOmits(html, "/assets/home.css");
+    assertOmits(html, "/app-wave.js");
   }
 });

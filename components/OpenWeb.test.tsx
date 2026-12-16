@@ -29,6 +29,9 @@ Deno.test("pixel strips have 24 steps and a final resting frame", async () => {
     const [name, width, height] of [
       ["winged-heart", 72, 46],
       ["heart-phone", 48, 60],
+      ["buddy-computer", 40, 36],
+      ["instant-camera", 44, 46],
+      ["heart-mail", 44, 42],
       ["friends", 88, 31],
       ["blocked", 88, 31],
       ["open-web", 88, 31],

@@ -169,6 +169,9 @@ export default define.page(function App(ctx) {
         {!isStandaloneLoginPicker && (
           <script type="module" src={asset("/nav-scroll.js")} />
         )}
+        {url.pathname === "/" && (
+          <script type="module" src={asset("/app-wave.js")} />
+        )}
         {needsAccountImages && (
           <script type="module" src={asset("/account-images.js")} />
         )}
