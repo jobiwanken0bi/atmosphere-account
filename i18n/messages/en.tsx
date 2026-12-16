@@ -77,6 +77,7 @@ const en = {
     name: "You",
     handle: "@you.bsky.social",
     playing: "On repeat",
+    pauseMaxwell: "Pause the spinning cat",
     track: "Late Checkout",
     found: "found you here too!",
     hi: "heyyy ✌︎",

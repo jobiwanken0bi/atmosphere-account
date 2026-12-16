@@ -46,10 +46,11 @@ Deno.test("web badges and photo credits appear only in the homepage footer", () 
   }
 });
 
-Deno.test("hero reactions stay decorative and the account total remains a link", () => {
+Deno.test("the hero cat has a pause control and the account total remains a link", () => {
   const hero = renderToString(<Hero />);
-  assertStringIncludes(hero, 'class="moments" aria-hidden="true"');
+  assertStringIncludes(hero, 'class="music-note" aria-hidden="true"');
   assertStringIncludes(hero, 'class="maxwell"');
+  assertStringIncludes(hero, getMessages("en").social.pauseMaxwell);
   assertStringIncludes(hero, "{ ^-^ }");
   const date = new Date().toISOString();
   const join = renderToString(

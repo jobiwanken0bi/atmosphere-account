@@ -104,8 +104,16 @@ if (moments && hero) {
   motion.addEventListener("change", clear);
 }
 
-// One short flourish when each homepage sticker becomes visible. A visitor
-// can replay it by passing the pointer over it. No timers or idle loops.
+// Keep Maxwell's place in the loop while the hero is out of view.
+const maxwell = moments?.querySelector(".maxwell");
+if (maxwell && "IntersectionObserver" in globalThis) {
+  const visibility = new IntersectionObserver(([entry]) => {
+    maxwell.classList.toggle("is-offscreen", !entry.isIntersecting);
+  });
+  visibility.observe(maxwell);
+}
+
+// The other stickers play once on entry and again on pointer hover.
 if (
   moments && "IntersectionObserver" in globalThis &&
   globalThis.matchMedia("(prefers-reduced-motion: no-preference)").matches

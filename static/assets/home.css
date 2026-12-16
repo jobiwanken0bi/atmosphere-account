@@ -729,8 +729,43 @@
   .deal-shades.is-playing {
     animation: deal 2.6s 0.65s both;
   }
-  .maxwell.is-playing, .player:hover .maxwell {
-    animation: pixel-frames 1.35s steps(24) 2;
+  .maxwell {
+    animation: pixel-frames 1.35s steps(24) infinite;
+    cursor: pointer;
+  }
+  .maxwell.is-offscreen, .maxwell:has(:checked) {
+    animation-play-state: paused;
+  }
+  .maxwell:has(:focus-visible) {
+    outline: 3px solid white;
+    outline-offset: 2px;
+    border-radius: 1rem;
+  }
+  .maxwell:is(:hover, :has(:focus-visible, :checked))::after {
+    content: "";
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    width: 1.5rem;
+    aspect-ratio: 1;
+    border: 1px solid #ffffffbf;
+    border-radius: 50%;
+    background:
+      linear-gradient(white 0 0) 35% center/3px 10px no-repeat,
+      linear-gradient(white 0 0) 65% center/3px 10px no-repeat,
+      #102645e0;
+  }
+  .maxwell:has(:checked)::after {
+    background: #102645e0;
+  }
+  .maxwell:has(:checked)::before {
+    content: "";
+    position: absolute;
+    right: 0.43rem;
+    bottom: 0.44rem;
+    z-index: 1;
+    border-block: 0.33rem solid transparent;
+    border-left: 0.54rem solid white;
   }
   .party-parrot.is-playing {
     animation: pixel-frames 0.78s steps(10) 4;
@@ -746,6 +781,11 @@
   }
   .morpho.is-playing::before, .morpho.is-playing::after {
     animation: flutter 0.3s ease-in-out 8;
+  }
+}
+@media (hover: none) {
+  .maxwell:not(:has(:focus-visible, :checked))::after {
+    display: none;
   }
 }
 @keyframes beachball {
@@ -2995,6 +3035,12 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .maxwell {
+    pointer-events: none;
+  }
+  .maxwell input {
+    display: none;
+  }
   .landing *, .landing *::before, .landing *::after {
     transition: none !important;
     animation: none !important;

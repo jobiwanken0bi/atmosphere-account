@@ -42,7 +42,7 @@ export function Reactions() {
 export function NowPlaying() {
   const t = useT().social;
   return (
-    <div class="music-note">
+    <div class="music-note" aria-hidden="true">
       <Photo scene="show" />
       <span class="record-label">
         <span>{t.playing}</span>
@@ -62,58 +62,62 @@ export function NowPlaying() {
 export function HeroMoments() {
   const t = useT().social;
   return (
-    <div class="moments" aria-hidden="true">
-      <div class="moment photo-post">
-        <Status />
-        <span class="dog-snap">
-          <Photo scene="dog" />
-          <span class="deal-shades" data-sticker />
+    <div class="moments">
+      <div aria-hidden="true">
+        <div class="moment photo-post">
+          <Status />
+          <span class="dog-snap">
+            <Photo scene="dog" />
+            <span class="deal-shades" data-sticker />
+          </span>
+          <Reactions />
+          <span class="heart-count">
+            <ContentVisualIcon name="like" /> 24
+          </span>
+        </div>
+        <div class="moment messages">
+          <span class="chat from-them">{t.found}</span>
+          <span class="chat from-you">{t.hi}</span>
+          <span class="rainbow-wheel" data-sticker />
+        </div>
+        <div class="moment profile-mini">
+          <Photo scene="flowers" />
+          <Photo scene="portrait" />
+          <b>
+            {t.name}
+            <i class="presence" />
+          </b>
+          <span>{t.handle}</span>
+        </div>
+        <div class="moment wall-post">
+          <Status />
+          <span>{t.post}</span>
+          <Reactions />
+        </div>
+        <div class="moment beach-post">
+          <Photo scene="surf" />
+          <span>{t.caption}</span>
+        </div>
+        <div class="moment friend-note">
+          <Friends />
+          <span>{t.followed}</span>
+        </div>
+        <span class="moment typing">
+          <i />
+          <i />
+          <i />
         </span>
-        <Reactions />
-        <span class="heart-count">
-          <ContentVisualIcon name="like" /> 24
-        </span>
-      </div>
-      <div class="moment messages">
-        <span class="chat from-them">{t.found}</span>
-        <span class="chat from-you">{t.hi}</span>
-        <span class="rainbow-wheel" data-sticker />
+        <span class="moment pocket-phone" data-sticker />
+        <span class="moment text-face grin">{"{ ^-^ }"}</span>
+        <span class="moment text-face side-eye">(¬_¬)</span>
+        <span class="moment text-face shrug">¯\_(ツ)_/¯</span>
       </div>
       <div class="moment player">
         <NowPlaying />
-        <span class="maxwell" data-sticker />
+        <label class="maxwell">
+          <input type="checkbox" class="sr-only" aria-label={t.pauseMaxwell} />
+        </label>
       </div>
-      <div class="moment profile-mini">
-        <Photo scene="flowers" />
-        <Photo scene="portrait" />
-        <b>
-          {t.name}
-          <i class="presence" />
-        </b>
-        <span>{t.handle}</span>
-      </div>
-      <div class="moment wall-post">
-        <Status />
-        <span>{t.post}</span>
-        <Reactions />
-      </div>
-      <div class="moment beach-post">
-        <Photo scene="surf" />
-        <span>{t.caption}</span>
-      </div>
-      <div class="moment friend-note">
-        <Friends />
-        <span>{t.followed}</span>
-      </div>
-      <span class="moment typing">
-        <i />
-        <i />
-        <i />
-      </span>
-      <span class="moment pocket-phone" data-sticker />
-      <span class="moment text-face grin">{"{ ^-^ }"}</span>
-      <span class="moment text-face side-eye">(¬_¬)</span>
-      <span class="moment text-face shrug">¯\_(ツ)_/¯</span>
     </div>
   );
 }

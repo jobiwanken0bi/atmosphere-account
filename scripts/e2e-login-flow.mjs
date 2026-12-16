@@ -717,6 +717,42 @@ async function smokePublicExperience(browser) {
       await openSuccessfulPage(page, `${ORIGIN}${path}`);
       await assertPageShell(page, path);
       if (path === "/") {
+        const cat = page.locator(".maxwell");
+        const pause = page.getByRole("checkbox", {
+          name: "Pause the spinning cat",
+        });
+        await page.emulateMedia({ reducedMotion: "no-preference" });
+        await cat.scrollIntoViewIfNeeded();
+        await page.waitForFunction(() =>
+          document.querySelector(".maxwell")?.getAnimations().some((
+            animation,
+          ) =>
+            animation.playState === "running" &&
+            animation.effect.getTiming().iterations === Infinity
+          )
+        );
+        await pause.press("Space");
+        if (
+          await cat.evaluate((el) =>
+            getComputedStyle(el).animationPlayState
+          ) !== "paused"
+        ) {
+          throw new Error("Maxwell should pause on Space");
+        }
+        await cat.click();
+        if (await pause.isChecked()) {
+          throw new Error("Maxwell should resume on click");
+        }
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        if (
+          await pause.count() ||
+          await cat.evaluate((el) => el.getAnimations().length)
+        ) {
+          throw new Error(
+            "Reduced motion should show a still cat without a pause control",
+          );
+        }
+        await page.emulateMedia({ reducedMotion: null });
         const discover = page.getByRole("link", {
           name: "Explore apps on ATStore",
           exact: true,
