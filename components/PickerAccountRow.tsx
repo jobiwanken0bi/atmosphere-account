@@ -1,20 +1,10 @@
+import { bundledHostMark } from "../lib/host-marks.ts";
 import { useT } from "../i18n/mod.ts";
 import { knownAccountHostForPicker } from "../lib/account-hosts.ts";
 import { siteOrigin } from "../lib/env.ts";
 import type { RememberedAccount } from "../lib/remembered-accounts.ts";
 import AtmosphereHandle from "./AtmosphereHandle.tsx";
 import BskyIcon from "./icons/BskyIcon.tsx";
-
-// The login page must not ping a user's PDS or a host-supplied image URL
-// just because the account is remembered. Reuse the site's own marks.
-const hostMarks = new Map([
-  ["blacksky.community", "blacksky.jpg"],
-  ["northsky.social", "northsky.jpg"],
-  ["sprk.so", "spark.png"],
-  ["tangled.org", "tangled.jpg"],
-  ["pckt.cafe", "pckt.jpg"],
-  ["margin.cafe", "margin.jpg"],
-]);
 
 interface Props {
   account: RememberedAccount & { selectionPath?: string };
@@ -23,7 +13,7 @@ interface Props {
 
 export default function PickerAccountRow({ account, appName }: Props) {
   const host = knownAccountHostForPicker(account.pdsUrl);
-  const mark = host && hostMarks.get(host.host);
+  const mark = host && bundledHostMark(host.host);
   const hostedBy = useT().nav.account.hostedBy;
   return (
     <a

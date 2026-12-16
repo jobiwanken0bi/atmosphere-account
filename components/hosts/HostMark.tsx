@@ -1,18 +1,23 @@
+import { bundledHostMark } from "../../lib/host-marks.ts";
 import type { AccountHost } from "../../lib/account-hosts.ts";
 import BskyIcon from "../icons/BskyIcon.tsx";
 
 export default function HostMark({ host }: { host: AccountHost }) {
   const visualKey = hostVisualKey(host);
+  const bundled = bundledHostMark(host.host);
+  const avatar = host.avatarUrl ||
+    (bundled ? `/atmosphere-app-icons/${bundled}` : null);
   const isBluesky = visualKey === "bluesky";
   return (
     <span
       class={`host-card-mark host-card-mark-${visualKey}`}
       aria-hidden="true"
+      data-initial={host.displayName.slice(0, 1).toUpperCase()}
     >
-      {host.avatarUrl
+      {avatar
         ? (
           <img
-            src={host.avatarUrl}
+            src={avatar}
             alt=""
             loading="lazy"
             decoding="async"

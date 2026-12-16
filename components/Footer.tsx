@@ -24,12 +24,6 @@ export default function Footer({ variant = "default" }: FooterProps = {}) {
           width="40"
           height="40"
           class="footer-logo"
-          style={{
-            margin: "0 auto 1.5rem",
-            opacity: 0.55,
-            filter:
-              "brightness(0) saturate(100%) invert(12%) sepia(30%) saturate(1500%) hue-rotate(195deg) brightness(95%)",
-          }}
         />
         {!compact && <p class="text-subsection mb-3">{t.footer.tagline}</p>}
         <nav class="footer-links" aria-label="Footer">
@@ -46,7 +40,7 @@ export default function Footer({ variant = "default" }: FooterProps = {}) {
               {t.footer.links.exploreApps}
             </a>
           )}
-          <a href="/docs">Docs</a>
+          <a href="/docs">{t.nav.docs}</a>
           <a href="/terms">{t.footer.links.terms}</a>
           <a href="/privacy">{t.footer.links.privacy}</a>
         </nav>

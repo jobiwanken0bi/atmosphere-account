@@ -57,10 +57,10 @@ export default function Nav(
       data-scroll-effects={disableScrollEffects ? "false" : "true"}
     >
       <a class="nav-skip-link" href="#main-content">
-        Skip to main content
+        {t.nav.skip}
       </a>
-      <a href="/" class="nav-logo">
-        <img src="/union.svg" alt={t.nav.logoAlt} width="26" height="26" />
+      <a href="/" class="nav-logo" aria-label={t.nav.brand}>
+        <img src="/union.svg" alt="" width="26" height="26" />
         <span class="nav-logo-text">{t.nav.brand}</span>
       </a>
       <div class="nav-actions">
@@ -80,6 +80,19 @@ export default function Nav(
             class="nav-btn nav-btn-ghost"
           >
             {t.nav.apps}
+            <svg
+              width="13"
+              height="13"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.65"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M3.5 12.5 12 4M4 4h8v8" />
+            </svg>
           </a>
         </div>
         {

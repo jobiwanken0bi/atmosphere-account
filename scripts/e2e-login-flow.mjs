@@ -636,7 +636,41 @@ async function smokePublicExperience(browser) {
             "The homepage CTA must name ATStore and link there directly",
           );
         }
-        await assertMinimumTarget(page, ".lottie-section-cta", 44);
+        await assertMinimumTarget(page, ".app-wave-cta", 44);
+        const preview = page.getByRole("combobox", {
+          name: "Try a different handle",
+        });
+        await preview.selectOption("you.com");
+        if (await preview.inputValue() !== "you.com") {
+          throw new Error(
+            "The illustrative host switch didn't update the handle",
+          );
+        }
+        const feed = page.getByRole("radio", { name: "Feed", exact: true });
+        await feed.focus();
+        for (const view of ["album", "journal", "feed"]) {
+          await page.keyboard.press("ArrowRight");
+          const visible = page.locator(".post-screen > div:visible");
+          if (
+            await visible.count() !== 1 ||
+            !await visible.locator(".shot-surf").isVisible() ||
+            !await page.locator(`input[name="post-view"][value="${view}"]`)
+              .isChecked() ||
+            !await page.locator(`.post-${view}`).isVisible()
+          ) {
+            throw new Error(
+              "The post did not follow keyboard navigation to " + view,
+            );
+          }
+        }
+        await page.locator(".choice-list summary").nth(1).click();
+        if (
+          !await page.locator(".choice-list details").nth(1).locator("p")
+            .isVisible()
+        ) {
+          throw new Error("Feed choices did not open");
+        }
+        await assertPageShell(page, "homepage with examples open");
       }
     }
 
@@ -858,6 +892,7 @@ async function smokeActionHoverColors(browser) {
   try {
     await page.setContent(`
       <link rel="stylesheet" href="${ORIGIN}/styles.css">
+      <link rel="stylesheet" href="${ORIGIN}/assets/pages.css">
       <main style="padding:24px;background:#e8f0fe">
         <a id="docs-primary" class="docs-hero-cta docs-hero-cta--primary" href="#">Docs action</a>
         <a id="linked-primary" class="profile-form-button-primary" href="#">Linked form action</a>

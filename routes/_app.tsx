@@ -40,6 +40,8 @@ export default define.page(function App(ctx) {
     hasRememberedAccounts;
   const needsDocsScript = url.pathname === "/docs" ||
     url.pathname.startsWith("/docs/");
+  const needsAccountImages = url.pathname.startsWith("/hosts") ||
+    (signedIn && url.pathname.startsWith("/account"));
   const needsBskyCdnPreconnect = url.pathname.startsWith("/hosts") ||
     url.pathname.startsWith("/account") ||
     url.pathname.startsWith("/signin") ||
@@ -129,7 +131,20 @@ export default define.page(function App(ctx) {
         <link rel="icon" href={asset("/favicon.ico")} sizes="any" />
         <link rel="icon" type="image/svg+xml" href={asset("/union.svg")} />
         <link rel="apple-touch-icon" href={asset("/union.svg")} />
+        <link
+          rel="preload"
+          as="font"
+          type="font/woff2"
+          href="/assets/dm-sans-latin.woff2"
+          crossOrigin="anonymous"
+        />
         <link rel="stylesheet" href={asset("/styles.css")} />
+        <link
+          rel="stylesheet"
+          href={asset(
+            url.pathname === "/" ? "/assets/home.css" : "/assets/pages.css",
+          )}
+        />
         {needsBskyCdnPreconnect && (
           <link rel="preconnect" href="https://cdn.bsky.app" />
         )}
@@ -153,6 +168,9 @@ export default define.page(function App(ctx) {
         )}
         {!isStandaloneLoginPicker && (
           <script type="module" src={asset("/nav-scroll.js")} />
+        )}
+        {needsAccountImages && (
+          <script type="module" src={asset("/account-images.js")} />
         )}
         {needsDocsScript && <script type="module" src={asset("/docs.js")} />}
         {needsSigninPreview && (

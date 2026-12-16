@@ -10,10 +10,35 @@ export default function DocsLayout(
     <section class="docs-shell-section">
       <div class="container docs-shell">
         <aside class="docs-sidebar" aria-label="Docs navigation">
-          <a href="/docs" class="docs-sidebar-home">
-            <span>Docs</span>
-          </a>
-          <nav class="docs-nav">
+          <div class="docs-sidebar-top">
+            <a href="/docs" class="docs-sidebar-home">Docs</a>
+            <div class="docs-rail-controls" hidden>
+              {["Previous", "Next"].map((direction, index) => (
+                <button
+                  key={direction}
+                  type="button"
+                  aria-label={`${direction} documentation links`}
+                  aria-controls="docs-nav"
+                  data-docs-scroll={index ? 1 : -1}
+                >
+                  <svg
+                    width="17"
+                    height="17"
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linejoin="round"
+                    stroke-linecap="round"
+                    aria-hidden="true"
+                  >
+                    <path d={index ? "M6 3l5 5-5 5" : "m10 3-5 5 5 5"} />
+                  </svg>
+                </button>
+              ))}
+            </div>
+          </div>
+          <nav id="docs-nav" class="docs-nav" aria-label="Documentation">
             {groupedDocsPages().map((group) => (
               <div class="docs-nav-group" key={group.group}>
                 <p>{group.group}</p>
@@ -196,6 +221,7 @@ function DocsBlockView(
             >
               Copy
             </button>
+            <span class="sr-only" role="status" data-docs-copy-status />
           </figcaption>
           <pre
             tabIndex={0}

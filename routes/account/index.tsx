@@ -244,7 +244,10 @@ async function AccountPage(
 
             <article id="account" class="glass account-dashboard-hero">
               <div class="account-dashboard-hero-main">
-                <div class="account-home-avatar account-dashboard-avatar">
+                <div
+                  class="account-home-avatar account-dashboard-avatar"
+                  data-initial={initialFor(displayName)}
+                >
                   {avatarUrl
                     ? (
                       <img
@@ -549,6 +552,7 @@ export function ApplicationsPanel(
             >
               <span
                 class="account-home-connection-mark"
+                data-initial={initialFor(connection.appName)}
                 aria-hidden="true"
               >
                 {connection.logoUri

@@ -38,7 +38,7 @@ const ACCOUNT = {
 
 Deno.test("developer layout reserves a separate column for app identity", async () => {
   const styles = await Deno.readTextFile(
-    new URL("../../../static/styles.css", import.meta.url),
+    new URL("../../../static/assets/pages.css", import.meta.url),
   );
   assertStringIncludes(
     styles,

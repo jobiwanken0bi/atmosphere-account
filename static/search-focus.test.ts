@@ -4,7 +4,7 @@ import {
 
 Deno.test("directory search focus follows the outer pill", async () => {
   const styles = await Deno.readTextFile(
-    new URL("./styles.css", import.meta.url),
+    new URL("./assets/pages.css", import.meta.url),
   );
   const outerFocusRule = styles.match(
     /\.explore-search-form:focus-within\s*\{([^}]+)\}/,

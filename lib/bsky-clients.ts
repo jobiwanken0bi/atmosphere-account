@@ -23,12 +23,7 @@ export interface BskyClient {
   domain: string;
   /** Short user-facing description for viewer preference pickers. */
   description?: string;
-  /**
-   * URL for the small button-icon. By default we route through Google's
-   * S2 favicon CDN so each client's real favicon comes through without
-   * us having to ship per-client artwork. A few entries (e.g. witchsky)
-   * override this with a locally-hosted asset.
-   */
+  /** Prefer the local mark when one ships with the site. */
   iconUrl: string;
   /** Returns the profile URL for a given handle on this client. */
   profileUrl: (handle: string) => string;
@@ -48,7 +43,7 @@ export const BSKY_CLIENTS: BskyClient[] = [
     name: "Bluesky",
     domain: "bsky.app",
     description: "Default Bluesky microblogging app",
-    iconUrl: faviconFor("bsky.app"),
+    iconUrl: "/atmosphere-app-icons/bluesky.jpg",
     profileUrl: profileUrlAt("bsky.app"),
   },
   {
@@ -56,7 +51,7 @@ export const BSKY_CLIENTS: BskyClient[] = [
     name: "Blacksky",
     domain: "blacksky.community",
     description: "Independent community-driven app",
-    iconUrl: faviconFor("blacksky.community"),
+    iconUrl: "/atmosphere-app-icons/blacksky.jpg",
     profileUrl: profileUrlAt("blacksky.community"),
   },
   {

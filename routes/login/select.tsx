@@ -493,7 +493,7 @@ export function LoginPickerPage(props: PickerPageProps) {
     <div id="page-top" class="login-picker-page">
       <main id="main-content" class="signin-page-section login-picker-section">
         <div class="container signin-page-container login-picker-container">
-          <p class="text-eyebrow">Account picker</p>
+          <p class="sr-only">Account picker</p>
           <h1
             class="text-section login-picker-title"
             aria-label="Login with Atmosphere"

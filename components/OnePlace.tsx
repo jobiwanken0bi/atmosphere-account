@@ -1,4 +1,4 @@
-import LottieSection from "./LottieSection.tsx";
+import AppWave from "./AppWave.tsx";
 import { useT } from "../i18n/mod.ts";
 import ContentVisualIcon, {
   type ContentVisualIconName,
@@ -17,38 +17,23 @@ const onePlaceIcons: ContentVisualIconName[] = [
 ];
 
 export default function OnePlace() {
-  const t = useT();
-
+  const t = useT().onePlace;
   return (
-    <section class="section-sm reveal">
-      <div class="container-narrow text-center">
-        <LottieSection />
-        <h2 class="text-section">{t.onePlace.heading}</h2>
-        <div class="divider" />
-        <p class="text-body mt-2">{t.onePlace.body}</p>
-        <p class="text-body-sm mt-3 hub-examples-label">
-          {t.onePlace.examplesLabel}
-        </p>
-        <div class="hub-visual">
-          {t.onePlace.items.map((item, index) => (
-            <span key={item} class="hub-tag">
-              <span class="hub-tag-icon">
-                <ContentVisualIcon
-                  name={onePlaceIcons[index] ?? "new"}
-                  class="hub-tag-icon-svg"
-                />
-              </span>
-              <span class="hub-tag-label">{item}</span>
-            </span>
-          ))}
-          <span class="hub-tag hub-tag-more">
-            <span class="hub-tag-icon">
-              <ContentVisualIcon name="new" class="hub-tag-icon-svg" />
-            </span>
-            <span class="hub-tag-label">{t.onePlace.moreTag}</span>
-          </span>
-        </div>
+    <section class="section one-place">
+      <div class="one-place-copy">
+        <h2 class="text-section">{t.heading}</h2>
+        <p class="text-body">{t.body}</p>
       </div>
+      <AppWave />
+      <div class="post-kinds">
+        {t.items.map((item, index) => (
+          <span key={item}>
+            <ContentVisualIcon name={onePlaceIcons[index] ?? "new"} /> {item}
+          </span>
+        ))}
+        <span>{t.moreTag}</span>
+      </div>
+      <p class="text-body-sm">{t.examplesLabel}</p>
     </section>
   );
 }

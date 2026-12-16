@@ -17,10 +17,10 @@ export default define.page(async function Home(ctx) {
   const accountCount = await getJazAccountCount({ waitForInitial: false });
   return (
     <div id="page-top">
-      <GlassClouds />
       <div class="content-layer">
         <Nav account={buildAccountMenuProps(ctx.state)} />
-        <main id="main-content">
+        <main class="landing" id="main-content">
+          <GlassClouds />
           <Hero />
           <WhatIsAtmosphere />
           <OnePlace />

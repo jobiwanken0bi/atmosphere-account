@@ -1,7 +1,7 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { atmosphereApps } from "./LottieSection.tsx";
+import { atmosphereApps } from "./AppWave.tsx";
 
-Deno.test("homepage orbit uses compact, complete icon assets", async () => {
+Deno.test("homepage app wave uses compact, complete icon assets", async () => {
   assertEquals(atmosphereApps.length, 24);
 
   for (const app of atmosphereApps) {

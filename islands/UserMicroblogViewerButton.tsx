@@ -266,7 +266,12 @@ export default function UserMicroblogViewerButton(
         <span class="account-microblog-viewer-separator" aria-hidden="true">
           :
         </span>
-        <span class="account-microblog-viewer-client" aria-hidden="true">
+        <span
+          class="account-microblog-viewer-client"
+          aria-hidden="true"
+          key={active.id}
+          data-initial={active.name[0]}
+        >
           <img
             src={active.iconUrl}
             alt=""
@@ -316,7 +321,11 @@ export default function UserMicroblogViewerButton(
                   disabled={saving.value}
                   onClick={() => savePreference(client.id)}
                 >
-                  <span class="account-microblog-viewer-option-icon">
+                  <span
+                    class="account-microblog-viewer-option-icon"
+                    aria-hidden="true"
+                    data-initial={client.name[0]}
+                  >
                     <img
                       src={client.iconUrl}
                       alt=""

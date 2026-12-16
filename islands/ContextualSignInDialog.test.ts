@@ -99,7 +99,7 @@ Deno.test("review login explains the action while keeping the shared product hea
 
 Deno.test("contextual dialog reuses the 44px branded close treatment", async () => {
   const css = await Deno.readTextFile(
-    new URL("../static/styles.css", import.meta.url),
+    new URL("../static/assets/pages.css", import.meta.url),
   );
   const closeRule = css.match(/\.auth-dialog-close\s*\{([^}]+)\}/)?.[1] ??
     "";

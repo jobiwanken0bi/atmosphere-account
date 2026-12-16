@@ -148,3 +148,15 @@ Deno.test("global static assets carry Fresh immutable-cache locks", () => {
     assertIncludes(html, `${path}?__frsh_c=`);
   }
 });
+
+Deno.test("the explainer and app routes request only their own CSS", () => {
+  const home = renderAppShell("/");
+  assertIncludes(home, "/assets/home.css?__frsh_c=");
+  assertOmits(home, "/assets/pages.css");
+  assertIncludes(home, "/assets/dm-sans-latin.woff2");
+  for (const route of ["/hosts", "/login/select", "/docs", "/account"]) {
+    const html = renderAppShell(route);
+    assertIncludes(html, "/assets/pages.css?__frsh_c=");
+    assertOmits(html, "/assets/home.css");
+  }
+});

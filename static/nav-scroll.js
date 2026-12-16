@@ -42,8 +42,44 @@ function scheduleScrollSync() {
 
 syncCurrentPage();
 syncScrollState();
-globalThis.addEventListener("scroll", scheduleScrollSync, { passive: true });
+if (document.getElementById("main-nav")?.dataset.scrollEffects !== "false") {
+  globalThis.addEventListener("scroll", scheduleScrollSync, { passive: true });
+}
 globalThis.addEventListener("pageshow", () => {
   syncCurrentPage();
   syncScrollState();
 });
+
+// Track the pointer only over the hero. Limit movement to a few pixels,
+// coalesce events and let CSS handle easing, with no idle animation loop.
+const sky = document.querySelector(".landing .cloud-layer");
+const moments = document.querySelector(".hero .moments");
+const hero = document.querySelector(".hero");
+if (sky && moments && hero) {
+  const layers = [sky, moments];
+  const motion = globalThis.matchMedia(
+    "(prefers-reduced-motion: no-preference) and (pointer: fine)",
+  );
+  let frame = 0;
+  const clear = () => {
+    globalThis.cancelAnimationFrame(frame);
+    for (const layer of layers) {
+      layer.style.removeProperty("--x");
+      layer.style.removeProperty("--y");
+    }
+  };
+  hero.addEventListener("pointermove", (event) => {
+    if (!motion.matches || event.pointerType === "touch") return;
+    globalThis.cancelAnimationFrame(frame);
+    frame = globalThis.requestAnimationFrame(() => {
+      const x = event.clientX / globalThis.innerWidth - 0.5;
+      const y = event.clientY / globalThis.innerHeight - 0.5;
+      for (const layer of layers) {
+        layer.style.setProperty("--x", String(Math.round(x * 28)) + "px");
+        layer.style.setProperty("--y", String(Math.round(y * 24)) + "px");
+      }
+    });
+  }, { passive: true });
+  hero.addEventListener("pointerleave", clear);
+  motion.addEventListener("change", clear);
+}

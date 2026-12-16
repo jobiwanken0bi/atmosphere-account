@@ -341,7 +341,9 @@ export default function SignInForm(
             ))}
             <div class="signin-form-preview-wrap">
               <label
-                class={rich ? "sr-only" : "signin-form-label"}
+                class={loginSelectionContinuation
+                  ? "sr-only"
+                  : "signin-form-label"}
                 for={handleId}
               >
                 {rich ? "Atmosphere handle" : t.signin.signInLabel}
@@ -365,7 +367,9 @@ export default function SignInForm(
                     required
                     value={initialHandle ?? ""}
                     readOnly={lockInitialHandle}
-                    placeholder={rich
+                    placeholder={loginSelectionContinuation
+                      ? "Handle"
+                      : rich
                       ? "your-handle.example"
                       : t.signin.handlePlaceholder}
                     class="signin-form-input"
@@ -474,6 +478,7 @@ function CreateAccountHostChooser(
   const [error, setError] = useState(!!initialError);
   const [retryKey, setRetryKey] = useState(0);
   const firstHostSearch = useRef(true);
+  const searchInput = useRef<HTMLInputElement>(null);
   const filterMenuRef = useRef<HTMLDetailsElement>(null);
 
   useEffect(() => {
@@ -586,7 +591,8 @@ function CreateAccountHostChooser(
             type="search"
             value={query}
             onInput={(event) => setQuery(event.currentTarget.value)}
-            placeholder="Search name, domain, description, or location…"
+            ref={searchInput}
+            placeholder={t.query}
             autocomplete="off"
           />
         </label>
@@ -674,7 +680,32 @@ function CreateAccountHostChooser(
       <div class="signin-host-list" aria-busy={loading ? "true" : "false"}>
         {!loading && !error && hosts.length === 0 && (
           <div class="signin-host-empty">
-            No account hosts match those filters.
+            {query.trim() || signupFilter !== "all"
+              ? (
+                <>
+                  <p>{t.empty}</p>
+                  <button
+                    class="signin-host-retry"
+                    type="button"
+                    onClick={() => {
+                      setQuery("");
+                      setSignupFilter("all");
+                      setDraftSignupFilter("all");
+                      searchInput.current?.focus();
+                    }}
+                  >
+                    {t.reset}
+                  </button>
+                </>
+              )
+              : (
+                <>
+                  <p>{t.noOptions}</p>
+                  <a href="/hosts" target="_blank" rel="noopener noreferrer">
+                    {t.browseHosts} ↗
+                  </a>
+                </>
+              )}
           </div>
         )}
         {hosts.map((host) => {

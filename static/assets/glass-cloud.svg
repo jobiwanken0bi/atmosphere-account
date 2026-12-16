@@ -1,0 +1,109 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  xmlns:xlink="http://www.w3.org/1999/xlink"
+  viewBox="-32 -28 609 406"
+  fill="none"
+>
+  <defs>
+    <!-- Keep the original Atmosphere cloud silhouette at every size. -->
+    <path
+      id="cloud"
+      d="M430.377 323.959C431.455 323.986 432.536 324 433.621 324C495.134 324 545 279.795 545 225.266C545 172.442 498.203 129.307 439.355 126.661C424.209 88.0793 382.821 60.3905 334.137 60.3905C326.999 60.3905 320.017 60.9858 313.253 62.1233C296.847 25.72 256.703 0 209.782 0C148.269 0 98.4028 44.2046 98.4028 98.7337C98.4028 108.487 99.9982 117.911 102.97 126.81C45.3852 130.62 0 173.245 0 225.266C0 279.795 49.8661 324 111.379 324H430.377Z"
+    />
+    <clipPath id="lens"><use xlink:href="#cloud" /></clipPath>
+    <linearGradient id="tint" x2=".19" y2="1">
+      <stop stop-color="#e7fdff" stop-opacity=".6" />
+      <stop offset=".36" stop-color="#84cbff" stop-opacity=".38" />
+      <stop offset=".72" stop-color="#90beff" stop-opacity=".36" />
+      <stop offset=".92" stop-color="#d7f1ff" stop-opacity=".45" />
+      <stop offset="1" stop-color="#e8fdff" stop-opacity=".82" />
+    </linearGradient>
+    <linearGradient id="edge" x1=".32" y1="0" x2=".53" y2="1">
+      <stop stop-color="#fff" />
+      <stop offset=".29" stop-color="#f6ffff" stop-opacity=".92" />
+      <stop offset=".6" stop-color="#e3faff" stop-opacity=".48" />
+      <stop offset=".89" stop-color="#f8ffff" stop-opacity=".84" />
+      <stop offset="1" stop-color="#f3ffff" stop-opacity=".61" />
+    </linearGradient>
+    <linearGradient id="sheen" x1=".05" x2=".96" y1=".16" y2=".62">
+      <stop stop-color="#f6ffff" />
+      <stop offset=".34" stop-color="#fff" stop-opacity=".03" />
+      <stop offset=".62" stop-color="#a7dcff" stop-opacity=".14" />
+      <stop offset=".86" stop-color="#e5e4ff" stop-opacity=".53" />
+      <stop offset="1" stop-color="#fff" stop-opacity=".95" />
+    </linearGradient>
+    <radialGradient id="glint" cx=".26" cy=".06" r=".84">
+      <stop stop-color="white" stop-opacity=".66" />
+      <stop offset=".35" stop-color="white" stop-opacity=".18" />
+      <stop offset="1" stop-color="white" stop-opacity="0" />
+    </radialGradient>
+    <filter id="frost" color-interpolation-filters="sRGB">
+      <feGaussianBlur stdDeviation="13" />
+    </filter>
+    <filter id="rim" color-interpolation-filters="sRGB">
+      <feGaussianBlur stdDeviation="3.5" />
+    </filter>
+  </defs>
+  <use
+    xlink:href="#cloud"
+    transform="translate(0 17)"
+    stroke="#4277e0"
+    stroke-opacity=".17"
+    stroke-width="13"
+    filter="url(#frost)"
+  />
+  <g clip-path="url(#lens)">
+    <use xlink:href="#cloud" fill="url(#tint)" />
+    <use
+      xlink:href="#cloud"
+      transform="translate(0 13)"
+      stroke="url(#edge)"
+      stroke-width="36"
+      opacity=".7"
+      filter="url(#frost)"
+    />
+    <use
+      xlink:href="#cloud"
+      stroke="url(#sheen)"
+      stroke-width="28"
+      filter="url(#frost)"
+    />
+    <use
+      xlink:href="#cloud"
+      transform="translate(2 -5)"
+      stroke="#609dff"
+      stroke-opacity=".34"
+      stroke-width="14"
+      filter="url(#rim)"
+    />
+    <use
+      xlink:href="#cloud"
+      stroke="url(#edge)"
+      stroke-width="12"
+      filter="url(#rim)"
+    />
+    <use
+      xlink:href="#cloud"
+      stroke="url(#sheen)"
+      stroke-width="9"
+      opacity=".55"
+    />
+    <ellipse
+      cx="244"
+      cy="34"
+      rx="235"
+      ry="121"
+      fill="url(#glint)"
+      transform="rotate(-17 244 34)"
+    />
+    <path
+      d="M23 214C26 188 46 159 83 151M129 79C136 43 181 14 217 17M334 79C366 78 390 91 404 108"
+      stroke="#fff"
+      stroke-opacity=".56"
+      stroke-width="6"
+      stroke-linecap="round"
+      filter="url(#rim)"
+    />
+  </g>
+  <use xlink:href="#cloud" stroke="url(#edge)" stroke-width="3" />
+</svg>

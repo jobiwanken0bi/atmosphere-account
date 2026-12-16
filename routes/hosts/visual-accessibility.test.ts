@@ -46,7 +46,9 @@ Deno.test("host detail summary keeps host identity separate from PDS handle endi
 Deno.test("host preview cards always show compact account counts", async () => {
   const [source, styles] = await Promise.all([
     Deno.readTextFile(new URL("../hosts.tsx", import.meta.url)),
-    Deno.readTextFile(new URL("../../static/styles.css", import.meta.url)),
+    Deno.readTextFile(
+      new URL("../../static/assets/pages.css", import.meta.url),
+    ),
   ]);
 
   assertStringIncludes(source, "{compactAccountCount}");
@@ -60,7 +62,9 @@ Deno.test("host preview cards always show compact account counts", async () => {
 Deno.test("host detail orders primary actions before related profiles", async () => {
   const [hostSource, styles] = await Promise.all([
     Deno.readTextFile(new URL("./[host].tsx", import.meta.url)),
-    Deno.readTextFile(new URL("../../static/styles.css", import.meta.url)),
+    Deno.readTextFile(
+      new URL("../../static/assets/pages.css", import.meta.url),
+    ),
   ]);
 
   const signup = hostSource.indexOf("{canOfferSignup && (");
@@ -85,7 +89,9 @@ Deno.test("host management uses site-specific copy and labelled controls", async
       Deno.readTextFile(
         new URL("../../islands/HostProfileSaveButton.tsx", import.meta.url),
       ),
-      Deno.readTextFile(new URL("../../static/styles.css", import.meta.url)),
+      Deno.readTextFile(
+        new URL("../../static/assets/pages.css", import.meta.url),
+      ),
     ]);
 
   assertStringIncludes(manageSource, 'id="main-content"');
@@ -303,7 +309,7 @@ Deno.test("email-derived managers see pending DNS recovery", async () => {
 
 Deno.test("host claim methods and recovery keep dark-phase contrast", async () => {
   const styles = await Deno.readTextFile(
-    new URL("../../static/styles.css", import.meta.url),
+    new URL("../../static/assets/pages.css", import.meta.url),
   );
   for (
     const selector of [
@@ -331,7 +337,7 @@ Deno.test("a success notice does not replace an available host backlink", async 
 
 Deno.test("host and owner controls retain phone-sized targets and padding", async () => {
   const styles = await Deno.readTextFile(
-    new URL("../../static/styles.css", import.meta.url),
+    new URL("../../static/assets/pages.css", import.meta.url),
   );
 
   for (
@@ -360,7 +366,7 @@ Deno.test("host and owner controls retain phone-sized targets and padding", asyn
 
 Deno.test("host summary cards contain long domains", async () => {
   const styles = await Deno.readTextFile(
-    new URL("../../static/styles.css", import.meta.url),
+    new URL("../../static/assets/pages.css", import.meta.url),
   );
   const contentRule = styles.match(
     /\.host-detail-choice-card > div\s*\{([^}]+)\}/,

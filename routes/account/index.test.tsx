@@ -148,7 +148,7 @@ Deno.test("account home owns one main landmark and uses the selected microblog v
 
 Deno.test("account controls keep visible danger treatment and 44px targets", async () => {
   const styles = await Deno.readTextFile(
-    new URL("../../static/styles.css", import.meta.url),
+    new URL("../../static/assets/pages.css", import.meta.url),
   );
   assertStringIncludes(styles, ".account-dashboard-mini-button--danger {");
   assertStringIncludes(
@@ -189,7 +189,7 @@ Deno.test("account identity avatar aligns with the full identity summary", async
     new URL("./index.tsx", import.meta.url),
   );
   const styles = await Deno.readTextFile(
-    new URL("../../static/styles.css", import.meta.url),
+    new URL("../../static/assets/pages.css", import.meta.url),
   );
 
   assertStringIncludes(source, 'class="account-dashboard-identity-summary"');

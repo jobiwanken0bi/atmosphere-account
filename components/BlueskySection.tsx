@@ -1,5 +1,5 @@
 import { useT } from "../i18n/mod.ts";
-import HostHandleDemo from "../islands/HostHandleDemo.tsx";
+import HostHandleDemo from "./HostHandleDemo.tsx";
 
 export default function BlueskySection() {
   const t = useT();
@@ -27,15 +27,19 @@ export default function BlueskySection() {
   );
 
   return (
-    <section class="section reveal">
+    <section class="section providers">
+      <img
+        src="/assets/clouds.avif"
+        width="1392"
+        height="928"
+        loading="lazy"
+        alt=""
+        class="host-sky"
+      />
       <div class="container">
         <div class="text-center">
           <h2 class="text-section">{t.providers.heading}</h2>
-          <div class="divider" />
-          <p
-            class="text-body mt-2"
-            style={{ maxWidth: "640px", margin: "1rem auto 0" }}
-          >
+          <p class="text-body provider-intro">
             {t.providers.intro()}
           </p>
         </div>
@@ -60,9 +64,9 @@ export default function BlueskySection() {
                 <rect x="2" y="3" width="20" height="18" rx="2" />
                 <path d="M6 8h12M8 12h5M8 16h8" />
               </svg>
-              <span class="provider-name font-mono">
+              <h3 class="provider-name">
                 {t.providers.apps.name}
-              </span>
+              </h3>
             </div>
             <p class="text-body-sm">{t.providers.apps.body(blueskyLink)}</p>
           </div>
@@ -78,15 +82,16 @@ export default function BlueskySection() {
                 stroke-width="1.5"
                 stroke-linecap="round"
                 stroke-linejoin="round"
+                aria-hidden="true"
               >
                 <rect x="3" y="3" width="7" height="7" rx="1" />
                 <rect x="14" y="3" width="7" height="7" rx="1" />
                 <rect x="14" y="14" width="7" height="7" rx="1" />
                 <rect x="3" y="14" width="7" height="7" rx="1" />
               </svg>
-              <span class="provider-name font-mono">
+              <h3 class="provider-name">
                 {t.providers.independent.name}
-              </span>
+              </h3>
             </div>
             <p class="text-body-sm">{t.providers.independent.body}</p>
           </div>
@@ -102,14 +107,15 @@ export default function BlueskySection() {
                 stroke-width="1.5"
                 stroke-linecap="round"
                 stroke-linejoin="round"
+                aria-hidden="true"
               >
                 <path d="M12 2L2 7l10 5 10-5-10-5z" />
                 <path d="M2 17l10 5 10-5" />
                 <path d="M2 12l10 5 10-5" />
               </svg>
-              <span class="provider-name font-mono">
+              <h3 class="provider-name">
                 {t.providers.selfHost.name}
-              </span>
+              </h3>
             </div>
             <p class="text-body-sm">{t.providers.selfHost.body}</p>
           </div>
@@ -121,21 +127,10 @@ export default function BlueskySection() {
             <p class="text-body-sm">{handleExplainer.body}</p>
           </div>
 
-          <HostHandleDemo
-            examples={handleExplainer.examples}
-            demoAriaLabel={handleExplainer.demoAriaLabel}
-            demoButton={handleExplainer.demoButton}
-          />
+          <HostHandleDemo />
         </div>
 
-        <p
-          class="text-body-sm text-center mt-3"
-          style={{
-            maxWidth: "520px",
-            margin: "1.5rem auto 0",
-            fontStyle: "italic",
-          }}
-        >
+        <p class="text-body-sm provider-note">
           {t.providers.footnote}
         </p>
         <div class="home-section-cta-row">

@@ -1,182 +1,78 @@
 import { useT } from "../i18n/mod.ts";
-import ContentVisualIcon, {
-  type ContentVisualIconName,
-} from "./icons/ContentVisualIcon.tsx";
-
-/** Icons paired by index with crossPollination.contentTypes (last = open-ended). */
-const contentTypeIcons: ContentVisualIconName[] = [
-  "blog",
-  "photo",
-  "music",
-  "video",
-  "calendar",
-  "review",
-  "post",
-  "like",
-  "comment",
-  "list",
-  "new",
-];
-
-/** Icons paired by index with crossPollination.destinations (last = open-ended). */
-const destinationIcons: ContentVisualIconName[] = [
-  "feed",
-  "gallery",
-  "profile",
-  "player",
-  "calendar",
-  "reader",
-  "people",
-  "music",
-  "feed",
-  "app",
-];
-
-type Chip = { label: string; icon: ContentVisualIconName; open: boolean };
-
-function buildChips(
-  labels: readonly string[],
-  icons: ContentVisualIconName[],
-): Chip[] {
-  return labels.map((label, i) => ({
-    label,
-    icon: icons[i] ?? "new",
-    // The final example in each list is the open-ended "anything / not yet built" one.
-    open: i === labels.length - 1,
-  }));
-}
-
-/** A single scrolling rail. The chip list is rendered twice so the vertical
- *  marquee can loop seamlessly, and the viewport is masked top + bottom so the
- *  types dissolve into the sky — the stream reads as effectively infinite. */
-function FlowRail(
-  { chips, side, label }: {
-    chips: Chip[];
-    side: "left" | "right";
-    label: string;
-  },
-) {
-  const track = [...chips, ...chips];
-  return (
-    <div class={`flow-rail flow-rail-${side}`}>
-      <div class="flow-rail-label font-mono">{label}</div>
-      <div class="flow-rail-viewport">
-        <div class="flow-rail-track">
-          {track.map((chip, i) => (
-            <div
-              key={`${side}-${i}`}
-              class={`flow-chip glass-subtle flow-chip-${side}${
-                chip.open ? " flow-chip-open" : ""
-              }`}
-              // The duplicated half is a pure visual echo of the first.
-              aria-hidden="true"
-            >
-              <span class="flow-chip-icon">
-                <ContentVisualIcon
-                  name={chip.icon}
-                  class="flow-chip-icon-svg"
-                />
-              </span>
-              <span class="flow-chip-label">{chip.label}</span>
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/** A conduit of light particles flowing left → right between a rail and the hub. */
-function FlowConduit({ side }: { side: "left" | "right" }) {
-  return (
-    <div class={`flow-conduit flow-conduit-${side}`} aria-hidden="true">
-      {[0, 1, 2, 3].map((i) => (
-        <span
-          key={i}
-          class="flow-particle"
-          style={{ animationDelay: `${i * 0.6}s` }}
-        />
-      ))}
-    </div>
-  );
-}
+import { Photo, Reactions, Status } from "./SocialMoments.tsx";
+import ContentVisualIcon from "./icons/ContentVisualIcon.tsx";
 
 export default function CrossPollination() {
-  const t = useT();
-  const createChips = buildChips(
-    t.crossPollination.contentTypes,
-    contentTypeIcons,
-  );
-  const appearChips = buildChips(
-    t.crossPollination.destinations,
-    destinationIcons,
-  );
-
+  const { social, crossPollination: t } = useT();
+  const views = [
+    { name: "feed", icon: "feed", label: social.feed },
+    { name: "album", icon: "gallery", label: social.photos },
+    { name: "journal", icon: "blog", label: social.journal },
+  ] as const;
   return (
-    <section class="section reveal">
-      <div class="container">
-        <div class="text-center">
-          <h2 class="text-section">{t.crossPollination.heading}</h2>
-          <div class="divider" />
-          <p
-            class="text-body mt-2"
-            style={{ maxWidth: "640px", margin: "1rem auto 0" }}
-          >
-            {t.crossPollination.intro}
-          </p>
-        </div>
-
-        {
-          /* Animated flow. Decorative — described for assistive tech by the
-            visually-hidden summary that follows. */
-        }
-        <div
-          class="flow-stage"
-          role="img"
-          aria-label={t.crossPollination.ariaLabel}
-        >
-          <FlowRail
-            chips={createChips}
-            side="left"
-            label={t.crossPollination.youCreate}
-          />
-
-          <div class="flow-core" aria-hidden="true">
-            <FlowConduit side="left" />
-            <div class="flow-hub glass">
-              <span class="flow-hub-glow" />
-              <img
-                src="/union.svg"
-                alt=""
-                width="36"
-                height="36"
-                class="flow-hub-logo"
-              />
-              <span class="flow-hub-label font-mono">
-                {t.crossPollination.hubLabel}
-              </span>
-            </div>
-            <FlowConduit side="right" />
-          </div>
-
-          <FlowRail
-            chips={appearChips}
-            side="right"
-            label={t.crossPollination.itAppearsIn}
-          />
-        </div>
-
-        <p
-          class="text-body-sm text-center mt-3"
-          style={{
-            maxWidth: "520px",
-            margin: "1.5rem auto 0",
-            fontStyle: "italic",
-          }}
-        >
-          {t.crossPollination.footnote}
-        </p>
+    <section class="section flow-section">
+      <div class="flow-story">
+        <h2 class="text-section">{t.heading}</h2>
+        <p class="text-body">{t.intro}</p>
+        <p class="text-body-sm">{t.footnote}</p>
       </div>
+      {
+        /* Native radios let keyboard and touch users change the view before
+          scripts load. They never create a post or contact a real app. */
+      }
+      <fieldset class="post-preview">
+        <legend>{social.views}</legend>
+        <div class="view-choices">
+          {views.map(({ name, icon, label }, i) => (
+            <label key={name}>
+              <input
+                type="radio"
+                name="post-view"
+                value={name}
+                checked={i === 0}
+              />
+              <ContentVisualIcon name={icon} />
+              {label}
+            </label>
+          ))}
+        </div>
+        <div class="post-screen">
+          <div class="post-feed">
+            <Status />
+            <span>{social.caption}</span>
+            <div role="img" aria-label={social.photoAlt}>
+              <Photo scene="surf" />
+            </div>
+            <Reactions />
+            <span class="post-reply">
+              <Photo scene="cat" />
+              {social.reply}
+            </span>
+          </div>
+          <div class="post-album">
+            <strong>{social.album}</strong>
+            <Status />
+            <div class="album-grid">
+              <div role="img" aria-label={social.photoAlt}>
+                <Photo scene="surf" />
+              </div>
+              <Photo scene="dog" />
+              <Photo scene="flowers" />
+              <Photo scene="show" />
+              <Photo scene="portrait" />
+              <Photo scene="cat" />
+            </div>
+          </div>
+          <div class="post-journal">
+            <strong>{social.title}</strong>
+            <Status />
+            <div role="img" aria-label={social.photoAlt}>
+              <Photo scene="surf" />
+            </div>
+            <span>{social.caption}</span>
+          </div>
+        </div>
+      </fieldset>
     </section>
   );
 }

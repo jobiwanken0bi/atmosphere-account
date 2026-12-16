@@ -33,9 +33,11 @@ function fallbackCopyText(text) {
   textarea.style.top = "0";
   document.body.append(textarea);
   textarea.select();
-  const ok = document.execCommand("copy");
-  textarea.remove();
-  if (!ok) throw new Error("copy command failed");
+  try {
+    if (!document.execCommand("copy")) throw new Error("copy command failed");
+  } finally {
+    textarea.remove();
+  }
 }
 
 function selectCode(code) {
@@ -47,14 +49,24 @@ function selectCode(code) {
   selection.addRange(range);
 }
 
+const copyTimers = new WeakMap();
+
 function setCopyState(button, label, copied) {
-  const previous = button.textContent || "Copy";
+  const status = button.parentElement.querySelector("[data-docs-copy-status]");
+  clearTimeout(copyTimers.get(button));
   button.textContent = label;
+  if (status) status.textContent = label;
   if (copied) button.setAttribute("data-copied", "true");
-  setTimeout(() => {
-    button.textContent = previous;
-    button.removeAttribute("data-copied");
-  }, 1400);
+  else button.removeAttribute("data-copied");
+  copyTimers.set(
+    button,
+    setTimeout(() => {
+      button.textContent = "Copy";
+      if (status) status.textContent = "";
+      button.removeAttribute("data-copied");
+      copyTimers.delete(button);
+    }, 1400),
+  );
 }
 
 function initTocScrollSpy() {
@@ -121,11 +133,12 @@ function initTocScrollSpy() {
 function initTocDisclosure() {
   const toc = document.querySelector("details.docs-toc");
   if (!toc) return;
-  // On narrow screens the TOC sits above the content as a disclosure — start
-  // it collapsed so it doesn't push the article down. It stays open on desktop.
-  if (globalThis.matchMedia("(max-width: 1120px)").matches) {
-    toc.removeAttribute("open");
+  const compact = globalThis.matchMedia("(max-width: 1120px)");
+  function updateLayout() {
+    toc.open = !compact.matches;
   }
+  compact.addEventListener("change", updateLayout);
+  updateLayout();
 }
 
 function initDocsNavPosition() {
@@ -133,14 +146,40 @@ function initDocsNavPosition() {
   const active = nav?.querySelector("a.is-active");
   if (!nav || !active) return;
 
+  const controls = document.querySelector(".docs-rail-controls");
+  const buttons = controls?.querySelectorAll("[data-docs-scroll]") ?? [];
+  const motion = globalThis.matchMedia("(prefers-reduced-motion: reduce)");
+
+  function updateControls() {
+    if (!controls) return;
+    const end = nav.scrollWidth - nav.clientWidth;
+    controls.hidden = end <= 1;
+    for (const button of buttons) {
+      button.disabled = Number(button.dataset.docsScroll) < 0
+        ? nav.scrollLeft <= 1
+        : nav.scrollLeft >= end - 1;
+    }
+  }
+
+  for (const button of buttons) {
+    button.addEventListener("click", () => {
+      nav.scrollBy({
+        left: Number(button.dataset.docsScroll) * nav.clientWidth * 0.8,
+        behavior: motion.matches ? "instant" : "smooth",
+      });
+    });
+  }
+  nav.addEventListener("scroll", updateControls, { passive: true });
+
   function scrollActiveIntoView() {
+    updateControls();
     const sidebar = nav.closest(".docs-sidebar");
     if (sidebar && sidebar.scrollHeight > sidebar.clientHeight) {
       const box = sidebar.getBoundingClientRect();
       const item = active.getBoundingClientRect();
       if (item.top < box.top) sidebar.scrollTop += item.top - box.top;
       else if (item.bottom > box.bottom) {
-        sidebar.scrollTop += item.bottom - box.bottom;
+        sidebar.scrollTop += Math.ceil(item.bottom - box.bottom) + 4;
       }
     }
     if (nav.scrollWidth <= nav.clientWidth) return;
@@ -154,6 +193,7 @@ function initDocsNavPosition() {
   }
 
   requestAnimationFrame(scrollActiveIntoView);
+  document.fonts?.ready.then(scrollActiveIntoView);
   globalThis.addEventListener("resize", () => {
     requestAnimationFrame(scrollActiveIntoView);
   });

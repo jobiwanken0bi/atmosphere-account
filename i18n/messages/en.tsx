@@ -25,6 +25,7 @@ const en = {
   },
 
   nav: {
+    skip: "Skip to main content",
     logoAlt: "Atmosphere",
     brand: "Atmosphere",
     explore: "Apps",
@@ -62,13 +63,41 @@ const en = {
   },
 
   hero: {
+    learn: "How it works",
     eyebrow: "Atmosphere Account",
     headline: (): VNode => (
       <>
-        The last social account <br />you’ll ever need.
+        The last social account <br />
+        <em>you’ll ever need.</em>
       </>
     ),
     subhead: "One account for all your apps. Yours to keep, wherever you go.",
+  },
+
+  social: {
+    name: "You",
+    handle: "@you.bsky.social",
+    playing: "On repeat",
+    track: "Late Checkout",
+    found: "found you here too!",
+    hi: "heyyy ✌︎",
+    post: "i miss when the internet felt like this",
+    caption: "last wave of the day",
+    followed: "3 new followers",
+    bio: "taking photos, making playlists, saying hi to dogs.",
+    following: "Following",
+    followers: "Followers",
+    domain: "@you.com",
+    mention: "nice shot",
+    photos: "Photos",
+    feed: "Feed",
+    journal: "Journal",
+    photoAlt: "A surfer catching a turquoise wave at sunset.",
+    views: "Preview the same post in different apps",
+    album: "Summer on film",
+    title: "One more before dark",
+    reply: "that sky!!",
+    shared: "Shared a photo",
   },
 
   whatIs: {
@@ -194,14 +223,12 @@ const en = {
       eyebrow: "Your handle travels with you",
       body:
         "By default, your handle ends with your account host, like @you.bsky.social or @you.sprk.so. If you have your own domain, you can use that instead, like @you.com.",
-      demoButton: "Login with Atmosphere",
-      demoAriaLabel:
-        "Animated examples of handles on different account hosts and a custom domain",
+      preview: "Try a different handle",
       examples: [
         { label: "Bluesky handle", prefix: "you.", suffix: "bsky.social" },
         { label: "Blacksky handle", prefix: "you.", suffix: "blacksky.app" },
         {
-          label: "Selfhosted handle",
+          label: "Self-hosted handle",
           prefix: "you.",
           suffix: "selfhosted.social",
         },
@@ -213,12 +240,22 @@ const en = {
   },
 
   accountHostChooser: {
+    reset: "Clear search and filters",
+    empty: "No account hosts match those filters.",
+    noOptions: "No signup options are available here right now.",
+    browseHosts: "Browse account hosts",
+    query: "Search account hosts…",
     aboutHost: (name: string): string => `About ${name}`,
     closeDetails: "Close host details",
     continueLabel: "Continue",
   },
 
   hostsDirectory: {
+    applied: "Active filters",
+    remove: (label: string) => `Remove ${label}`,
+    clearFilters: "Clear all",
+    openOnly: "Show open signup",
+    retry: "Try again",
     metaTitle: "Account hosts",
     metaDescription: "Where your account lives.",
     eyebrow: "Account hosts",
@@ -285,37 +322,6 @@ const en = {
   crossPollination: {
     heading: "Post once, show everywhere.",
     intro: "Your content flows freely across every app in the Atmosphere.",
-    youCreate: "You create",
-    itAppearsIn: "It appears in",
-    contentTypes: [
-      "Blog posts",
-      "Photos",
-      "Music",
-      "Videos",
-      "Events",
-      "Reviews",
-      "Status posts",
-      "Likes",
-      "Comments",
-      "Lists",
-      "Anything new",
-    ],
-    destinations: [
-      "Social feeds",
-      "Galleries",
-      "Profiles",
-      "Players",
-      "Calendars",
-      "Readers",
-      "Communities",
-      "Playlists",
-      "Timelines",
-      "Apps not yet built",
-    ],
-    hubLabel: "Your Atmosphere Account",
-    hubLogoAlt: "Atmosphere",
-    ariaLabel:
-      "Animation: the content you create — blog posts, photos, music, videos, events, reviews and more — flows through your one Atmosphere account and appears across every kind of app, from social feeds and galleries to players, calendars, readers, and apps not yet built.",
     footnote:
       "These are just examples. The Atmosphere is open — any app can create and surface any kind of content. The possibilities grow with every new app that joins.",
   },
@@ -430,7 +436,8 @@ const en = {
 
   lottie: {
     logoAlt: "Atmosphere logo",
-    networkAlt: "Atmosphere logo surrounded by app icons",
+    networkAlt:
+      "The Atmosphere connects apps like Bluesky, Spark, Leaflet and Tangled",
     exploreApps: "Explore apps on ATStore",
   },
 

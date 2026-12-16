@@ -69,7 +69,7 @@ Deno.test("host settings show only owned hosts and optional local login identity
 
 Deno.test("managed profile card actions align as full touch targets", async () => {
   const styles = await Deno.readTextFile(
-    new URL("../../static/styles.css", import.meta.url),
+    new URL("../../static/assets/pages.css", import.meta.url),
   );
   assertStringIncludes(
     styles,

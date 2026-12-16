@@ -1,3 +1,6 @@
+import DirectoryFilters, {
+  type FilterLink,
+} from "../components/HostFilters.tsx";
 import { define } from "../utils.ts";
 import Nav from "../components/Nav.tsx";
 import Footer from "../components/Footer.tsx";
@@ -46,6 +49,43 @@ export default define.page(async function HostsPage(ctx) {
   const { hosts: visibleHosts } = result;
   const pageCount = Math.max(1, Math.ceil(result.total / result.pageSize));
   const directoryReturnTo = hostDirectoryHref(input, result.page);
+  const filters: FilterLink[] = [];
+  if (input.query) {
+    filters.push({
+      label: input.query,
+      href: hostDirectoryHref({ ...input, query: "" }, 1),
+    });
+  }
+  if (input.signupStatus !== "all") {
+    filters.push({
+      label: input.signupStatus === "open"
+        ? copy.signupOpen
+        : copy.signupInvite,
+      href: hostDirectoryHref({ ...input, signupStatus: "all" }, 1),
+    });
+  }
+  if (input.verificationStatus !== "all") {
+    filters.push({
+      label: input.verificationStatus === "verified"
+        ? copy.verificationVerified
+        : input.verificationStatus === "claimed"
+        ? copy.verificationClaimed
+        : copy.verificationObserved,
+      href: hostDirectoryHref({ ...input, verificationStatus: "all" }, 1),
+    });
+  }
+  if (input.sort !== DEFAULT_ACCOUNT_HOST_SORT) {
+    filters.push({
+      label: input.sort === "name"
+        ? copy.sortName
+        : input.sort === "recent"
+        ? copy.sortRecent
+        : input.sort === "accounts"
+        ? copy.sortAccounts
+        : copy.sortRecommended,
+      href: hostDirectoryHref({ ...input, sort: DEFAULT_ACCOUNT_HOST_SORT }, 1),
+    });
+  }
   const account = buildAccountMenuProps(ctx.state);
   return (
     <div id="page-top">
@@ -71,6 +111,19 @@ export default define.page(async function HostsPage(ctx) {
                 role="search"
               >
                 <div class="explore-search-form hosts-search-query">
+                  <svg
+                    aria-hidden="true"
+                    width="19"
+                    height="19"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.9"
+                    stroke-linecap="round"
+                  >
+                    <circle cx="10.5" cy="10.5" r="7.25" />
+                    <path d="m16 16 5 5" />
+                  </svg>
                   <label class="visually-hidden" for="hosts-search-input">
                     {copy.searchLabel}
                   </label>
@@ -212,11 +265,23 @@ export default define.page(async function HostsPage(ctx) {
               </form>
             </div>
 
-            <div class="hosts-directory-summary">
-              <p>
-                <strong>{copy.count(result.total)}</strong>
-              </p>
-            </div>
+            <DirectoryFilters filters={filters} resetHref="/hosts" />
+            {!loadFailed && (
+              <div class="directory-results">
+                <h2>{copy.count(result.total)}</h2>
+                {input.signupStatus !== "open" && (
+                  <a
+                    class="directory-shortcut"
+                    href={hostDirectoryHref(
+                      { ...input, signupStatus: "open" },
+                      1,
+                    )}
+                  >
+                    {copy.openOnly}
+                  </a>
+                )}
+              </div>
+            )}
 
             {visibleHosts.length === 0
               ? (
@@ -228,6 +293,14 @@ export default define.page(async function HostsPage(ctx) {
                       ? copy.noQueryMatch(input.query)
                       : copy.noFilterMatch}
                   </p>
+                  {loadFailed && (
+                    <a
+                      class="nav-btn nav-btn-glass mt-2"
+                      href={directoryReturnTo}
+                    >
+                      {copy.retry}
+                    </a>
+                  )}
                 </div>
               )
               : (
@@ -483,14 +556,29 @@ function HostCard(
       <div class="host-card-footer">
         <div class="host-card-tags" aria-label={copy.factsLabel}>
           <span>{friendly.location}</span>
-          <span>{friendly.signupLabel}</span>
+          <span data-signup={host.signupStatus}>{friendly.signupLabel}</span>
           {hostHasCurrentConformance(host) && (
             <span class="host-card-conformance">
               {copy.compatibilityChecked}
             </span>
           )}
         </div>
-        <span class="host-card-view">{copy.view}</span>
+        <span class="host-card-view">
+          {copy.view}
+          <svg
+            aria-hidden="true"
+            width="13"
+            height="13"
+            viewBox="0 0 16 16"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M3 8h10m-4-4 4 4-4 4" />
+          </svg>
+        </span>
       </div>
     </a>
   );
