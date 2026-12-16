@@ -105,7 +105,7 @@ export function HeroMoments() {
         <i />
         <i />
       </span>
-      <span class="moment mood">✳</span>
+      <span class="moment pocket-phone" data-sticker />
     </div>
   );
 }

@@ -31,6 +31,9 @@ function Profile() {
           <Photo scene="flowers" />
         </div>
       </div>
+      <span class="morpho" data-sticker>
+        <i />
+      </span>
       <span class="chat profile-sticker">{t.shared} ✨</span>
     </div>
   );

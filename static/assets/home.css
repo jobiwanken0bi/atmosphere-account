@@ -511,17 +511,130 @@
   height: 0.53em;
   color: #738095;
 }
-.mood {
-  font-size: 4.6em;
-  line-height: 1;
-  left: 5%;
-  bottom: 34%;
-  color: #ffac16;
-  --tilt: 13deg;
-  text-shadow: 0 2px 0 #ee7600;
-  filter: drop-shadow(0 0 2px white) drop-shadow(0 3px 2px #bf6d1144);
+/* Both pixel drawings have 24 frames and a copy of frame one at the end.
+   A single background keeps the artwork still until its first appearance. */
+.pocket-phone, .friends-stamp {
+  background-position: 0 0;
+  background-repeat: no-repeat;
+  background-size: 2500% 100%;
+  image-rendering: pixelated;
 }
-/* Nothing animates until the visitor moves the pointer. */
+
+.pocket-phone {
+  left: 5.5%;
+  bottom: 34%;
+  width: clamp(4rem, min(6.5vw, 10svh), 6rem);
+  aspect-ratio: 4 / 5;
+  background-image: url("/assets/heart-phone.png");
+  filter: drop-shadow(0 4px 3px #55297726);
+}
+
+.friends-stamp {
+  display: block;
+  margin: 1.6rem auto 0.5rem;
+  width: 176px;
+  aspect-ratio: 88 / 31;
+  background-image: url("/assets/friends.png");
+}
+
+/* Keep the pixel lettering on whole device pixels at both common densities. */
+@media (resolution: 2dppx) {
+  .friends-stamp {
+    width: 132px;
+  }
+}
+
+.morpho {
+  position: absolute;
+  top: -2.6em;
+  right: 0.7em;
+  width: 5.9em;
+  aspect-ratio: 128 / 100;
+  --rise: -52%;
+  transform-origin: 50% 57%;
+  rotate: 23deg;
+  filter: drop-shadow(1px 4px 3px #172b5d44);
+}
+
+/* Mirrored left and right wings hinge at the body. */
+.morpho::before, .morpho::after {
+  content: "";
+  position: absolute;
+  inset: 0 50% 0 0;
+  background: url("/assets/morpho-wing.svg") center / contain no-repeat;
+  transform-origin: right center;
+  transform: perspective(16rem) rotateY(var(--rest, 16deg));
+}
+.morpho::after {
+  scale: -1 1;
+  --rest: 32deg;
+}
+.morpho i {
+  position: absolute;
+  left: 47.7%;
+  top: 36%;
+  height: 42%;
+  width: 4.6%;
+  z-index: 1;
+  background: linear-gradient(90deg, #0f173e, #354c82 40%, #0d1541 74%);
+  border-radius: 50% 50% 60% 60%;
+}
+.morpho i::before, .morpho i::after {
+  content: "";
+  position: absolute;
+  bottom: 94%;
+  height: 44%;
+  width: 115%;
+  right: 50%;
+  border: solid #151833;
+  border-width: 1px 1px 0 0;
+  border-radius: 0 80% 0 0;
+  transform-origin: 100% 100%;
+  rotate: -15deg;
+}
+.morpho i::after {
+  scale: -1 1;
+  rotate: 15deg;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pocket-phone.is-playing {
+    animation: pixel-frames 2s steps(24) 0.4s;
+  }
+  .friends-stamp.is-playing {
+    animation: pixel-frames 2.4s steps(24);
+  }
+  .morpho.is-playing {
+    animation: alight 2.4s ease-in-out;
+  }
+  .morpho.is-playing::before, .morpho.is-playing::after {
+    animation: flutter 0.3s ease-in-out 8;
+  }
+}
+@keyframes pixel-frames {
+  to {
+    background-position: 100% 0;
+  }
+}
+@keyframes flutter {
+  46% {
+    transform: perspective(16rem) rotateY(74deg);
+  }
+}
+@keyframes alight {
+  22% {
+    transform: translate(-34%, calc(var(--rise) * 0.75)) rotate(-19deg);
+  }
+  42% {
+    transform: translate(-72%, calc(var(--rise) * 0.5)) rotate(-38deg);
+  }
+  64% {
+    transform: translate(-40%, var(--rise)) rotate(8deg);
+  }
+  86% {
+    transform: translate(4%, -14%) rotate(4deg);
+  }
+}
 @media (prefers-reduced-motion: no-preference) and (pointer: fine) {
   .moment, .glass-cloud {
     transition:
@@ -554,7 +667,7 @@
     transform: scaleY(0.32);
   }
 }
-@media (min-width: 1300px) and (min-aspect-ratio: 17/9) {
+@media (min-width: 1120px) and (min-aspect-ratio: 5/3) {
   .moments {
     font-size: min(0.88vw, 1.8vh + 0.045rem, 0.91rem);
   }
@@ -564,7 +677,7 @@
   .profile-mini {
     top: 24%;
   }
-  .mood {
+  .pocket-phone {
     bottom: 35%;
   }
 }
@@ -639,7 +752,7 @@
   .moments {
     font-size: clamp(0.56rem, 1.98vw, 0.715rem);
   }
-  .profile-mini, .mood, .friend-note {
+  .profile-mini, .typing, .friend-note {
     display: none;
   }
   .photo-post {
@@ -664,10 +777,11 @@
     right: 14%;
     font-size: 1.24em;
   }
-  .typing {
-    top: 24%;
+  .pocket-phone {
+    top: calc(11% + 4.45rem);
+    left: max(9.3rem, 44%);
     bottom: auto;
-    right: 47%;
+    width: clamp(2.65rem, 12.4vw, 3.375rem);
   }
   .player {
     bottom: 8%;
@@ -691,6 +805,12 @@
   }
   .cloud-east, .cloud-west {
     width: 50vw;
+  }
+}
+@media (min-width: 400px) and (max-width: 760px) {
+  .pocket-phone {
+    top: calc(11% + 3rem);
+    left: 40.5%;
   }
 }
 @media (max-width: 360px) {
@@ -833,6 +953,7 @@
   height: auto;
 }
 .profile-example {
+  position: relative;
   width: min(91%, 25rem);
   justify-self: center;
   margin: 1rem 0;
@@ -1693,12 +1814,12 @@
   background: linear-gradient(#ecf6ffef, #fff);
   border: 0;
 }
-.landing + .footer::after {
+.landing + .footer > .container::after {
   content: "";
   display: block;
   aspect-ratio: 118/18;
   margin: clamp(2rem, 5vw, 4.8rem) auto 1rem;
-  width: min(88%, 73.75rem);
+  width: min(88vw, 100%, 73.75rem);
   background: url("/assets/reactions.svg") center / contain no-repeat;
 }
 .landing + .footer .footer-quote {
@@ -1722,6 +1843,15 @@
   }
 }
 @media (max-width: 810px) {
+  /* Once the intro stacks, keep the butterfly below the final line of copy. */
+  .morpho {
+    top: -0.78em;
+    right: 0.9em;
+    width: 4.65em;
+    rotate: 14deg;
+    --rise: -18%;
+  }
+
   .landing .providers {
     width: calc(100% - 1.25rem);
     padding-inline: 1rem;

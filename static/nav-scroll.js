@@ -83,3 +83,30 @@ if (sky && moments && hero) {
   hero.addEventListener("pointerleave", clear);
   motion.addEventListener("change", clear);
 }
+
+// One short flourish when each homepage sticker becomes visible. A visitor
+// can replay it by passing the pointer over it. No timers or idle loops.
+if (
+  moments && "IntersectionObserver" in globalThis &&
+  globalThis.matchMedia("(prefers-reduced-motion: no-preference)").matches
+) {
+  const enter = new IntersectionObserver((entries, observer) => {
+    for (const entry of entries) {
+      if (entry.intersectionRatio < 0.6) continue;
+      observer.unobserve(entry.target);
+      entry.target.classList.add("is-playing");
+    }
+  }, { threshold: 0.6 });
+  for (const sticker of document.querySelectorAll("[data-sticker]")) {
+    enter.observe(sticker);
+    sticker.addEventListener(
+      "pointerenter",
+      () => sticker.classList.add("is-playing"),
+    );
+    sticker.addEventListener("animationend", (event) => {
+      if (!event.pseudoElement && event.target === sticker) {
+        sticker.classList.remove("is-playing");
+      }
+    });
+  }
+}

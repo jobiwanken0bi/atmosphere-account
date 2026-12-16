@@ -63,6 +63,14 @@ export default function Footer({ variant = "default" }: FooterProps = {}) {
         </a>
         <LocaleSwitcher />
       </div>
+      {!compact && (
+        <span
+          class="friends-stamp"
+          role="img"
+          aria-label={t.footer.stamp}
+          data-sticker
+        />
+      )}
     </footer>
   );
 }

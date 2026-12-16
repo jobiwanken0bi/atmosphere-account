@@ -386,6 +386,7 @@ const en = {
   footer: {
     logoAlt: "Atmosphere",
     tagline: "Building a better internet for everyone.",
+    stamp: "Best viewed with friends",
     links: {
       atProtocol: "AT Protocol",
       exploreHosts: "Hosts",
