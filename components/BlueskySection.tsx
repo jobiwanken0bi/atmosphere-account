@@ -1,7 +1,9 @@
 import { asset } from "fresh/runtime";
 import { useT } from "../i18n/mod.ts";
 import HostHandleDemo from "./HostHandleDemo.tsx";
+import SignInFilm from "./SignInFilm.tsx";
 import { Photo } from "./SocialMoments.tsx";
+import Trinket from "./Trinket.tsx";
 import ContentVisualIcon from "./icons/ContentVisualIcon.tsx";
 
 function BlueskyIcon() {
@@ -113,11 +115,14 @@ export default function BlueskySection() {
   return (
     <section class="section providers" id="account-hosts">
       <div class="container">
-        <div class="text-center">
-          <h2 class="text-section">{t.providers.heading}</h2>
-          <p class="text-body provider-intro">
-            {t.providers.intro()}
-          </p>
+        <div class="provider-welcome">
+          <div>
+            <h2 class="text-section">{t.providers.heading}</h2>
+            <p class="text-body provider-intro">
+              {t.providers.intro()}
+            </p>
+          </div>
+          <SignInFilm />
         </div>
 
         <div class="provider-grid">
@@ -141,6 +146,7 @@ export default function BlueskySection() {
           </div>
 
           <div class="glass provider-card">
+            <Trinket name="cross-stitch" />
             <div class="feature-visual" aria-hidden="true">
               <HomeServer />
             </div>

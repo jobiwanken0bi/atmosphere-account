@@ -208,6 +208,31 @@ const en = {
   },
 
   providers: {
+    film: {
+      title: "How sign-in works",
+      watch: (seconds: number): string =>
+        `Watch how sign-in works (${seconds} seconds)`,
+      done: "Done",
+      read: "Read",
+      transcript: "Read the explanation",
+      seek: "Video position",
+      play: "Play",
+      pause: "Pause",
+      replay: "Replay",
+      mute: "Mute sound",
+      unmute: "Turn on sound",
+      unavailable: "The video couldn’t load. Here’s how sign-in works.",
+      steps: [
+        "Your account lives with your host. That lets you use the same account across apps without giving each one your password.",
+        "In Daytrip, choose Sign in and enter your handle. Daytrip takes you to your host. In this example, it’s Bluesky.",
+        "Check the address before you sign in. For Bluesky, look for https://bsky.social. If the address doesn’t match your host’s sign-in site, stop.",
+        "Check what each app wants to see and do. For example, a newsletter might ask for your email address to send you updates. A photo app might ask to post on your behalf.",
+        "You usually approve or decline the request. Sometimes you can turn off extras like sharing your email.",
+        "On Bluesky, choose Authorize only if you’re OK with the request. Choose Deny access to cancel sign-in.",
+        "Daytrip only asks to confirm it’s you. If you approve, your host sends you back with a sign-in pass. Daytrip can’t use that pass to post for you.",
+        "You can disconnect the app later in your host’s settings. On Bluesky, look for Connected apps and choose Revoke access.",
+      ],
+    },
     heading: "Choose your account host.",
     exploreHosts: "Explore hosts",
     intro: (): VNode => (

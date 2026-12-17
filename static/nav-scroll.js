@@ -141,6 +141,18 @@ if (moments && "IntersectionObserver" in globalThis) {
   }
 }
 
+// Load and play the old-web trinkets only near the viewport.
+if ("IntersectionObserver" in globalThis) {
+  const nearby = new IntersectionObserver((entries) => {
+    for (const { target, isIntersecting } of entries) {
+      target.classList.toggle("is-near", isIntersecting);
+    }
+  }, { rootMargin: "200px" });
+  for (const trinket of document.querySelectorAll(".trinket")) {
+    nearby.observe(trinket);
+  }
+}
+
 // During the rest between flips, a mouse hover can start the next one early.
 const phone = moments?.querySelector(".phone-art");
 phone?.addEventListener("pointerenter", (event) => {

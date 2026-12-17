@@ -1,0 +1,466 @@
+/* The phone and its poster occupy the same proportions as the open player. */
+.provider-welcome {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(12rem, 24%);
+  align-items: center;
+  gap: 2rem;
+  margin: 0 auto clamp(2.4rem, 3.5vw, 3.3rem);
+}
+.landing .provider-welcome .provider-intro {
+  margin: 1.25rem 0 0;
+  max-width: 43rem;
+  text-wrap: pretty;
+}
+.film-preview {
+  width: fit-content;
+  margin-inline: auto;
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  justify-content: center;
+  text-decoration: none;
+  color: var(--ink);
+  border-radius: 2rem;
+  -webkit-tap-highlight-color: transparent;
+}
+.film-preview .film-phone {
+  width: clamp(6.1rem, 8.1vw, 7.7rem);
+  transform: rotate(10deg);
+  box-shadow:
+    0 2px 2px #26365050,
+    3px 10px 14px #14316033,
+    7px 23px 34px #1e588e29;
+}
+.film-label {
+  isolation: isolate;
+  margin-top: -0.72rem;
+  font-size: 0.95rem;
+  line-height: 1.25;
+  font-weight: 660;
+  letter-spacing: -0.026em;
+  background: var(--silver);
+  padding: 0.48rem 0.58rem 0.48rem 0.9rem;
+  border: 1px solid #6178987a;
+  border-radius: 2rem;
+  box-shadow: var(--shine);
+  display: flex;
+  align-items: center;
+  gap: 0.54rem;
+  white-space: nowrap;
+}
+.film-label span {
+  color: #164983;
+  background: #d0eaff;
+  font: 600 0.74rem/1.4 "IBM Plex Mono", monospace;
+  letter-spacing: -0.04em;
+  padding: 0.095rem 0.4rem;
+  border-radius: 2rem;
+  box-shadow: inset 0 1px 3px #19427c61, 0 1px #fff;
+}
+.film-preview:is(:hover, :focus-visible) .film-label {
+  background: var(--aqua);
+  border-color: #3477d5;
+}
+.film-preview:focus-visible {
+  outline: 3px solid #195ab7;
+  outline-offset: 6px;
+}
+.film-phone {
+  display: block;
+  position: relative;
+  aspect-ratio: 100/186;
+  border-radius: 16.5% / 8.87%;
+  background:
+    linear-gradient(
+      112deg,
+      #fff6,
+      transparent 13%,
+      #fff8 17%,
+      transparent 23% 76%,
+      #fff5 90%,
+      transparent
+    ),
+    conic-gradient(
+    from -33deg,
+    #484d57,
+    #fcfeff 4%,
+    #696969 11%,
+    white 16%,
+    #19212c 18%,
+    #fbfeff 22%,
+    #494654 29%,
+    white 36%,
+    #d2d6de 43%,
+    #212327 49%,
+    #ffffff 51%,
+    #888893 58%,
+    white 64%,
+    #373846 67%,
+    white 70%,
+    #838a92 76%,
+    white 84%,
+    #383b47 91%,
+    white 96%,
+    #484d57
+  );
+  box-shadow: 0 0 0 1px #141822, 0 22px 45px #0005, 0 55px 85px #071c4d70;
+  isolation: isolate;
+  container-type: inline-size;
+}
+.film-phone::before {
+  content: "";
+  position: absolute;
+  inset: 1.22% 2.25%;
+  border-radius: 15% / 8%;
+  background:
+    linear-gradient(
+      121deg,
+      #ffffff25,
+      #ffffff0d 20%,
+      #ffffff05 35%,
+      transparent 35.1%
+    ),
+    radial-gradient(
+    ellipse at 65% 104%,
+    #1d1d20,
+    #070709 22%,
+    #000 82%,
+    #18181a
+  );
+  box-shadow:
+    inset 0 0.34cqw 0.35cqw #ffffff57,
+    0 0 0 0.38cqw #12141c,
+    0 0 0 0.72cqw #ffffff7d;
+}
+.film-phone::after {
+  content: "";
+  position: absolute;
+  inset: 8.1% 39% auto;
+  height: 1.9%;
+  background:
+    radial-gradient(#040405 43%, transparent 52%) 0 0 / 1cqw 1cqw,
+    #393a3c;
+  border-radius: 20cqw;
+  box-shadow:
+    0 0.25cqw 0.25cqw #ffffff4a,
+    0 -0.18cqw 0.3cqw #000,
+    inset 0 0.7cqw 0.9cqw #000;
+}
+.film-screen {
+  position: absolute;
+  top: 17.74%;
+  left: 10%;
+  width: 80%;
+  height: auto;
+  aspect-ratio: 2/3;
+  background-color: #14223d;
+  border-radius: 0.55cqw;
+  box-shadow: 0 0 0 0.22cqw #22252c;
+}
+.film-preview .film-screen {
+  outline: 1px solid #ffffff22;
+}
+.film-phone .film-key {
+  position: absolute;
+  left: 40.5%;
+  bottom: 3.4%;
+  width: 19%;
+  aspect-ratio: 1;
+  background: linear-gradient(170deg, #000 4%, #101013 42%, #46474b);
+  border: 1px solid #0c0d10;
+  border-radius: 50%;
+  box-shadow:
+    0 0.35cqw 0.45cqw #ffffff56,
+    0 -0.3cqw 0.6cqw #000,
+    inset 0 0.9cqw 1cqw #000;
+}
+.film-preview .film-key::before {
+  content: "";
+  position: absolute;
+  inset: 28%;
+  border-radius: 28%;
+  border: 0.85cqw solid #c6c6ca;
+}
+@media (max-width: 810px) {
+  .provider-welcome {
+    display: block;
+    text-align: center;
+    margin-bottom: 2.65rem;
+  }
+  .film-preview {
+    margin-top: 1.35rem;
+    flex-direction: row;
+  }
+  .film-preview .film-phone {
+    width: 4.25rem;
+    transform: rotate(-10deg);
+  }
+  .film-label {
+    margin: 0 0 0 -0.22rem;
+    padding: 0.64rem 0.59rem 0.64rem 0.8rem;
+    font-size: 0.91rem;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .film-preview .film-phone {
+    transition: transform 0.38s var(--settle);
+  }
+  .film-preview:is(:focus-visible, :hover) .film-phone {
+    transform: rotate(-3deg) scale(1.065);
+  }
+  .film-theatre[open]::backdrop {
+    animation: film-dim 0.4s ease-out;
+  }
+  .film-theatre.closing::backdrop {
+    animation: film-dim 0.29s reverse both;
+  }
+}
+@keyframes film-dim {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+html:has(.film-theatre[open]) {
+  overflow: hidden;
+}
+.signin-film:has(.film-theatre[open]) .film-preview {
+  opacity: 0;
+}
+/* Keep the scenery behind the phone still while the movie is open. */
+.providers:has(.film-theatre[open]) .provider-grid *,
+.providers:has(.film-theatre[open]) .trinket::before {
+  animation-play-state: paused;
+}
+.film-theatre {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  padding: 0;
+  border: none;
+  color: white;
+  overflow: visible;
+  background: transparent;
+  width: fit-content;
+  max-width: none;
+  max-height: none;
+}
+.film-theatre::backdrop {
+  background: radial-gradient(ellipse at 50% 76%, #30518bbf, #05132dda);
+  backdrop-filter: blur(18px) saturate(1.2);
+  -webkit-backdrop-filter: blur(18px) saturate(1.2);
+}
+.film-theatre .film-phone {
+  width: min(96vw, 51vh, 39rem);
+  width: min(96vw, 51dvh, 39rem);
+}
+.film-theatre button {
+  display: grid;
+  place-items: center;
+  border: none;
+  color: #fafcff;
+  position: absolute;
+  padding: 0;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.film-theatre button:focus-visible, .film-theatre .film-seek:focus-visible {
+  outline: 2px solid #77c6ff;
+  outline-offset: 3px;
+}
+.film-theatre button:active {
+  filter: brightness(1.35);
+}
+.film-theatre .film-done, .film-theatre .film-read {
+  top: 9%;
+  transform: translateY(-50%);
+  width: 19%;
+  min-height: max(42px, 10cqw);
+  font-size: clamp(0.87rem, 4.1cqw, 1.18rem);
+  letter-spacing: -0.015em;
+  border-radius: 2cqw;
+  background: transparent;
+  font-weight: 620;
+  text-shadow: 0 -1px #000;
+}
+.film-theatre .film-done::before, .film-theatre .film-read::before {
+  position: absolute;
+  content: "";
+  inset: 10% 1%;
+  background: linear-gradient(#60656c, #353940 49%, #1c2026 51%, #272b31);
+  border: 1px solid #0a0a0a;
+  box-shadow: inset 0 1px #ffffff7a, 0 1px #fff3;
+  border-radius: 1.6cqw;
+  z-index: -1;
+}
+.film-theatre .film-done, .film-theatre .film-read {
+  isolation: isolate;
+}
+.film-theatre .film-done {
+  left: 8.5%;
+}
+.film-theatre .film-read {
+  right: 8.5%;
+}
+.film-theatre .film-read[aria-expanded="true"],
+.film-theatre button:is(:hover, :focus-visible) {
+  color: #99dbff;
+}
+.film-theatre video {
+  display: block;
+  cursor: pointer;
+}
+.film-words {
+  height: 64.52%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: var(--ink);
+  background: linear-gradient(white, #deeeff);
+  padding: 6cqw;
+  text-align: left;
+  font-size: clamp(1rem, 4.25cqw, 1.28rem);
+  line-height: 1.4;
+}
+.film-words h3 {
+  font-size: 1.36em;
+  line-height: 1.05;
+  letter-spacing: -0.044em;
+}
+.film-words p {
+  margin-block: 0.8em;
+}
+.film-words [role="status"] {
+  font-weight: 650;
+}
+.film-theatre .film-key {
+  width: 18%;
+  left: 41%;
+  bottom: 2.6%;
+}
+.film-theatre .film-key svg {
+  width: 42%;
+  height: auto;
+}
+.film-key:not([data-state="pause"]) .pause,
+.film-key:not([data-state="replay"]) .replay,
+.film-key:is([data-state="replay"], [data-state="pause"]) .play,
+.film-sound.muted .audible,
+.film-sound:not(.muted) .silent {
+  display: none;
+}
+.film-theatre .film-sound, .film-time {
+  position: absolute;
+  bottom: 7.4%;
+  transform: translateY(50%);
+  width: 18%;
+  text-align: center;
+}
+.film-theatre .film-sound {
+  left: 10%;
+  height: 9.7%;
+  background: none;
+}
+.film-time {
+  right: 10%;
+  font: 600 clamp(0.76rem, 3.6cqw, 1.05rem)/1 "IBM Plex Mono", monospace;
+  color: #e8eaf1;
+}
+.film-seek {
+  position: absolute;
+  top: 84.3%;
+  transform: translateY(-50%);
+  left: 10%;
+  width: 80%;
+  height: 6.8cqw;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+  accent-color: #72caff;
+  appearance: none;
+  --rail: linear-gradient(
+    to right,
+    #5cbcff 0,
+    #87dfff var(--progress, 0%),
+    #484b4e var(--progress, 0%),
+    #1b1d1f
+  );
+}
+.film-seek::-webkit-slider-runnable-track {
+  height: 1.25cqw;
+  background: var(--rail);
+  border-radius: 2cqw;
+  box-shadow: 0 1px #ffffff59, inset 0 1px 2px #000a;
+}
+.film-seek::-moz-range-track {
+  height: 1.25cqw;
+  background: var(--rail);
+  border-radius: 2cqw;
+  box-shadow: 0 1px #ffffff59, inset 0 1px 2px #000a;
+}
+.film-seek::-webkit-slider-thumb {
+  appearance: none;
+  margin-top: -1.5cqw;
+  width: 4.25cqw;
+  height: 4.25cqw;
+  background: var(--silver);
+  border-radius: 50%;
+  box-shadow: 0 1px 4px #0008, inset 0 -2px 3px #69717d91;
+}
+.film-seek::-moz-range-thumb {
+  width: 4.25cqw;
+  height: 4.25cqw;
+  background: var(--silver);
+  border-radius: 50%;
+  box-shadow: 0 1px 4px #0008, inset 0 -2px 3px #69717d91;
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .film-theatre .film-phone {
+    width: min(59vw, 64dvh);
+    aspect-ratio: 100 / 151;
+  }
+  .film-theatre .film-phone::after {
+    display: none;
+  }
+  .film-theatre .film-screen {
+    top: 5%;
+    height: 79.47%;
+  }
+  .film-theatre .film-done,
+  .film-theatre .film-read,
+  .film-time,
+  .film-theatre .film-sound {
+    top: auto;
+    transform: none;
+    width: 4rem;
+    height: 2.9rem;
+    border-radius: 2rem;
+    background: #091329;
+  }
+  .film-theatre .film-done, .film-theatre .film-sound {
+    left: -4.6rem;
+  }
+  .film-theatre .film-read, .film-time {
+    right: -4.6rem;
+  }
+  .film-theatre .film-done, .film-theatre .film-read {
+    top: 0;
+  }
+  .film-theatre .film-sound, .film-time {
+    bottom: 0;
+  }
+  .film-time {
+    line-height: 2.9rem;
+  }
+  .film-theatre .film-key {
+    width: 15%;
+    left: 42.5%;
+    bottom: 1%;
+  }
+  .film-seek {
+    top: 86.7%;
+  }
+}

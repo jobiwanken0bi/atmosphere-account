@@ -26,6 +26,7 @@
     0 22px 60px #13447a0b,
     inset 0 1px 0 white;
   --outline: 1px solid #29436a33;
+  --settle: cubic-bezier(0.3, 1.2, 0.36, 1);
   position: relative;
   isolation: isolate;
   color: var(--ink);
@@ -2513,6 +2514,54 @@
 }
 .provider-card:last-child {
   --tint: #bcf6e8;
+}
+.trinket {
+  overflow: hidden;
+  position: absolute;
+  z-index: 2;
+  display: block;
+  width: var(--w);
+  aspect-ratio: var(--ratio);
+  box-shadow: 0 1px 2px #10284a3d, 0 8px 20px #10284a33;
+  pointer-events: none;
+}
+.trinket::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: calc((var(--frames) + 1) * 100%);
+  background: var(--art) 0 0 / 100% 100% no-repeat;
+}
+.t-cross-stitch {
+  --art: url("/assets/trinkets/cross-stitch.avif");
+  --frames: 1;
+  --time: 7s;
+  --ratio: 1;
+  --w: clamp(60px, 5.25vw, 76px);
+  left: 0.7rem;
+  top: -0.8rem;
+  rotate: -8deg;
+  transform-origin: 50% 4%;
+  box-shadow: none;
+  filter: drop-shadow(0 5px 6px #10284a38);
+}
+@media (scripting: enabled) {
+  .trinket:not(.is-near) {
+    --art: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .t-cross-stitch.is-near {
+    animation: sway 7s ease-in-out infinite alternate;
+  }
+}
+@keyframes sway {
+  from {
+    transform: rotate(-2deg);
+  }
+  to {
+    transform: rotate(2.4deg);
+  }
 }
 .provider-name {
   margin-bottom: 0.66rem;
