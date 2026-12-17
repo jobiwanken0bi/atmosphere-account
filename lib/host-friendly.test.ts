@@ -1,16 +1,9 @@
 import { assertEquals } from "jsr:@std/assert@1";
-import { listSeededAccountHostFallback } from "./account-hosts.ts";
 import {
   hostDirectoryDomain,
-  hostFriendlyProfile,
   hostPdsDomain,
+  hostSummary,
 } from "./host-friendly.ts";
-
-const spark = listSeededAccountHostFallback().find((host) =>
-  host.host === "sprk.so"
-);
-
-if (!spark) throw new Error("sprk.so seed fixture is missing");
 
 Deno.test("hostPdsDomain uses the public service endpoint hostname", () => {
   assertEquals(
@@ -48,25 +41,25 @@ Deno.test("public host identity stays on the registry domain", () => {
   );
 });
 
-Deno.test("managed host description overrides curated host summary", () => {
-  const managedDescription =
-    "Account host for signing up in the Spark social app.";
-
+Deno.test("a host's own description is shown as written", () => {
   assertEquals(
-    hostFriendlyProfile({
-      ...spark,
-      description: managedDescription,
-    }).summary,
-    managedDescription,
+    hostSummary({ description: "  A quiet home for gardeners. " }),
+    "A quiet home for gardeners.",
   );
 });
 
-Deno.test("curated host summary remains the fallback for an empty description", () => {
-  assertEquals(
-    hostFriendlyProfile({
-      ...spark,
-      description: "   ",
-    }).summary,
-    "A Spark account host listed while more host details are confirmed.",
-  );
+Deno.test("our old stand-in sentences are never shown as a description", () => {
+  for (
+    const description of [
+      "   ",
+      "An account host observed in the public relay inventory.",
+      "An account host observed from public account activity.",
+      "A Spark Atmosphere domain listed while account-host details are confirmed.",
+    ]
+  ) {
+    assertEquals(
+      hostSummary({ description }),
+      "This host hasn’t shared a description yet.",
+    );
+  }
 });

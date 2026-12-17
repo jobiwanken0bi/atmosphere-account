@@ -11,7 +11,6 @@ if (target instanceof HTMLAnchorElement) {
 const HANDOFF_PATHS = new Set([
   "/login/select",
   "/oauth/login",
-  "/oauth/switch",
 ]);
 const HANDOFF_TIMEOUT_MS = 12_000;
 
@@ -98,6 +97,7 @@ function handoffError(form, message) {
     error = document.createElement("p");
     error.className = "signin-form-error";
     error.setAttribute("data-login-handoff-error", "true");
+    error.setAttribute("role", "alert");
     form.append(error);
   }
   error.textContent = message;
@@ -219,6 +219,7 @@ document.addEventListener("submit", async (event) => {
       : "Could not continue.";
     handoffError(form, message);
     resetHandoff(form);
+    if (submitter instanceof HTMLButtonElement) submitter.focus();
     document.dispatchEvent(new CustomEvent("atmo:hide-page-skeleton"));
   } finally {
     globalThis.clearTimeout(timeout);

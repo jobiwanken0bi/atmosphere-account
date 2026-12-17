@@ -1,11 +1,8 @@
 import Footer from "../../components/Footer.tsx";
 import Nav from "../../components/Nav.tsx";
 import { buildAccountMenuProps } from "../../lib/account-menu-props.ts";
-import { getManagedAppListingByAccountDid } from "../../lib/legacy-app-bindings.ts";
-import { createBoundAppHostLinkIntent } from "../../lib/app-host-link-intent.ts";
 import {
   activateDevHostClaimAccount,
-  DEV_HOST_CLAIM_ACCOUNTS,
   DEV_HOST_CLAIM_HOSTS,
   type DevHostClaimAccountKey,
   prepareDevHostClaimFixtures,
@@ -39,15 +36,6 @@ export const DEV_HOST_CLAIM_SCENARIOS = [
     title: "App account claims a host",
     description:
       "Use Field Notes to claim a separate host profile without merging the two profiles.",
-    outcome: "Completes locally",
-  },
-  {
-    id: "app-link",
-    account: "app",
-    eyebrow: "Existing app profile",
-    title: "Claim and connect a host",
-    description:
-      "Use a real signed app-to-host intent, claim the PDS, and connect it as the Field Notes account service.",
     outcome: "Completes locally",
   },
   {
@@ -189,8 +177,8 @@ export const handler = define.handlers({
     }
 
     // Every card starts from the same clean baseline. This keeps the lab
-    // repeatable regardless of which claim, connection, or transfer the
-    // tester completed previously.
+    // repeatable regardless of which claim or transfer the tester completed
+    // previously.
     await resetDevHostClaimFixtures();
 
     if (action === "signed-out-create") {
@@ -209,7 +197,7 @@ export const handler = define.handlers({
     const activated = await activateDevHostClaimAccount(ctx.req, accountKey);
     let destination: string;
     try {
-      destination = await scenarioDestination(action);
+      destination = scenarioDestination(action);
     } catch {
       return new Response(
         "This scenario is unavailable. Run deno task dev:host-claim to refresh the local seed.",
@@ -238,73 +226,62 @@ function DevHostClaimLab(
     <div id="page-top">
       <div class="content-layer">
         <Nav account={account} active="hosts" />
-        <main
-          id="main-content"
-          class="signin-page-section host-claim-section"
-        >
-          <div class="container signin-page-container host-claim-lab-container">
-            <a href="/hosts" class="text-link-button">← Back to hosts</a>
-            <div class="glass signin-page-card host-claim-card host-claim-lab-card">
-              <p class="text-eyebrow">Local UX lab</p>
-              <h1 class="host-claim-title">Host claim scenarios</h1>
-              <p class="text-body host-claim-copy">
-                Each card activates a deterministic local account and opens a
-                real claim route. Production ownership rules stay unchanged.
-              </p>
+        <main class="page page-screen" id="main-content">
+          <article class="screen screen-wide claim">
+            <div class="screen-bar">
+              <a href="/hosts" class="back">Hosts</a>
+              <span class="screen-title">Claim Lab</span>
+            </div>
+            <div class="screen-body">
               {reset && (
-                <p class="profile-form-status" role="status">
-                  Claim, connection, challenge, and transfer fixtures reset.
+                <p class="notice notice-good" role="status">
+                  Everything is back to the start.
                 </p>
               )}
-              <div class="account-products-grid host-claim-lab-grid">
+              <header class="screen-hero">
+                <h1>Host Claim Scenarios</h1>
+                <p>
+                  Each one logs you in with a local test account and opens a
+                  real claim page.
+                </p>
+              </header>
+              <div class="list">
                 {DEV_HOST_CLAIM_SCENARIOS.map((scenario) => (
-                  <article class="account-product-card host-claim-lab-scenario">
-                    <div class="account-product-card-content">
-                      <p class="text-eyebrow">{scenario.eyebrow}</p>
-                      <h2>{scenario.title}</h2>
-                      <p class="text-body">{scenario.description}</p>
-                      <span class="host-claim-lab-outcome">
-                        {scenario.outcome}
+                  <form method="POST" data-submit-once="true" key={scenario.id}>
+                    <input type="hidden" name="action" value={scenario.id} />
+                    <button
+                      type="submit"
+                      class="cell cell-go"
+                      data-pending-label="Opening…"
+                    >
+                      <span class="cell-main">
+                        <span data-submit-once-label>{scenario.title}</span>
+                        <small>{scenario.description}</small>
+                        <small class="claim-outcome">{scenario.outcome}</small>
                       </span>
-                    </div>
-                    <form method="POST" data-submit-once="true">
-                      <input type="hidden" name="action" value={scenario.id} />
-                      <button
-                        type="submit"
-                        class="directory-register-button"
-                        data-pending-label="Opening scenario…"
-                      >
-                        <span data-submit-once-label>Open scenario</span>
-                      </button>
-                    </form>
-                  </article>
+                    </button>
+                  </form>
                 ))}
               </div>
-              <div class="account-dashboard-callout host-claim-lab-reset">
-                <div>
-                  <strong>Start over</strong>
-                  <p>
-                    Restore the named QA hosts without touching other local
-                    accounts or directory data.
-                  </p>
-                </div>
-                <form method="POST" data-submit-once="true">
-                  <input type="hidden" name="action" value="reset" />
-                  <button
-                    type="submit"
-                    class="profile-form-button-secondary"
-                    data-pending-label="Resetting…"
-                  >
-                    <span data-submit-once-label>Reset scenarios</span>
-                  </button>
-                </form>
-              </div>
-              <p class="text-body host-claim-privacy-note">
-                Actual DNS completion and creation of an external DID still
-                require real infrastructure. Everything else uses local.db.
+              <p class="list-note">
+                Finishing a DNS check, or creating an account, still needs real
+                infrastructure. Everything else uses local.db.
+              </p>
+              <form method="POST" data-submit-once="true">
+                <input type="hidden" name="action" value="reset" />
+                <button
+                  type="submit"
+                  class="gel gel-silver gel-block"
+                  data-pending-label="Resetting…"
+                >
+                  <span data-submit-once-label>Reset Scenarios</span>
+                </button>
+              </form>
+              <p class="list-note">
+                Puts the test hosts back. Nothing else is touched.
               </p>
             </div>
-          </div>
+          </article>
         </main>
         <Footer variant="compact" />
       </div>
@@ -333,9 +310,9 @@ export function scenarioAccount(
   return found.account;
 }
 
-export async function scenarioDestination(
+export function scenarioDestination(
   scenario: Exclude<DevHostClaimScenarioId, "signed-out-create">,
-): Promise<string> {
+): string {
   const claimPath = (host: string) =>
     `/hosts/${encodeURIComponent(host)}/claim?publish=1`;
   switch (scenario) {
@@ -343,21 +320,6 @@ export async function scenarioDestination(
       return claimPath(DEV_HOST_CLAIM_HOSTS.localUnclaimed.host);
     case "existing-app":
       return claimPath(DEV_HOST_CLAIM_HOSTS.appUnclaimed.host);
-    case "app-link": {
-      const app = await getManagedAppListingByAccountDid(
-        DEV_HOST_CLAIM_ACCOUNTS.app.did,
-      );
-      if (!app) throw new Error("The seeded Field Notes app is unavailable.");
-      const intent = await createBoundAppHostLinkIntent({
-        appListingId: app.id,
-        relationship: "same_product",
-        appOwnerDid: DEV_HOST_CLAIM_ACCOUNTS.app.did,
-        host: DEV_HOST_CLAIM_HOSTS.appLinked.host,
-      });
-      return `${
-        claimPath(DEV_HOST_CLAIM_HOSTS.appLinked.host)
-      }&${new URLSearchParams({ link_intent: intent })}`;
-    }
     case "already-owner":
     case "claimed-other":
       return claimPath(DEV_HOST_CLAIM_HOSTS.localClaimed.host);

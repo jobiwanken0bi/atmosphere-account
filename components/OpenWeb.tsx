@@ -1,5 +1,6 @@
 import { asset } from "fresh/runtime";
 import { useT } from "../i18n/mod.ts";
+import Trinket from "./Trinket.tsx";
 
 export default function OpenWeb() {
   const t = useT().openWeb;
@@ -9,10 +10,10 @@ export default function OpenWeb() {
         <div class="reaction-photo human-check">
           <div class="reaction-crop">
             <img
-              src={asset("/assets/zuck-portrait.webp")}
+              src={asset("/assets/zuck-portrait.avif")}
               alt=""
-              width={620}
-              height={954}
+              width={960}
+              height={633}
               loading="lazy"
               decoding="async"
             />
@@ -29,13 +30,14 @@ export default function OpenWeb() {
             </svg>
           </span>
         </div>
-        <span class="text-face side-eye" aria-hidden="true">(¬_¬)</span>
-        <span class="pixel-art ad-bin" aria-hidden="true" data-sticker />
+        <span class="chat from-them senator">{t.senator}</span>
+        <Trinket name="not-cool" />
+        <span class="pixel-art exit-sign" aria-hidden="true" data-sticker />
         <span class="winged-heart" data-sticker="repeat" />
         <div class="reaction-photo group-bid">
           <div class="reaction-crop">
             <img
-              src={asset("/assets/musk-portrait.webp")}
+              src={asset("/assets/musk-portrait.avif")}
               alt=""
               width={500}
               height={498}
@@ -48,7 +50,7 @@ export default function OpenWeb() {
             <span class="chat from-you">{t.reply}</span>
             <img
               class="reply-sticker"
-              src={asset("/assets/side-eye.webp")}
+              src={asset("/assets/side-eye.avif")}
               alt=""
               width={288}
               height={288}

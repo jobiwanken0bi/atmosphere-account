@@ -1,0 +1,987 @@
+/* The controls, shared by every page. They borrow from the first iPhone: glass
+   buttons split at the middle, grouped lists on pinstripes, arrow-shaped back
+   buttons and app icons with a shine across the top. Blue always means "go" or
+   "on". Text sits on the darker half, so it stays readable. */
+:root {
+  --on: linear-gradient(#1a4da9, #2b69cf 50%, #2465d2 50%, #5796ee);
+  --off: linear-gradient(#d5dae1, #eef1f4 50%, #fbfcfd);
+  --gel-blue: linear-gradient(#78a6ea, #356fd3 47%, #1c57bf 50%, #2b6fda);
+  --gel-silver: linear-gradient(#fff, #f3f5f8 47%, #e3e8ee 50%, #f1f4f7);
+  --gel-green: linear-gradient(#84c97a, #2c8135 47%, #1d7027 50%, #2b8435);
+  --gel-red: linear-gradient(#ee8f8a, #c93a39 47%, #ad2226 50%, #cb3d3b);
+  --gel-slate: linear-gradient(#a3b5cd, #58769d 47%, #48668f 50%, #5574a0);
+  --pinstripe: repeating-linear-gradient(90deg, #dfe7f0 0 5px, #e6edf5 5px 7px);
+  --rule: #c9d3df;
+  --value: #31588f;
+  --focus: 0 0 0 2px #fff, 0 0 0 5px #2d7be8;
+  --press: 0.12s ease-out;
+  -webkit-tap-highlight-color: #2d7be833;
+}
+/* These already answer a tap with their own color. */
+.gel, .back, .cell, .segments > :is(a, label) {
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Buttons ------------------------------------------------------------------ */
+
+.gel {
+  --gel: var(--gel-blue);
+  --rim: #1d4586;
+  --say: #fff;
+  --cut: 0 -1px #0b2a5c99;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 2.875rem;
+  padding: 0.5rem 1.25rem;
+  border: 1px solid var(--rim);
+  border-radius: 0.72rem;
+  background: var(--gel);
+  box-shadow:
+    inset 0 1px #ffffff9e,
+    inset 0 0 0 1px #ffffff2b,
+    0 1px 2px #0f274640,
+    0 3px 8px #0f274621;
+  color: var(--say);
+  font: 680 1rem / 1.2 var(--font-ui);
+  letter-spacing: -0.012em;
+  text-align: center;
+  text-decoration: none;
+  text-shadow: var(--cut);
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+}
+.gel:visited, .gel:hover {
+  color: var(--say);
+}
+.gel-silver {
+  --gel: var(--gel-silver);
+  --rim: #97a5b7;
+  --say: #2c4264;
+  --cut: 0 1px #fff;
+}
+.gel-green {
+  --gel: var(--gel-green);
+  --rim: #1a5722;
+  --cut: 0 -1px #0f3d1599;
+}
+.gel-red {
+  --gel: var(--gel-red);
+  --rim: #861b1e;
+  --cut: 0 -1px #5b0f1299;
+}
+.gel-slate {
+  --gel: var(--gel-slate);
+  --rim: #3b5479;
+  --cut: 0 -1px #22365699;
+}
+.gel-sm {
+  min-height: 2.75rem;
+  padding: 0.35rem 0.9rem;
+  border-radius: 0.6rem;
+  font-size: 0.9rem;
+}
+.gel-block {
+  display: flex;
+  width: 100%;
+}
+.gel svg {
+  flex: none;
+}
+@media (hover: hover) {
+  .gel:hover {
+    filter: brightness(1.06) saturate(1.04);
+  }
+  .gel-silver:hover {
+    filter: brightness(1.03);
+  }
+}
+.gel:active {
+  filter: brightness(0.82);
+}
+.gel:focus-visible, .back:focus-visible {
+  outline: 3px solid transparent;
+  box-shadow: var(--focus);
+}
+.gel:is(:disabled, [aria-disabled="true"]) {
+  --gel: linear-gradient(#f4f6f8, #e6eaee);
+  --rim: #c0c9d4;
+  --say: #66758a;
+  --cut: 0 1px #fff;
+  box-shadow: none;
+  cursor: default;
+  filter: none;
+}
+
+/* Edit and Done. It's a checkbox, so nothing reloads: whatever is marked
+   .saved-editing swaps with whatever is marked .saved-picking. */
+.edit-toggle:has(:focus-visible) {
+  outline: 3px solid transparent;
+  box-shadow: var(--focus);
+}
+.edit-toggle > :last-child,
+.edit-toggle:has(:checked) > :nth-child(2),
+.screen:not(:has(.edit-toggle :checked)) .saved-editing,
+.screen:has(.edit-toggle :checked) .saved-picking {
+  display: none;
+}
+.edit-toggle:has(:checked) > :last-child {
+  display: inline;
+}
+.edit-toggle:has(:checked) {
+  --gel: var(--gel-blue);
+  --rim: #1d4586;
+}
+
+/* A back button points the way. Its shape is one picture, cut in three, so the
+   middle stretches and the point doesn't. */
+.back {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0 0.8rem 0 1.15rem;
+  border-radius: 0.7rem;
+  color: #fff;
+  font: 680 0.88rem / 1 var(--font-ui);
+  text-decoration: none;
+  text-shadow: 0 -1px #22365699;
+  white-space: nowrap;
+}
+.back::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0.32rem 0;
+  border: 0 solid transparent;
+  border-width: 0 0.7rem 0 1.15rem;
+  border-image: url("/assets/back.svg") 0 11 0 18 fill stretch;
+}
+/* The same picture, mirrored, for moving on. */
+.back-forward {
+  padding: 0 1.15rem 0 0.8rem;
+}
+.back-forward::before {
+  scale: -1 1;
+}
+.back:is(:hover, :visited) {
+  color: #fff;
+}
+.back:active {
+  filter: brightness(0.82);
+}
+
+/* App icons ---------------------------------------------------------------- */
+
+.app-icon {
+  --s: 3.6rem;
+  --tint: #4c7fc4;
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--s);
+  height: var(--s);
+  overflow: hidden;
+  border-radius: calc(var(--s) * 0.19);
+  background: linear-gradient(
+    color-mix(in srgb, var(--tint), #fff 22%),
+    color-mix(in srgb, var(--tint), #000 24%)
+  );
+  box-shadow:
+    0 0 0 1px #0a1c3826,
+    0 1px 2px #0a1c3847,
+    0 calc(var(--s) * 0.05) calc(var(--s) * 0.11) #0a1c3838;
+  color: #fff;
+}
+.app-icon > b {
+  font: 750 calc(var(--s) * 0.5) / 1 var(--font-ui);
+  letter-spacing: -0.04em;
+  text-shadow: 0 -1px #0005;
+}
+.app-icon img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.app-icon svg {
+  width: 58%;
+  height: 58%;
+  filter: drop-shadow(0 -1px #0004) drop-shadow(0 1px #fff3);
+}
+/* The shine is a piece of a much bigger circle, so it dips in the middle. */
+.app-icon::after, .shine::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(
+    circle at 50% -118%,
+    #ffffffa3 50%,
+    #ffffff2e 73.2%,
+    transparent 73.8%
+  );
+  box-shadow: inset 0 1px 1px #ffffffa6, inset 0 0 0 1px #ffffff26;
+  pointer-events: none;
+}
+
+/* A picture can have something standing in behind it: a letter, or a drawing. It's
+   for when the picture can't load, not while it does. Until then the tile is
+   plain, so nothing flashes past. */
+[data-initial] > img[hidden] {
+  display: none;
+}
+[data-initial]:has(> img:not([hidden])) {
+  background: linear-gradient(#f4f7fa, #dbe3ec);
+}
+@media (scripting: enabled) {
+  [data-initial]:has(> img:not([hidden])) > :not(img) {
+    visibility: hidden;
+  }
+}
+
+/* A count, in red. */
+.badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.45rem;
+  height: 1.45rem;
+  padding: 0 0.38rem;
+  border: 2px solid #fff;
+  border-radius: 1rem;
+  background: linear-gradient(#f5928d, #d92a2c 48%, #c01219 50%, #dd2f31);
+  box-shadow: 0 1px 3px #0a1c3873;
+  color: #fff;
+  font: 750 0.82rem / 1 var(--font-ui);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Grouped lists ------------------------------------------------------------ */
+
+.list {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #a9b6c7;
+  border-radius: 0.8rem;
+  background: #fff;
+  box-shadow: 0 1px #ffffffd9, 0 2px 6px #12345412;
+  list-style: none;
+}
+.list-title {
+  margin: 1.9rem 0.85rem 0.5rem;
+  color: #44597b;
+  font: 700 1.02rem / 1.3 var(--font-ui);
+  letter-spacing: -0.015em;
+  text-shadow: 0 1px #fff;
+}
+:is(.screen-body, .page-body, form) > .list-title:first-child {
+  margin-top: 0;
+}
+.list-note {
+  margin: 0.55rem 0.85rem 0;
+  color: #4b5f7f;
+  font-size: 0.88rem;
+  line-height: 1.45;
+  text-shadow: 0 1px #fffc;
+  text-wrap: pretty;
+}
+.cell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  width: 100%;
+  min-height: 2.95rem;
+  padding: 0.55rem 0.9rem;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: 620 1rem / 1.3 var(--font-ui);
+  letter-spacing: -0.015em;
+  text-align: start;
+}
+.list > * + *, .cell + .cell {
+  border-top: 1px solid var(--rule);
+}
+.cell > :first-child:last-child {
+  flex: 1;
+}
+.cell-main {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* Whose account it is matters more than a tidy row. */
+.cell-main > .atmosphere-handle .atmosphere-handle-text {
+  white-space: normal;
+}
+.cell-main small, .cell-note {
+  display: block;
+  margin-top: 0.12rem;
+  color: #55657d;
+  font-size: 0.86rem;
+  font-weight: 450;
+  letter-spacing: 0;
+  line-height: 1.4;
+}
+.cell-value {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 68%;
+  margin-left: auto;
+  color: var(--value);
+  font-weight: 480;
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+/* Rows that go somewhere turn blue under your finger. */
+a.cell, button.cell, summary.cell, label.cell {
+  cursor: pointer;
+  touch-action: manipulation;
+}
+a.cell:hover, button.cell:hover, summary.cell:hover {
+  background: #eaf2fc;
+  color: var(--ink);
+}
+a.cell:active, button.cell:active, summary.cell:active {
+  background: linear-gradient(#4b94f2, #1f63d6);
+  color: #fff;
+}
+:is(a, button, summary).cell:active :is(small, .cell-value, .cell-note) {
+  color: #fff;
+}
+.cell:focus-visible, .cell:has(> input:focus-visible) {
+  z-index: 1;
+  outline: 3px solid #2d7be8;
+  outline-offset: -3px;
+  border-radius: 0.7rem;
+}
+/* The grey arrow. */
+.cell-go::after, .cell-out::after {
+  content: "";
+  flex: none;
+  width: 0.5rem;
+  height: 0.85rem;
+  background: #7c8a9e;
+  mask: var(--arrow) center / contain no-repeat;
+}
+.cell-go {
+  --arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 17'%3E%3Cpath fill='none' stroke='%23000' stroke-width='2.9' d='m1.5 1.5 7 7-7 7'/%3E%3C/svg%3E");
+}
+.cell-out {
+  --arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23000' stroke-width='2.3' d='M3 13 13 3M5 3h8v8'/%3E%3C/svg%3E");
+}
+.cell-out::after {
+  width: 0.78rem;
+  height: 0.78rem;
+}
+.cell-go:active::after, .cell-out:active::after {
+  background: #fff;
+}
+
+/* A form is a list you can type in: the label on the left, the answer beside
+   it. Long answers drop below. */
+.cell > label:first-child {
+  flex: 0 0 8.4rem;
+  font-weight: 640;
+}
+.cell
+  :where(
+    input:not([type="checkbox"], [type="radio"], [type="range"]),
+    select,
+    textarea
+  ) {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  min-height: 2.75rem;
+  margin: -0.55rem 0;
+  padding: 0.4rem 0;
+  border: 0;
+  border-radius: 0.3rem;
+  background: none;
+  color: var(--value);
+  font: 480 1rem / 1.4 var(--font-ui);
+}
+.cell :is(input, select, textarea):focus-visible {
+  outline: 3px solid transparent;
+}
+.cell:has(:is(input, select, textarea):focus-visible) {
+  z-index: 1;
+  background: #f1f7ff;
+  box-shadow: inset 0 0 0 2px #2d7be8;
+  border-radius: 0.7rem;
+}
+.cell ::placeholder {
+  color: #74839a;
+  opacity: 1;
+}
+.cell-stack {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.2rem;
+}
+.cell.cell-stack > label:first-child {
+  flex: none;
+}
+.cell-stack > textarea {
+  min-height: 6rem;
+  margin: 0;
+  resize: vertical;
+}
+.cell select {
+  appearance: none;
+  padding-right: 1.4rem;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 18'%3E%3Cpath fill='none' stroke='%23697a92' stroke-width='2.2' d='m2 6.5 4-4 4 4m-8 5 4 4 4-4'/%3E%3C/svg%3E")
+    right center / 0.7rem no-repeat;
+  text-overflow: ellipsis;
+}
+.cell-wrong {
+  box-shadow: inset 0 0 0 2px #c93a39;
+  border-radius: 0.7rem;
+}
+.cell-error {
+  color: #a81f22;
+  font-size: 0.88rem;
+  font-weight: 560;
+}
+
+/* Switches and segments ---------------------------------------------------- */
+
+/* The label slides past a window, with the knob riding on the seam. */
+.key-switch {
+  --knob: 1.72rem;
+  --travel: 3.05rem;
+  position: relative;
+  flex: none;
+  width: calc(var(--travel) + var(--knob));
+  height: var(--knob);
+  overflow: hidden;
+  border-radius: 2rem;
+  font-size: 0.88rem;
+  font-weight: 750;
+  letter-spacing: 0.01em;
+}
+.key-switch::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px #1c355a66, inset 0 2px 3px #0f27464d;
+}
+.switch-strip {
+  position: absolute;
+  inset: 0 auto 0 0;
+  display: grid;
+  grid-template-columns: repeat(2, calc(var(--travel) + var(--knob) / 2));
+  transform: translateX(calc((1 - var(--open, 0)) * var(--travel) * -1));
+}
+.switch-strip > span {
+  display: grid;
+  place-items: center;
+  padding-right: calc(var(--knob) / 2);
+  color: #fff;
+  text-shadow: 0 -1px #0b2f6f73;
+  background: var(--on);
+}
+.switch-strip > span + span {
+  padding: 0 0 0 calc(var(--knob) / 2);
+  color: #55616f;
+  text-shadow: 0 1px #fff;
+  background: var(--off);
+}
+.switch-strip::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  left: var(--travel);
+  width: var(--knob);
+  height: 100%;
+  border: 1px solid #7f8ea1;
+  border-radius: 50%;
+  background: linear-gradient(#c6ccd5, #fbfcfd 85%);
+  box-shadow: inset 0 1px 1px #fff, 0 0 3px #0f274666;
+}
+.cell:has(> [type="checkbox"]:checked) {
+  --open: 1;
+}
+.cell > :is([type="checkbox"], [type="radio"]) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+/* One choice out of a few: the chosen row gets a blue tick. */
+.cell:has(> [type="radio"])::after {
+  content: "";
+  flex: none;
+  width: 1.05rem;
+  height: 0.9rem;
+  margin-left: auto;
+  background: var(--value);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 15'%3E%3Cpath fill='none' stroke='%23000' stroke-width='3.1' d='m1.5 8 5 5L16.5 1.5'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  opacity: 0;
+}
+.cell:has(> [type="radio"]:checked) {
+  color: var(--value);
+}
+.cell:has(> [type="radio"]:checked)::after {
+  opacity: 1;
+}
+
+.segments {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  overflow: hidden;
+  border: 1px solid #8d9db1;
+  border-radius: 0.66rem;
+  background: var(--gel-silver);
+  box-shadow: 0 1px #fff;
+}
+.segments > :is(a, label) {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 2.75rem;
+  padding: 0.35rem 0.7rem;
+  color: #3a4d6b;
+  font: 660 0.92rem / 1.2 var(--font-ui);
+  text-align: center;
+  text-shadow: 0 1px #fff;
+  touch-action: manipulation;
+}
+@media (max-width: 360px) {
+  .segments > :is(a, label) {
+    padding-inline: 0.2rem;
+    font-size: 0.86rem;
+    white-space: nowrap;
+  }
+}
+.segments-sm > :is(a, label) {
+  min-height: 2.2rem;
+  padding-block: 0.2rem;
+  font-size: 0.88rem;
+}
+.segments > * + * {
+  border-left: 1px solid #a7b4c5;
+}
+.segments > :is([aria-current], :has(:checked)) {
+  background: var(--on);
+  box-shadow: inset 0 2px 4px #0b2a5c8c;
+  color: #fff;
+  text-shadow: 0 -1px #0b2f6f99;
+}
+.segments > a:focus-visible, .segments > label:has(:focus-visible) {
+  z-index: 1;
+  outline: 3px solid #2d7be8;
+  outline-offset: -3px;
+}
+.segments > a:not([aria-current]):hover {
+  background: linear-gradient(#fff, #eaf1fa);
+}
+
+/* Screens ------------------------------------------------------------------ */
+
+/* A panel that works like one screen of a phone: a bar with a title and a way
+   back, then the lists on pinstripes. */
+.screen {
+  width: min(100%, 31rem);
+  margin-inline: auto;
+  overflow: clip;
+  border: 1px solid #7f93ae;
+  border-radius: 1.35rem;
+  background: var(--pinstripe);
+  box-shadow: 0 0 0 1px #ffffff9c, 0 2px 4px #1234541f, 0 18px 44px #1234542e;
+}
+.screen-wide {
+  width: min(100%, 46rem);
+}
+.screen-bar {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 3.4rem;
+  padding: 0.3rem 0.55rem;
+  border-bottom: 1px solid #2f4669;
+  background: linear-gradient(#aebfd6, #7b94b6 49%, #6b86ac 50%, #58749c);
+  box-shadow: inset 0 1px #ffffffb0, 0 1px 3px #12345433;
+}
+.screen-bar > :is(h1, h2, .screen-title) {
+  grid-column: 2;
+  margin: 0;
+  overflow: hidden;
+  color: #fff;
+  font: 730 1.2rem / 1.25 var(--font-ui);
+  letter-spacing: -0.02em;
+  text-align: center;
+  text-overflow: ellipsis;
+  text-shadow: 0 -1px #1f3558cc;
+  white-space: nowrap;
+}
+.screen-bar > .back {
+  grid-column: 1;
+  justify-self: start;
+}
+/* Shorter than a finger, so the space around it counts too. */
+.screen-bar > .gel {
+  position: relative;
+  grid-column: 3;
+  justify-self: end;
+  min-height: 2.1rem;
+  border-radius: 0.45rem;
+  white-space: nowrap;
+}
+.screen-bar > .gel::after {
+  content: "";
+  position: absolute;
+  inset: -0.4rem -0.3rem;
+}
+@media (max-width: 360px) {
+  .screen-bar {
+    gap: 0.3rem;
+  }
+  .screen-bar > :is(h1, h2, .screen-title) {
+    font-size: 1.06rem;
+  }
+}
+.screen-body {
+  padding: 1.35rem clamp(0.8rem, 3.4vw, 1.4rem) 1.5rem;
+}
+.screen-body > .gel-block, .screen-body > form > .gel-block {
+  margin-top: 1.3rem;
+}
+.screen-hero {
+  display: grid;
+  justify-items: center;
+  gap: 0.35rem;
+  margin: 0.35rem 0 1.5rem;
+  text-align: center;
+}
+.screen-hero > .app-icon {
+  --s: 5rem;
+  margin-bottom: 0.55rem;
+}
+.screen-hero h1, .screen-hero h2 {
+  font-size: 1.5rem;
+  letter-spacing: -0.03em;
+  text-shadow: 0 1px #fff;
+}
+.screen-hero p {
+  max-width: 25rem;
+  color: #44577a;
+  line-height: 1.5;
+  text-shadow: 0 1px #fffc;
+  text-wrap: balance;
+}
+
+/* Something worth knowing, on the yellow notepad. */
+.notepad {
+  padding: 0.85rem 1rem 0.95rem 2.35rem;
+  border: 1px solid #c9b878;
+  border-radius: 0.6rem;
+  background:
+    linear-gradient(
+      90deg,
+      transparent 1.5rem,
+      #d88f8f99 1.5rem 1.56rem,
+      transparent 1.56rem 1.66rem,
+      #d88f8f99 1.66rem 1.72rem,
+      transparent 1.72rem
+    ),
+    repeating-linear-gradient(transparent 0 1.5rem, #a9bcd459 1.5rem 1.56rem) 0
+    0.75rem,
+    #fdf9cf;
+  box-shadow: 0 1px 2px #12345426, 0 4px 12px #1234541a;
+  color: #453414;
+  font-size: 0.97rem;
+  line-height: 1.56rem;
+}
+.notepad :is(h2, h3, strong) {
+  color: #3a2a0c;
+}
+
+/* Good news, bad news. */
+.notice {
+  display: flex;
+  gap: 0.7rem;
+  padding: 0.8rem 0.95rem;
+  border: 1px solid #93b3dc;
+  border-radius: 0.8rem;
+  background: linear-gradient(#f5faff, #deecfc);
+  box-shadow: inset 0 1px #fff, 0 1px 2px #1234541a;
+  color: #1d3a66;
+  line-height: 1.45;
+}
+.notice-good {
+  border-color: #8cc193;
+  background: linear-gradient(#f6fff6, #dcf3de);
+  color: #17481d;
+}
+.notice-bad {
+  border-color: #dd9c9b;
+  background: linear-gradient(#fff8f7, #fbe0df);
+  color: #7b1719;
+}
+
+/* Alerts drop in over everything else, like the blue ones always did. */
+dialog.alert {
+  width: min(22rem, 100vw - 2.5rem);
+  margin: auto;
+  padding: 1.25rem 1.1rem 1rem;
+  overflow: hidden;
+  border: 2px solid #ffffffd9;
+  border-radius: 1.15rem;
+  background:
+    radial-gradient(
+      130% 3.1rem at 50% -0.4rem,
+      #ffffff80,
+      #ffffff2e 97%,
+      transparent
+    ),
+    linear-gradient(#22406bf2, #142c52f7);
+  box-shadow: 0 0 0 1px #0a1c38b3, 0 16px 44px #0a1c3899;
+  color: #fff;
+  text-align: center;
+}
+dialog.alert::backdrop {
+  background: radial-gradient(#0a1c3859, #0a1c38b3);
+}
+dialog.alert :is(h1, h2) {
+  color: #fff;
+  font-size: 1.16rem;
+  text-shadow: 0 -1px #0a1c38;
+}
+dialog.alert p {
+  margin: 0.45rem 0 1.1rem;
+  line-height: 1.45;
+  text-shadow: 0 -1px #0a1c38;
+}
+.alert-actions {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 0.6rem;
+}
+
+/* Search ------------------------------------------------------------------- */
+
+.search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 2.9rem;
+  border: 1px solid #8092ab;
+  border-radius: 2rem;
+  background: #fff;
+  box-shadow: inset 0 2px 3px #1234542e, 0 1px #fff;
+}
+.search > svg {
+  flex: none;
+  width: 1.1rem;
+  margin-left: 0.95rem;
+  color: #66768e;
+}
+.search input {
+  flex: 1;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: 0 0.7rem;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: 480 1rem / 1.3 var(--font-ui);
+}
+.search input:focus {
+  outline: none;
+}
+.search:focus-within {
+  box-shadow: inset 0 2px 3px #1234542e, 0 0 0 3px #2d7be8;
+}
+.search ::placeholder {
+  color: #65758d;
+  opacity: 1;
+}
+
+/* Hold on… */
+.page-loading {
+  position: fixed;
+  z-index: 300;
+  inset: 0;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 0.7rem;
+  width: 8.2rem;
+  height: 8.2rem;
+  margin: auto;
+  border-radius: 1rem;
+  background: #0b1526e0;
+  box-shadow: 0 8px 30px #0a1c3859;
+  color: #fff;
+  font-weight: 680;
+  pointer-events: none;
+}
+.page-loading[hidden] {
+  display: none;
+}
+/* Twelve spokes, fading round the clock. */
+.page-loading i {
+  width: 2.6rem;
+  height: 2.6rem;
+  background: conic-gradient(#fff2, #fff);
+  mask:
+    radial-gradient(transparent 46%, #000 48% 69%, transparent 71%),
+    repeating-conic-gradient(
+    from -4deg,
+    #000 0deg 9deg,
+    transparent 11deg 28deg,
+    #000 30deg
+  );
+  mask-composite: intersect;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .gel, .back {
+    transition: filter var(--press);
+  }
+  .switch-strip {
+    transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .page-loading i {
+    animation: spokes 1s steps(12) infinite;
+  }
+  dialog.alert[open] {
+    animation: alert-in 0.34s cubic-bezier(0.3, 1.4, 0.5, 1);
+  }
+}
+@keyframes spokes {
+  to {
+    rotate: 1turn;
+  }
+}
+@keyframes alert-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+  55% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+}
+
+@media (max-width: 480px) {
+  .segments > :is(a, label) {
+    padding-inline: 0.4rem;
+  }
+  .cell > label:first-child {
+    flex-basis: 6.6rem;
+  }
+  .cell-drop {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.15rem;
+  }
+  .cell-drop > label:first-child {
+    flex: none;
+  }
+}
+@media (forced-colors: active) {
+  .search:focus-within {
+    outline: 3px solid Highlight;
+  }
+  .gel, .back, .segments > [aria-current] {
+    border: 1px solid ButtonText;
+  }
+  .back::before {
+    display: none;
+  }
+  .segments > :is([aria-current], :has(:checked)) {
+    outline: 2px solid SelectedItem;
+    outline-offset: -2px;
+  }
+}
+
+/* The sky ------------------------------------------------------------------ */
+
+/* Always the homepage's, so the bar looks the same wherever you go. The photo is
+   as tall as the homepage's first screen, whatever it sits in. */
+.sky {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: clip;
+  pointer-events: none;
+}
+.sky-photo {
+  position: absolute;
+  inset: 0 0 auto;
+  height: calc(clamp(44rem, 96svh, 60rem) + clamp(4rem, 10vw, 10rem));
+  background: linear-gradient(155deg, #063287, #1056bb 44%, #4995ed 86%);
+}
+.sky-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 66%;
+}
+.sky-photo::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(#08266652, transparent 20%),
+    radial-gradient(ellipse 41% 36% at 50% 45%, #00369269, transparent);
+}
+/* On a phone the clouds keep to the bottom, behind a plain blue top. */
+@media (max-aspect-ratio: 6/5), (max-width: 810px) {
+  .sky-photo img {
+    position: absolute;
+    left: -12%;
+    bottom: 0;
+    max-width: none;
+    width: 124%;
+    height: min(100%, max(103vw, 64%));
+    object-fit: fill;
+    mask-image: linear-gradient(transparent, black 36%);
+  }
+  .sky-photo::after {
+    background: linear-gradient(
+      180deg,
+      #0f58c64a 16%,
+      #054abe44 55%,
+      transparent 75%
+    );
+  }
+}
+@media (min-aspect-ratio: 2/1) and (min-width: 1120px), (min-width: 1880px) {
+  .sky-photo img {
+    object-fit: fill;
+  }
+}
+/* A short sky gets its own clouds to fade out through, well below the bar. */
+.sky-bank {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 64%;
+  mask-image: linear-gradient(transparent 5.5rem, #000 68%);
+}
+@media (forced-colors: active) {
+  .sky {
+    display: none;
+  }
+}

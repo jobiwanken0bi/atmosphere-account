@@ -16,7 +16,7 @@ export default function CopyTextButton(
     copiedLabel = "Copied",
     ariaLabel,
     copiedAriaLabel,
-    className = "directory-register-button",
+    className = "gel gel-silver gel-sm",
   }: Props,
 ) {
   const copied = useSignal(false);
@@ -39,7 +39,7 @@ export default function CopyTextButton(
       class={className}
       onClick={onClick}
       aria-live="polite"
-      aria-label={copied.value ? copiedAriaLabel ?? ariaLabel : ariaLabel}
+      aria-label={copied.value ? copiedAriaLabel ?? copiedLabel : ariaLabel}
     >
       {copied.value ? copiedLabel : label}
     </button>

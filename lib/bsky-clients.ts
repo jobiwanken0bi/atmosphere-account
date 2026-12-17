@@ -115,17 +115,6 @@ export function getBskyClient(id: string | null | undefined): BskyClient {
   return BSKY_CLIENTS.find((c) => c.id === id) ?? BSKY_CLIENTS[0];
 }
 
-export function isProfileMicroblogViewerId(
-  id: string | null | undefined,
-): id is typeof PROFILE_MICROBLOG_VIEWER_IDS[number] {
-  return Boolean(
-    id &&
-      PROFILE_MICROBLOG_VIEWER_IDS.includes(
-        id as typeof PROFILE_MICROBLOG_VIEWER_IDS[number],
-      ),
-  );
-}
-
 export function getProfileMicroblogViewer(
   id: string | null | undefined,
 ): BskyClient {

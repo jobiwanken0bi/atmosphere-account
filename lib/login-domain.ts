@@ -15,7 +15,6 @@ const LOGIN_HOST_PATHS = [
   "/oauth/client-metadata.json",
   "/oauth/jwks.json",
   "/oauth/add-account",
-  "/oauth/switch",
   "/oauth/forget",
   "/api/login/selection",
   "/api/login/account-hosts",
@@ -32,6 +31,7 @@ const LOGIN_HOST_PATHS = [
   "/submit-once.js",
   "/page-skeleton.js",
   "/nav-scroll.js",
+  "/account-images.js",
   "/atmosphere-login.js",
   "/atmosphere-login-server.js",
 ] as const;

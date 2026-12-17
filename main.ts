@@ -15,6 +15,7 @@ import {
 } from "./lib/request-observability.ts";
 import { loginDomainMiddleware } from "./lib/login-domain.ts";
 import { sdkAssetMiddleware } from "./lib/sdk-assets.ts";
+import { staticAssetMiddleware } from "./lib/static-assets.ts";
 import {
   appviewAssetProxyMiddleware,
   appviewEarlyProxyMiddleware,
@@ -38,6 +39,7 @@ app.use((ctx) =>
 );
 app.use(sdkAssetMiddleware);
 app.use(appviewAssetProxyMiddleware);
+app.use(staticAssetMiddleware);
 app.use(staticFiles());
 app.use(trailingSlashRedirectMiddleware);
 app.use(wellKnownMiddleware);

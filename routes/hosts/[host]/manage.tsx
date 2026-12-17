@@ -1,7 +1,8 @@
+import type { ComponentChildren } from "preact";
 import { define } from "../../../utils.ts";
 import Nav from "../../../components/Nav.tsx";
 import Footer from "../../../components/Footer.tsx";
-import AtmosphereHandle from "../../../components/AtmosphereHandle.tsx";
+import Switch from "../../../components/Switch.tsx";
 import HostMark from "../../../components/hosts/HostMark.tsx";
 import HostProfileSaveButton from "../../../islands/HostProfileSaveButton.tsx";
 import HostManageSavedStatus from "../../../islands/HostManageSavedStatus.tsx";
@@ -24,10 +25,12 @@ import {
   verifiedAccountHostOwnerDid,
 } from "../../../lib/account-hosts.ts";
 import { compiledAccountHostServiceEndpoint } from "../../../lib/account-host-endpoints.ts";
+import { OAUTH_CANCELLATION_PARAM } from "../../../lib/oauth-cancellation.ts";
+import { hostAccountSettingsUrl } from "../../../lib/host-account-routing.ts";
+import { hostCatalogEntry } from "../../../lib/host-catalog.ts";
 import {
   buildHostDashboardState,
   fetchHostDashboardManifest,
-  type HostDashboardCapability,
   hostDashboardCapabilityStatusLabel,
   type HostDashboardFetchResult,
   hostDashboardManifestUrl,
@@ -83,10 +86,10 @@ type ManageSavedSection =
   | "advanced";
 
 const SIGNUP_STATUSES: Array<{ value: HostSignupStatus; label: string }> = [
-  { value: "open", label: "Open signup" },
-  { value: "invite_required", label: "Invite required" },
-  { value: "closed", label: "Closed" },
-  { value: "unknown", label: "Not sure yet" },
+  { value: "open", label: "Open to Everyone" },
+  { value: "invite_required", label: "Invite Only" },
+  { value: "closed", label: "Closed for Now" },
+  { value: "unknown", label: "Not Sure Yet" },
 ];
 
 const HOST_AVATAR_MAX_BYTES = 1_000_000;
@@ -121,6 +124,11 @@ interface ManageFormValues {
   supportUrl: string;
 }
 
+/** What's wrong with an answer, shown under that row. */
+type FieldErrors = Partial<Record<keyof ManageFormValues, string>>;
+
+const FIELDS_NEED_FIXING = "Fix the rows marked in red, then save again.";
+
 interface HostManagePageProps {
   host: AccountHost | null;
   claim: AccountHostClaim | null;
@@ -129,6 +137,7 @@ interface HostManagePageProps {
   values: ManageFormValues;
   validation: HostDashboardFetchResult | null;
   error: string | null;
+  fieldErrors?: FieldErrors;
   notice?: string | null;
   recovery?: AccountHostClaimRecovery | null;
   savedSection?: ManageSavedSection | null;
@@ -158,7 +167,13 @@ export const handler = define.handlers({
         { status: 404 },
       );
     }
-    if (!ctx.state.user) return redirectToSignin(host, ctx.url);
+    const calledOff = ctx.url.searchParams.has(OAUTH_CANCELLATION_PARAM)
+      ? new Response(null, {
+        status: 303,
+        headers: { location: `/hosts/${encodeURIComponent(host.host)}` },
+      })
+      : null;
+    if (!ctx.state.user) return calledOff ?? redirectToSignin(host, ctx.url);
     const [claim, recovery] = await Promise.all([
       getAccountHostClaim(host.host).catch(() => null),
       getPendingAccountHostClaimRecovery(host.host).catch(() => null),
@@ -182,7 +197,7 @@ export const handler = define.handlers({
         { quiet: true },
       )
     ) {
-      return redirectToAuthorization(
+      return calledOff ?? redirectToAuthorization(
         host,
         ctx.url,
         HOST_MANAGEMENT_CAPABILITIES,
@@ -197,24 +212,15 @@ export const handler = define.handlers({
         values={valuesFromHost(host)}
         validation={null}
         recovery={recovery}
-        error={manageStateError(state) ??
-          (ctx.url.searchParams.get("linkError") === "1"
-            ? "The app connection could not be completed. Ask the app owner to start a new connection from app hosting."
-            : null)}
+        error={manageStateError(state)}
         notice={ctx.url.searchParams.get("transferred") === "1"
-          ? "Managing account changed. You can remove the temporary DNS record now. Review the profile and app connections before republishing."
+          ? "This account manages the host now. You can remove the temporary DNS record, then check the details below."
           : ctx.url.searchParams.get("strengthened") === "1"
-          ? "Ownership strengthened with DNS. You can remove the temporary DNS record now."
-          : ctx.url.searchParams.get("linked") === "1"
-          ? ctx.url.searchParams.get("dns") === "1"
-            ? "Host claimed and connected. You can remove the temporary DNS record now."
-            : ctx.url.searchParams.get("claimed") === "1"
-            ? "Host claimed and connected successfully."
-            : "Host connected to the app successfully."
+          ? "Your ownership is now proven with DNS. You can remove the temporary DNS record."
           : ctx.url.searchParams.get("claimed") === "1"
           ? ctx.url.searchParams.get("dns") === "1"
-            ? "Host claimed. You can remove the temporary DNS record now, then review the settings below."
-            : "Host claimed successfully. Review its directory visibility and account routes below."
+            ? "This host is yours. You can remove the temporary DNS record, then check the details below."
+            : "This host is yours. Check the details below."
           : null}
         savedSection={manageSavedSection(ctx.url)}
       />,
@@ -350,7 +356,7 @@ export const handler = define.handlers({
             account={account}
             values={valuesFromHost(host)}
             validation={null}
-            error="The managing-account change could not be started. Refresh and try again."
+            error="We couldn’t start changing the managing account. Refresh the page and try again."
           />,
           { status: 409 },
         );
@@ -381,7 +387,7 @@ export const handler = define.handlers({
             account={account}
             values={valuesFromHost(host)}
             validation={null}
-            error="Directory visibility could not be updated. Try again."
+            error="We couldn’t change whether this host is in the directory. Try again."
           />,
           { status: 409 },
         );
@@ -472,6 +478,7 @@ export const handler = define.handlers({
       if (hostProfileJson) {
         return hostProfileErrorResponse(422, result.message);
       }
+      const wrongField = PROFILE_FIELD_FOR_REASON[result.reason];
       return ctx.render(
         <HostManagePage
           host={host}
@@ -480,7 +487,8 @@ export const handler = define.handlers({
           account={account}
           values={values}
           validation={null}
-          error={result.message}
+          error={wrongField ? FIELDS_NEED_FIXING : result.message}
+          fieldErrors={wrongField ? { [wrongField]: result.message } : {}}
         />,
         { status: 422 },
       );
@@ -498,7 +506,6 @@ export const handler = define.handlers({
     const accountManagementUrl = values.accountManagementUrl
       ? normalizeUrlField(
         values.accountManagementUrl,
-        "account management URL",
         "$.accountManagementUrl",
         fieldIssues,
       )
@@ -508,7 +515,6 @@ export const handler = define.handlers({
       : null;
     const supportUrl = normalizeUrlField(
       values.supportUrl,
-      "support URL",
       "$.supportUrl",
       fieldIssues,
     );
@@ -521,14 +527,11 @@ export const handler = define.handlers({
           state="ready"
           account={account}
           values={values}
-          validation={{
-            ok: false,
-            manifest: null,
-            issues: fieldIssues,
-            url: manifestUrl ?? values.manifestUrl,
-            status: null,
-          }}
-          error="Fix the host account settings before validating again."
+          validation={null}
+          error={FIELDS_NEED_FIXING}
+          fieldErrors={Object.fromEntries(
+            fieldIssues.map((issue) => [issue.path.slice(2), issue.message]),
+          )}
         />,
         { status: 422 },
       );
@@ -593,7 +596,7 @@ export const handler = define.handlers({
             account={account}
             values={values}
             validation={validation}
-            error="Account links could not be saved. Refresh and try again."
+            error="We couldn’t save that. Refresh the page and try again."
           />,
           { status: 409 },
         );
@@ -614,8 +617,15 @@ export const handler = define.handlers({
         account={account}
         values={values}
         validation={validation}
-        error={settingsAction === "save" && validation && !validation.ok
-          ? "The manifest must pass validation before it can be saved."
+        error={validation?.ok
+          ? null
+          : !validation
+          ? "Add the address of your capability file, then check it again."
+          : settingsAction === "save"
+          ? "Nothing was saved, because your capability file has problems."
+          : "Your capability file has problems."}
+        notice={validation?.ok
+          ? "Your capability file passed. Press Save Advanced to use it."
           : null}
       />,
       { status: validation?.ok ?? true ? 200 : 422 },
@@ -633,6 +643,16 @@ function appviewUnavailable(scope: string, err: unknown): Response {
     },
   });
 }
+
+const PROFILE_FIELD_FOR_REASON: Record<
+  string,
+  keyof ManageFormValues | undefined
+> = {
+  invalid_display_name: "displayName",
+  invalid_homepage_url: "homepageUrl",
+  invalid_signup_url: "signupUrl",
+  invalid_profile_handle: "profileHandle",
+};
 
 async function publishManagedHostProfile(
   user: { did: string; handle: string },
@@ -688,7 +708,7 @@ async function publishManagedHostProfile(
     return {
       ok: false,
       message:
-        `Host record publish failed: ${message}. Sign in again if this account was authorized before host permissions were added.`,
+        `We couldn’t publish this host’s details. Try again, and login again if it keeps happening. (${message})`,
       reauthorization: isHostAuthorizationError(err),
     };
   }
@@ -730,7 +750,7 @@ async function publishManagedHostService(
     return {
       ok: false,
       message:
-        `Host service record publish failed: ${message}. Sign in again if this account was authorized before host permissions were added.`,
+        `We couldn’t publish this host’s links. Try again, and login again if it keeps happening. (${message})`,
       reauthorization: isHostAuthorizationError(err),
     };
   }
@@ -745,10 +765,16 @@ async function uploadHostAvatar(
   | { ok: false; message: string; reauthorization?: boolean }
 > {
   if (!HOST_AVATAR_MIME_TYPES.has(file.type)) {
-    return { ok: false, message: "Host avatar must be PNG, JPEG, or WebP." };
+    return {
+      ok: false,
+      message: "That picture won’t work. Choose a PNG, JPEG or WebP.",
+    };
   }
   if (file.size > HOST_AVATAR_MAX_BYTES) {
-    return { ok: false, message: "Host avatar must be under 1 MB." };
+    return {
+      ok: false,
+      message: "That picture is too big. Choose one under 1 MB.",
+    };
   }
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
@@ -764,7 +790,7 @@ async function uploadHostAvatar(
     const message = err instanceof Error ? err.message : String(err);
     return {
       ok: false,
-      message: `Host avatar upload failed: ${message}`,
+      message: `We couldn’t upload your picture. Try again. (${message})`,
       reauthorization: isHostAuthorizationError(err),
     };
   }
@@ -802,91 +828,57 @@ function formatRecoveryTime(value: number): string {
 }
 
 function HostManagePage(props: HostManagePageProps) {
-  const {
-    host,
-    claim,
-    state,
-    account,
-    values,
-    validation,
-    error,
-    notice,
-    recovery,
-    savedSection,
-  } = props;
-  const dashboard = buildHostDashboardState({
-    host: host
-      ? { ...host, serviceEndpoint: managedHostServiceEndpoint(host) || null }
-      : null,
-  });
+  const { host, claim, state, account, error } = props;
   const publicHostPageIsReady = !!host && isAccountHostPubliclyListable(host);
+  const publicHref = host ? `/hosts/${encodeURIComponent(host.host)}` : "";
   return (
     <div id="page-top">
       <div class="content-layer">
         <Nav account={account} active="hosts" />
-        <main
-          class="signin-page-section host-manage-section"
-          id="main-content"
-        >
-          <div class="container signin-page-container">
-            <a
-              href={publicHostPageIsReady
-                ? `/hosts/${encodeURIComponent(host.host)}`
-                : "/hosts"}
-              class="text-link-button"
-            >
-              ← {publicHostPageIsReady ? "Back to host" : "Back to hosts"}
-            </a>
-            <div class="glass signin-page-card host-manage-card">
-              {host
-                ? (
-                  <>
-                    <div class="host-claim-heading">
-                      <HostMark host={host} />
-                      <div>
-                        <p class="text-eyebrow">Manage account host</p>
-                        <h1 class="host-claim-title">{host.displayName}</h1>
-                        <p class="profile-hero-handle">
-                          {host.profileHandle
-                            ? <AtmosphereHandle handle={host.profileHandle} />
-                            : host.host}
-                        </p>
-                      </div>
-                    </div>
-                    <p class="text-body host-claim-copy">
-                      Manage where people create accounts, where they return for
-                      account settings, and how this host appears in the
-                      directory. Passwords, sessions, recovery, and migration
-                      stay with your host.
-                    </p>
-                    <ManageBody
-                      host={host}
-                      claim={claim}
-                      state={state}
-                      values={values}
-                      validation={validation}
-                      error={error}
-                      notice={notice ?? null}
-                      recovery={recovery ?? null}
-                      savedSection={savedSection ?? null}
-                      dashboard={dashboard}
-                      activeDid={account.user?.did ?? ""}
-                      activeHandle={account.user?.handle ?? ""}
-                      rememberedAccounts={account.rememberedAccounts}
-                    />
-                  </>
-                )
-                : (
-                  <>
-                    <p class="text-eyebrow">Manage account host</p>
-                    <h1 class="host-claim-title">Host not found</h1>
-                    <p class="text-body host-claim-copy">
-                      This host is not listed yet.
-                    </p>
-                  </>
-                )}
+        <main class="page page-screen" id="main-content">
+          <article class="screen screen-wide">
+            <div class="screen-bar">
+              <a
+                href={publicHostPageIsReady ? publicHref : "/hosts"}
+                class="back"
+              >
+                {publicHostPageIsReady ? "Host" : "Hosts"}
+              </a>
+              <span class="screen-title">Manage Host</span>
             </div>
-          </div>
+            {host
+              ? (
+                <div class="screen-body">
+                  <header class="list manage-host">
+                    <HostHeading
+                      host={host}
+                      publicHref={publicHostPageIsReady ? publicHref : null}
+                    />
+                  </header>
+                  {state === "ready"
+                    ? <ManageSettings {...props} host={host} />
+                    : (
+                      <ManageUnavailable
+                        host={host}
+                        claim={claim}
+                        state={state}
+                        error={error}
+                      />
+                    )}
+                </div>
+              )
+              : (
+                <div class="screen-body">
+                  <div class="screen-hero">
+                    <h1>We don’t know this host.</h1>
+                    <p>
+                      Check the address, or look through the hosts we do know.
+                    </p>
+                  </div>
+                  <a class="gel gel-block" href="/hosts">Show All Hosts</a>
+                </div>
+              )}
+          </article>
         </main>
         <Footer variant="compact" />
       </div>
@@ -894,902 +886,630 @@ function HostManagePage(props: HostManagePageProps) {
   );
 }
 
-function ManageBody(
-  {
-    host,
-    claim,
-    state,
-    values,
-    validation,
-    error,
-    notice,
-    recovery,
-    dashboard,
-    activeDid,
-    activeHandle,
-    rememberedAccounts,
-    savedSection,
-  }: {
+/** Which host this is. The row opens its public page, if it has one. */
+function HostHeading(
+  { host, publicHref }: { host: AccountHost; publicHref: string | null },
+) {
+  const heading = (
+    <>
+      <HostMark host={host} size="3.9rem" />
+      <div class="cell-main">
+        <h1>{host.displayName}</h1>
+        <small>{host.host}</small>
+        <small>{publicHref ? "See Public Page" : "No public page"}</small>
+      </div>
+    </>
+  );
+  return publicHref
+    ? <a class="cell cell-go" href={publicHref}>{heading}</a>
+    : <div class="cell">{heading}</div>;
+}
+
+/** Why there's nothing to change here, and what to do about it. */
+function ManageUnavailable(
+  { host, claim, state, error }: {
     host: AccountHost;
     claim: AccountHostClaim | null;
     state: ManageState;
-    values: ManageFormValues;
-    validation: HostDashboardFetchResult | null;
     error: string | null;
-    notice: string | null;
-    recovery: AccountHostClaimRecovery | null;
-    dashboard: ReturnType<typeof buildHostDashboardState>;
-    activeDid: string;
-    activeHandle: string;
-    rememberedAccounts: Array<{ did: string; handle: string }>;
-    savedSection: ManageSavedSection | null;
   },
 ) {
-  if (state === "not-claimed") {
-    return (
-      <div class="host-claim-panel">
-        {error && (
-          <p
-            class="profile-form-status profile-form-status--error"
-            role="alert"
-          >
-            {error}
-          </p>
-        )}
-        <p class="host-claim-panel-title">Claim required</p>
-        <p class="text-body">
-          Verify control of the host with a temporary DNS TXT record before
-          saving host account-page settings.
-        </p>
+  return (
+    <>
+      {error && (state === "authority-unavailable"
+        ? <p class="notice notice-bad manage-notice" role="alert">{error}</p>
+        : <p class="notice manage-notice" role="status">{error}</p>)}
+      {state === "not-owner" && claim && (
+        <div class="list">
+          <div class="cell">
+            <span class="cell-main">Managed By</span>
+            <span class="cell-value">@{claim.claimantHandle}</span>
+          </div>
+        </div>
+      )}
+      {state === "not-claimed" && (
         <a
-          class="directory-register-button host-claim-secondary-action"
+          class="gel gel-block"
           href={`/hosts/${encodeURIComponent(host.host)}/claim`}
         >
-          <span>Claim this host</span>
+          Claim This Host
         </a>
-      </div>
-    );
-  }
-
-  if (state === "authority-unavailable") {
-    return (
-      <div class="host-claim-panel">
-        {error && (
-          <p
-            class="profile-form-status profile-form-status--error"
-            role="alert"
-          >
-            {error}
-          </p>
-        )}
-        <p class="host-claim-panel-title">
-          Operator verification unavailable
-        </p>
-        <p class="text-body">
-          This site could not reverify the stored ownership claim, so it is not
-          showing that claimant as the operator or allowing listing changes.
-          Nothing has been changed; try again later.
-        </p>
-      </div>
-    );
-  }
-
-  if (state === "not-owner") {
-    return (
-      <div class="host-claim-panel">
-        {error && (
-          <p
-            class="profile-form-status profile-form-status--error"
-            role="alert"
-          >
-            {error}
-          </p>
-        )}
-        <p class="host-claim-panel-title">
-          Managed by <AtmosphereHandle handle={claim?.claimantHandle} />
-        </p>
-        <p class="text-body">
-          Switch to the claiming account to edit account-page settings for this
-          host.
-        </p>
+      )}
+      {state === "not-owner" && (
         <a
-          class="directory-register-button host-claim-secondary-action"
+          class="gel gel-block"
           href={managedHostAddAccountHref(
             host,
             `/hosts/${encodeURIComponent(host.host)}/manage`,
           )}
         >
-          <span>Use another account</span>
+          Use Another Account
         </a>
-      </div>
-    );
-  }
-
-  const signupEligible = Boolean(
-    values.signupUrl &&
-      (values.signupStatus === "open" ||
-        values.signupStatus === "invite_required"),
+      )}
+    </>
   );
-  const signupCtaLabel = values.signupStatus === "invite_required"
-    ? "Request invite"
-    : "Create account";
-  const accountRouteUrl = dashboard?.accountManagementUrl ?? null;
+}
+
+function ManageSettings(
+  {
+    host,
+    claim,
+    account,
+    values,
+    validation,
+    error,
+    fieldErrors = {},
+    notice,
+    recovery,
+    savedSection,
+  }: HostManagePageProps & { host: AccountHost },
+) {
+  const activeDid = account.user?.did ?? "";
+  const dashboard = buildHostDashboardState({
+    host: {
+      ...host,
+      serviceEndpoint: managedHostServiceEndpoint(host) || null,
+    },
+  });
+  const accountRouteUrl = hostAccountSettingsUrl(host);
   const dnsUpgradeHref = `/hosts/${
     encodeURIComponent(host.host)
   }/claim?${new URLSearchParams({
     publish: host.operatorListingOptIn === false ? "0" : "1",
   })}`;
   const ownershipProof = claim?.method === "dns_txt"
-    ? "Verified with DNS"
+    ? "DNS record"
     : claim?.method === "pds_contact_email"
-    ? "Verified by contact email"
+    ? "Contact email"
     : claim?.method === "atproto_handle"
-    ? "Verified by handle"
-    : "Verified managing account";
+    ? "Handle"
+    : null;
+  const pendingRecovery = claim?.method === "pds_contact_email" &&
+      recovery?.status === "pending" &&
+      recovery.currentOwnerDid === activeDid
+    ? recovery
+    : null;
+  const foundSignup = values.signupUrl ? null : foundSignupUrl(host);
 
   return (
     <>
       {notice && (
-        <p class="profile-form-status profile-form-status--ok" role="status">
+        <p class="notice notice-good manage-notice" role="status">
           {notice}
         </p>
       )}
       {error && (
-        <p
-          class="profile-form-status profile-form-status--error"
-          role="alert"
-        >
-          {error}
+        <p class="notice notice-bad manage-notice" role="alert">
+          <span>
+            {error}
+            {validation && (
+              <>
+                {" "}
+                <a href="#advanced-settings">See What to Fix</a>
+              </>
+            )}
+          </span>
         </p>
       )}
-      <div class="host-manage-nav-wrap">
-        <p class="text-eyebrow">Jump to</p>
-        <nav class="host-manage-nav" aria-label="Host management sections">
-          <a href="#public-presence">Public presence</a>
-          <a href="#account-journeys">Account journeys</a>
-          <a href="#connections-ownership">Connections &amp; ownership</a>
-          <a href="#advanced-settings">Advanced</a>
-        </nav>
-      </div>
-      {claim?.method === "pds_contact_email" &&
-        recovery?.status === "pending" &&
-        recovery.currentOwnerDid === activeDid && (
+      {pendingRecovery && (
         <section
-          class="host-claim-panel host-claim-recovery-warning"
-          aria-labelledby="host-recovery-warning-title"
+          id="host-recovery"
+          class="notice notice-bad manage-notice manage-recovery"
+          aria-labelledby="host-recovery-title"
         >
-          <p
-            id="host-recovery-warning-title"
-            class="host-claim-panel-title"
-          >
-            DNS recovery in progress
+          <h2 id="host-recovery-title">DNS Recovery in Progress</h2>
+          <p>
+            @{pendingRecovery.requesterHandle} proved they control the DNS for
+            {" "}
+            {host.host}. DNS is authoritative, so after a 48-hour review they
+            can finish with a fresh DNS record and take over. The earliest is
+            {" "}
+            <strong>{formatRecoveryTime(pendingRecovery.eligibleAt)}</strong>.
+            You stay in charge until they do.
           </p>
-          <p class="text-body">
-            <AtmosphereHandle handle={recovery.requesterHandle} />{" "}
-            verified current DNS control of{" "}
-            {host.host}. DNS is authoritative, while this account remains the
-            manager during the 48-hour review period. Starting{" "}
-            <strong>{formatRecoveryTime(recovery.eligibleAt)}</strong>, the
-            requester can generate and verify a fresh DNS record to finish
-            recovery.
-          </p>
-          <p class="text-body">
-            Completing a fresh DNS verification for this account supersedes the
-            pending recovery. If you did not expect this, review the domain’s
-            DNS or contact{" "}
+          <p>
+            To keep this host, verify DNS yourself. That cancels the pending
+            recovery. If you didn’t expect this, check who can change your DNS,
+            or write to{" "}
             <a href="mailto:contact@atmosphereaccount.com">
               contact@atmosphereaccount.com
             </a>.
           </p>
-          <a class="directory-register-button" href={dnsUpgradeHref}>
-            Strengthen ownership with DNS
+          <a class="gel gel-block" href={dnsUpgradeHref}>
+            Strengthen Ownership with DNS
           </a>
         </section>
       )}
-      <section
-        class="host-manage-overview"
-        aria-labelledby="host-manage-overview-title"
-      >
-        <div class="host-manage-group-heading">
-          <div>
-            <p class="text-eyebrow">Overview</p>
-            <h2 id="host-manage-overview-title">Host status</h2>
-          </div>
-          <a
-            class="text-link-button"
-            href={`/hosts/${encodeURIComponent(host.host)}`}
-          >
-            View public host ↗
-          </a>
-        </div>
-        <div class="host-manage-status-grid">
-          <a href="#directory-visibility" class="host-manage-status-item">
-            <span>Directory</span>
-            <strong>
-              {host.operatorListingOptIn === false ? "Hidden" : "Visible"}
-            </strong>
-          </a>
-          <a href="#signup" class="host-manage-status-item">
-            <span>Sign-up</span>
-            <strong>{signupEligible ? "Available" : "Not listed"}</strong>
-          </a>
-          <a href="#account-links" class="host-manage-status-item">
-            <span>Account link</span>
-            <strong>{accountRouteUrl ? "Connected" : "Needs setup"}</strong>
-          </a>
-          <a href="#managing-account" class="host-manage-status-item">
-            <span>Ownership</span>
-            <strong>{ownershipProof}</strong>
-          </a>
-        </div>
-      </section>
-      <section
-        id="public-presence"
-        class="host-manage-group"
-        aria-labelledby="public-presence-title"
-      >
-        <div class="host-manage-group-heading">
-          <div>
-            <p class="text-eyebrow">Public presence</p>
-            <h2 id="public-presence-title">How this host appears</h2>
-            <p class="text-body">
-              Manage the profile people see and whether it is visible in the
-              public directory.
-            </p>
-          </div>
-        </div>
-        <section
+
+      <div id="public-presence">
+        <form
           id="public-profile"
-          class="host-manage-current host-manage-profile-section"
+          class="manage-group"
+          method="POST"
+          encType="multipart/form-data"
+          aria-labelledby="public-profile-title"
         >
-          <div class="host-detail-dashboard-head">
-            <div>
-              <p class="text-eyebrow">Public profile</p>
-              <h3>What people see on your listing</h3>
-              <p class="text-body">
-                The friendly name, avatar, description, and profile link shown
-                on host cards and the host detail page.
-              </p>
-            </div>
-          </div>
-          <form
-            method="POST"
-            encType="multipart/form-data"
-            class="host-manage-form"
-          >
-            <div class="profile-form-row host-register-profile-row host-manage-profile-identity">
-              <div class="profile-form-avatar host-manage-profile-avatar">
-                <HostMark host={host} />
-                <label class="profile-form-button-secondary">
-                  Replace avatar
-                  <input
-                    type="file"
-                    name="avatarUpload"
-                    accept="image/png,image/jpeg,image/webp"
-                    class="sr-only"
-                  />
-                </label>
-                <p class="profile-form-hint host-manage-avatar-optional">
-                  Optional. Stored with the managing account.
-                </p>
-              </div>
-              <div class="profile-form-fields host-manage-profile-primary-fields">
-                <label class="profile-form-field">
-                  <span class="profile-form-label">Host name</span>
-                  <input
-                    class="profile-form-input"
-                    type="text"
-                    name="displayName"
-                    value={values.displayName}
-                    maxLength={80}
-                    required
-                  />
-                </label>
-                <label class="profile-form-field">
-                  <span class="profile-form-label">Website</span>
-                  <input
-                    class="profile-form-input"
-                    type="url"
-                    name="homepageUrl"
-                    value={values.homepageUrl}
-                    placeholder="https://pckt.cafe"
-                  />
-                </label>
-                <label class="profile-form-field">
-                  <span class="profile-form-label">Data location</span>
-                  <input
-                    class="profile-form-input"
-                    type="text"
-                    name="dataLocation"
-                    value={values.dataLocation}
-                    placeholder="Europe"
-                    maxLength={120}
-                  />
-                  <span class="profile-form-hint">
-                    Optional. Where account data is primarily hosted, if the
-                    host publishes that information.
-                  </span>
-                </label>
-              </div>
-            </div>
-            <div class="profile-form-fields host-manage-profile-fields">
-              <label class="profile-form-field">
-                <span class="profile-form-label">Host account handle</span>
+          <h2 class="list-title" id="public-profile-title">Public Details</h2>
+          <input type="hidden" name="bskyProfileVisible" value="0" />
+          <div class="list">
+            <Field
+              name="displayName"
+              label="Name"
+              value={values.displayName}
+              error={fieldErrors.displayName}
+              maxLength={80}
+              required
+            />
+            <div class="cell cell-drop manage-picture">
+              <label for="host-avatarUpload">Picture</label>
+              <div>
+                <HostMark host={host} size="2.6rem" />
                 <input
-                  class="profile-form-input"
-                  type="text"
-                  name="profileHandle"
-                  value={values.profileHandle}
-                  placeholder="pckt.blog"
-                  autoComplete="off"
-                  spellcheck={false}
+                  id="host-avatarUpload"
+                  type="file"
+                  name="avatarUpload"
+                  accept="image/png,image/jpeg,image/webp"
+                  aria-describedby="public-profile-note"
                 />
-                <span class="profile-form-hint">
-                  Used for the host avatar, public handle, and optional Bluesky
-                  profile button.
-                </span>
-              </label>
-              <label class="profile-form-field">
-                <span class="profile-form-label">Description</span>
-                <textarea
-                  class="profile-form-input"
-                  name="description"
-                  rows={4}
-                  maxLength={600}
-                  placeholder="A short, non-technical description of who this host is for."
-                >
-                  {values.description}
-                </textarea>
-              </label>
-              <input type="hidden" name="bskyProfileVisible" value="0" />
-              <div
-                class={`atmosphere-row host-profile-toggle ${
-                  values.bskyProfileVisible ? "is-on" : ""
-                }`}
-              >
-                <label class="atmosphere-row-toggle">
-                  <input
-                    type="checkbox"
-                    name="bskyProfileVisible"
-                    value="1"
-                    checked={values.bskyProfileVisible}
-                    aria-label="Show Bluesky profile button on the public host page"
-                  />
-                  <span class="atmosphere-toggle-track" aria-hidden="true">
-                    <span class="atmosphere-toggle-thumb" />
-                  </span>
-                </label>
-                <span class="atmosphere-row-body">
-                  <span class="atmosphere-row-copy">
-                    <span class="atmosphere-row-title">
-                      Show Bluesky profile button
-                    </span>
-                    <span class="atmosphere-row-subtitle">
-                      Adds a small Bluesky icon link to the public host page.
-                    </span>
-                  </span>
-                </span>
               </div>
             </div>
-            <div class="host-manage-actions">
-              <HostProfileSaveButton
-                did={activeDid}
-                host={host.host}
-                targetName={host.displayName}
-                currentHandle={activeHandle}
-                initialSaved={savedSection === "profile"}
-                rememberedAccounts={rememberedAccounts}
+            <div class="cell cell-stack">
+              <label for="host-description">Description</label>
+              <textarea
+                id="host-description"
+                name="description"
+                rows={4}
+                maxLength={600}
+                placeholder="Who this host is for, in a sentence or two…"
+              >
+                {values.description}
+              </textarea>
+            </div>
+            <Field
+              name="homepageUrl"
+              label="Website"
+              type="url"
+              value={values.homepageUrl}
+              error={fieldErrors.homepageUrl}
+              placeholder="https://example.com"
+            />
+            <Field
+              name="dataLocation"
+              label="Data Location"
+              value={values.dataLocation}
+              placeholder="For example, Europe"
+              maxLength={120}
+            />
+            <Field
+              name="profileHandle"
+              label="Handle"
+              value={values.profileHandle}
+              error={fieldErrors.profileHandle}
+              placeholder="example.com"
+              autoComplete="off"
+              spellcheck={false}
+            />
+            <label class="cell">
+              <span class="cell-main">
+                Show Bluesky Profile
+                <small>Adds a Bluesky link to your public page.</small>
+              </span>
+              <input
+                type="checkbox"
+                name="bskyProfileVisible"
+                value="1"
+                checked={values.bskyProfileVisible}
               />
-            </div>
-          </form>
-        </section>
-        <section
-          id="directory-visibility"
-          class="host-manage-current host-manage-listing-section"
-        >
-          <div class="host-detail-dashboard-head">
-            <div>
-              <p class="text-eyebrow">Public directory</p>
-              <h3>Show this host in the directory</h3>
-              <p class="text-body">
-                This host is listed because you manage it. Turn visibility off
-                to hide its directory card and public host page.
-              </p>
-            </div>
+              <Switch />
+            </label>
           </div>
-          <form method="POST" class="host-manage-form" data-submit-once="true">
-            <label class="profile-form-toggle">
+          <div class="manage-save">
+            <p class="list-note" id="public-profile-note">
+              Pictures can be PNG, JPEG or WebP, up to 1&nbsp;MB. Data location
+              is where you keep people’s accounts, if you’d like to say.
+            </p>
+            <HostProfileSaveButton
+              did={activeDid}
+              host={host.host}
+              targetName={host.displayName}
+              currentHandle={account.user?.handle ?? ""}
+              initialSaved={savedSection === "profile"}
+              rememberedAccounts={account.rememberedAccounts}
+            />
+          </div>
+        </form>
+
+        <form
+          id="directory-visibility"
+          class="manage-group"
+          method="POST"
+          data-submit-once="true"
+          aria-labelledby="directory-title"
+        >
+          <h2 class="list-title" id="directory-title">Directory</h2>
+          <div class="list">
+            <label class="cell">
+              <span class="cell-main">Show This Host</span>
               <input
                 type="checkbox"
                 name="directory_listing"
                 value="1"
                 checked={host.operatorListingOptIn !== false}
+                aria-describedby="directory-note"
               />
-              <span class="profile-form-toggle-body">
-                <span class="profile-form-toggle-label">
-                  Show this host in the public directory
-                </span>
-                <span class="profile-form-toggle-hint">
-                  Turning this off hides the host page and directory card. You
-                  can turn it back on at any time.
-                </span>
-              </span>
+              <Switch />
             </label>
-            <div class="host-manage-actions">
-              <button
-                class="directory-register-button host-manage-save"
-                type="submit"
-                name="action"
-                value="save_listing"
-                data-pending-label="Saving visibility…"
-              >
-                <span data-submit-once-label>Save changes</span>
-              </button>
-              <HostManageSavedStatus
-                saved={savedSection === "directory"}
-              />
-            </div>
-          </form>
-        </section>
-      </section>
-      <section
-        id="account-journeys"
-        class="host-manage-group"
-        aria-labelledby="account-journeys-title"
-      >
-        <div class="host-manage-group-heading">
-          <div>
-            <p class="text-eyebrow">Account journeys</p>
-            <h2 id="account-journeys-title">Where people go</h2>
-            <p class="text-body">
-              Set the destinations for creating an account and returning to
-              manage one.
-            </p>
           </div>
-        </div>
-        <section
+          <div class="manage-save">
+            <p class="list-note" id="directory-note">
+              When this is off, people can’t find your host in the directory or
+              open its page. You can turn it back on at any time.
+            </p>
+            <SaveButton
+              action="save_listing"
+              label="Save Directory"
+              pending="Saving visibility…"
+              saved={savedSection === "directory"}
+            />
+          </div>
+        </form>
+      </div>
+
+      <div id="account-journeys">
+        <form
           id="signup"
-          class="host-manage-current host-manage-signup-section"
+          class="manage-group"
+          method="POST"
+          data-submit-once="true"
+          aria-labelledby="signup-title"
         >
-          <div class="host-detail-dashboard-head">
-            <div>
-              <p class="text-eyebrow">Sign-up</p>
-              <h3>Where people create accounts</h3>
-              <p class="text-body">
-                Choose whether this host appears as a place to create an account
-                during Login with Atmosphere. Account creation stays on your
-                site; this directory only links people there.
-              </p>
-            </div>
+          <h2 class="list-title" id="signup-title">Signing Up</h2>
+          <div class="list" role="radiogroup" aria-label="Who can join">
+            {SIGNUP_STATUSES.map((status) => (
+              <label class="cell" key={status.value}>
+                <span class="cell-main">{status.label}</span>
+                <input
+                  type="radio"
+                  name="signupStatus"
+                  value={status.value}
+                  checked={values.signupStatus === status.value}
+                />
+              </label>
+            ))}
           </div>
-          <div
-            class={`host-claim-panel ${
-              signupEligible ? "host-claim-panel-ok" : ""
-            }`}
-          >
-            <p class="host-claim-panel-title">
-              {signupEligible
-                ? "You appear in the account picker"
-                : "Not shown in the account picker yet"}
+          <div class="list">
+            <Field
+              name="signupUrl"
+              label="Sign-Up Page"
+              type="url"
+              value={values.signupUrl || foundSignup || ""}
+              error={fieldErrors.signupUrl}
+              note={foundSignup
+                ? "We found this on your site. It isn’t used until you save it."
+                : undefined}
+              placeholder="https://example.com/signup"
+            />
+          </div>
+          <div class="manage-save">
+            <p class="list-note">
+              People create their account on your site. We just send them to
+              this page, when your host is open or invite only.
             </p>
-            {signupEligible
-              ? (
-                <>
-                  <p class="text-body">
-                    People creating a new account see a row like this:
-                  </p>
-                  <div class="host-signup-preview" aria-hidden="true">
-                    <HostMark host={host} />
-                    <span class="host-signup-preview-name">
-                      {values.displayName || host.displayName}
-                    </span>
-                    <span class="directory-register-button host-signup-preview-cta">
-                      {signupCtaLabel}
-                    </span>
-                  </div>
-                </>
-              )
-              : (
-                <p class="text-body">
-                  Choose <strong>Open signup</strong> or{" "}
-                  <strong>Invite required</strong>{" "}
-                  and add a signup URL to show up.
-                </p>
-              )}
+            <SaveButton
+              action="save_signup"
+              label="Save Sign-Up"
+              pending="Saving sign-up…"
+              saved={savedSection === "signup"}
+            />
           </div>
-          <form method="POST" class="host-manage-form" data-submit-once="true">
-            <label class="profile-form-field">
-              <span class="profile-form-label">Signup status</span>
-              <select
-                class="profile-form-input"
-                name="signupStatus"
-                value={values.signupStatus}
-              >
-                {SIGNUP_STATUSES.map((status) => (
-                  <option
-                    value={status.value}
-                    selected={values.signupStatus === status.value}
-                  >
-                    {status.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label class="profile-form-field">
-              <span class="profile-form-label">Signup URL</span>
-              <input
-                class="profile-form-input"
-                type="url"
-                name="signupUrl"
-                value={values.signupUrl}
-                placeholder="https://pckt.cafe/signup"
-              />
-              <span class="profile-form-hint">
-                The direct create-account or invite-request flow. This can be
-                different from your public website.
-              </span>
-            </label>
-            <div class="host-manage-actions">
-              <button
-                class="directory-register-button host-manage-save"
-                type="submit"
-                name="action"
-                value="save_signup"
-                data-pending-label="Saving sign-up…"
-              >
-                <span data-submit-once-label>Save changes</span>
-              </button>
-              <HostManageSavedStatus saved={savedSection === "signup"} />
-            </div>
-          </form>
-        </section>
-        <section id="account-links" class="host-manage-current">
-          <div class="host-detail-dashboard-head">
-            <div>
-              <p class="text-eyebrow">Account management</p>
-              <h3>Where people manage their accounts</h3>
-              <p class="text-body">
-                This site links people back to the account controls on your host
-                for passwords, sessions, OAuth grants, exports, and migration.
-              </p>
-            </div>
+        </form>
+
+        <form
+          id="account-links"
+          class="manage-group"
+          method="POST"
+          data-submit-once="true"
+          aria-labelledby="account-links-title"
+        >
+          <h2 class="list-title" id="account-links-title">Account Links</h2>
+          <div class="list">
+            <Field
+              name="account_management_url"
+              label="Account Page"
+              type="url"
+              value={values.accountManagementUrl}
+              error={fieldErrors.accountManagementUrl}
+              placeholder={`https://${host.host}/account`}
+            />
+            <Field
+              name="support_url"
+              label="Help Page"
+              type="url"
+              value={values.supportUrl}
+              error={fieldErrors.supportUrl}
+              placeholder="https://example.com/help"
+            />
           </div>
-          {accountRouteUrl
-            ? (
-              <div class="host-claim-panel host-claim-panel-ok">
-                <p class="host-claim-panel-title">Deep-link target</p>
-                <p class="text-body">
-                  “Manage account at host” sends people to{" "}
-                  <a
-                    href={accountRouteUrl}
-                    target="_blank"
-                    rel="noreferrer noopener"
-                    class="text-link-button host-manage-route-link"
-                  >
-                    {accountRouteUrl} ↗
-                  </a>
-                </p>
-              </div>
-            )
-            : (
-              <div class="host-claim-panel">
-                <p class="host-claim-panel-title">No account page yet</p>
-                <p class="text-body">
-                  Add your PDS service endpoint below. This site then routes
-                  people to the /account path on that origin unless you set an
-                  override.
-                </p>
-              </div>
-            )}
-          <form method="POST" class="host-manage-form" data-submit-once="true">
-            <label class="profile-form-field">
-              <span class="profile-form-label">PDS service endpoint</span>
-              <input
-                class="profile-form-input"
-                type="url"
-                name="service_endpoint"
-                value={values.serviceEndpoint}
-                placeholder="https://pds.example"
-                required
-              />
-              <span class="profile-form-hint">
-                The canonical PDS origin operated by this host. This is separate
-                from where the managing account itself is hosted.
-              </span>
-            </label>
-            <label class="profile-form-field">
-              <span class="profile-form-label">
-                Account management URL override
-              </span>
-              <input
-                class="profile-form-input"
-                type="url"
-                name="account_management_url"
-                value={values.accountManagementUrl}
-                placeholder="https://pds.example/account"
-              />
-              <span class="profile-form-hint">
-                Optional. This site uses `/account` on the PDS endpoint by
-                default. Add an override only when this host uses another URL.
-              </span>
-            </label>
-            <label class="profile-form-field">
-              <span class="profile-form-label">Support URL</span>
-              <input
-                class="profile-form-input"
-                type="url"
-                name="support_url"
-                value={values.supportUrl}
-                placeholder="https://host.example/support"
-              />
-              <span class="profile-form-hint">
-                Optional help, support, terms, or contact page for this host.
-              </span>
-            </label>
-            <div class="host-manage-actions">
-              <button
-                class="directory-register-button host-manage-save"
-                type="submit"
-                name="action"
-                value="save_account"
-                data-pending-label="Saving account links…"
-              >
-                <span data-submit-once-label>Save changes</span>
-              </button>
-              <HostManageSavedStatus saved={savedSection === "account"} />
-            </div>
-          </form>
-        </section>
-      </section>
+          <div class="manage-save">
+            <p class="list-note">
+              {accountRouteUrl
+                ? (
+                  <>
+                    People manage their accounts at{" "}
+                    <a
+                      href={accountRouteUrl}
+                      target="_blank"
+                      rel="noreferrer noopener"
+                    >
+                      {accountRouteUrl}
+                    </a>. Your host’s page links there.
+                  </>
+                )
+                : "Your account page is where people change their password and other settings. Passwords always stay with you."}
+            </p>
+            <SaveButton
+              action="save_account"
+              label="Save Links"
+              pending="Saving account links…"
+              saved={savedSection === "account"}
+            />
+          </div>
+        </form>
+      </div>
+
       <section
-        id="connections-ownership"
-        class="host-manage-group"
-        aria-labelledby="connections-ownership-title"
+        id="ownership"
+        class="manage-group"
+        aria-labelledby="ownership-title"
       >
-        <div class="host-manage-group-heading">
-          <div>
-            <p class="text-eyebrow">Host relationships</p>
-            <h2 id="connections-ownership-title">
-              Connections &amp; ownership
-            </h2>
-            <p class="text-body">
-              Connect related apps and control which Atmosphere account manages
-              this host.
-            </p>
+        <h2 class="list-title" id="ownership-title">Ownership</h2>
+        <div class="list" id="managing-account">
+          <div class="cell">
+            <span class="cell-main">Managed By</span>
+            <span class="cell-value">@{claim?.claimantHandle}</span>
           </div>
+          {ownershipProof && (
+            <div class="cell">
+              <span class="cell-main">Proven With</span>
+              <span class="cell-value">{ownershipProof}</span>
+            </div>
+          )}
+          {pendingRecovery && (
+            <a class="cell cell-go" href="#host-recovery">
+              <span class="cell-main">DNS Recovery</span>
+              <span class="cell-value">Pending</span>
+            </a>
+          )}
+          {claim?.method === "pds_contact_email" && (
+            <a class="cell cell-go" href={dnsUpgradeHref}>
+              <span class="cell-main">
+                Strengthen Ownership with DNS
+                <small>A DNS record is stronger proof than an email.</small>
+              </span>
+            </a>
+          )}
         </div>
-        <section
-          id="app-connections"
-          class="host-manage-current directory-relationship-entry"
-        >
-          <div>
-            <p class="text-eyebrow">Apps and host identity</p>
-            <h3>Connect this host to its apps</h3>
-            <p class="text-body">
-              The app and host keep separate public profiles. Verified
-              connections show whether the host provides account services for an
-              app or the two share an operator. Different app accounts must
-              approve the connection too.
-            </p>
-          </div>
-          <a
-            class="directory-register-button"
-            href={`/hosts/${encodeURIComponent(host.host)}/manage/apps`}
-          >
-            Manage app connections
-          </a>
-        </section>
         {isLocalDevHostClaim(host.host)
           ? (
-            <section
-              id="managing-account"
-              class="host-manage-current directory-relationship-entry"
-            >
-              <div>
-                <p class="text-eyebrow">Managing account</p>
-                <h3>Local fixture manager</h3>
-                <p class="text-body">
-                  Managing-account changes are unavailable for local{" "}
-                  <code>.test</code>{" "}
-                  fixtures because they cannot complete public DNS verification.
-                </p>
-              </div>
-            </section>
+            <p class="list-note">
+              This is a local test host, so its managing account can’t be
+              changed.
+            </p>
           )
           : (
-            <section
-              id="managing-account"
-              class="host-manage-current directory-relationship-entry"
-            >
-              <div>
-                <p class="text-eyebrow">Managing account</p>
-                <h3>
-                  Managed by <AtmosphereHandle handle={claim?.claimantHandle} />
-                </h3>
-                <p class="text-body">
-                  {claim?.method === "pds_contact_email"
-                    ? "Ownership currently uses the contact email published by this PDS. Verify DNS to strengthen its proof. To change the manager, choose the new account and prove control with DNS."
-                    : "One account manages this host. To change it, choose the new account and prove control again with DNS. This account stays in control until verification succeeds."}
-                </p>
-              </div>
-              <div class="host-manage-actions">
-                {claim?.method === "pds_contact_email" && (
-                  <a class="directory-register-button" href={dnsUpgradeHref}>
-                    Strengthen ownership with DNS
-                  </a>
-                )}
-                <form method="POST" data-submit-once="true">
-                  <input
-                    type="hidden"
-                    name="action"
-                    value="start_owner_transfer"
-                  />
-                  <button
-                    type="submit"
-                    class="directory-register-button host-manage-owner-transfer"
-                    data-pending-label="Preparing account change…"
-                  >
-                    <span data-submit-once-label>Change managing account</span>
-                  </button>
-                </form>
-              </div>
-            </section>
+            <form method="POST" class="manage-transfer" data-submit-once="true">
+              <input
+                type="hidden"
+                name="action"
+                value="start_owner_transfer"
+              />
+              <button
+                type="submit"
+                class="gel gel-red gel-block"
+                data-pending-label="Preparing account change…"
+                aria-describedby="transfer-note"
+              >
+                <span data-submit-once-label>Change Managing Account</span>
+              </button>
+              <p class="list-note" id="transfer-note">
+                Choose the new account, then prove you control the domain with
+                DNS. This account stays in charge until that’s done.
+              </p>
+            </form>
           )}
       </section>
+
       <details
         id="advanced-settings"
-        class="host-manage-group host-manage-advanced-group"
-        open={Boolean(validation) || savedSection === "advanced"}
+        class="list more"
+        open={Boolean(
+          validation || fieldErrors.serviceEndpoint || fieldErrors.manifestUrl,
+        ) || savedSection === "advanced"}
       >
-        <summary class="host-manage-group-summary">
-          <span>
-            <span class="text-eyebrow">Advanced</span>
-            <strong>Manifest and capabilities</strong>
-          </span>
-          <span class="host-manage-summary-chevron" aria-hidden="true" />
-        </summary>
-        <div class="host-manage-advanced-content">
-          <section class="host-manage-current">
-            <div class="host-detail-dashboard-head">
-              <div>
-                <p class="text-eyebrow">Capability manifest</p>
-                <h3>Declare standardized host features</h3>
-                <p class="text-body">
-                  Optional. Validate and publish a capability self-report for
-                  the directory and conformance checks. It does not change the
-                  sign-in experience.
-                </p>
-              </div>
-            </div>
-            <form
-              method="POST"
-              class="host-manage-form"
-              data-submit-once="true"
+        <summary class="cell">Advanced</summary>
+        <form
+          method="POST"
+          data-submit-once="true"
+          aria-label="Advanced settings"
+        >
+          <Field
+            name="service_endpoint"
+            label="Server"
+            type="url"
+            value={values.serviceEndpoint}
+            error={fieldErrors.serviceEndpoint}
+            note="The address of your PDS."
+            placeholder="https://pds.example.com"
+            required
+          />
+          <Field
+            name="manifest_url"
+            label="Capability File"
+            type="url"
+            value={values.manifestUrl}
+            error={fieldErrors.manifestUrl}
+            note="Optional. A public file that lists what your host can do. It doesn’t change how people sign in."
+            placeholder={`https://${host.host}/.well-known/atmosphere-host-dashboard.json`}
+          />
+          <div class="cell manage-actions">
+            <button
+              class="gel gel-silver"
+              type="submit"
+              name="action"
+              value="validate"
+              data-pending-label="Checking file…"
             >
-              <label class="profile-form-field">
-                <span class="profile-form-label">Manifest URL</span>
-                <input
-                  class="profile-form-input"
-                  type="url"
-                  name="manifest_url"
-                  value={values.manifestUrl}
-                  placeholder={`https://${host.host}/.well-known/atmosphere-host-dashboard.json`}
-                />
-                <span class="profile-form-hint">
-                  The public URL of this host’s Atmosphere capability manifest.
-                </span>
-              </label>
-              <div class="host-manage-actions">
-                <button
-                  class="profile-form-button-secondary profile-form-button-secondary--lg"
-                  type="submit"
-                  name="action"
-                  value="validate"
-                  data-pending-label="Validating manifest…"
-                >
-                  <span data-submit-once-label>Validate manifest</span>
-                </button>
-                <button
-                  class="directory-register-button host-manage-save"
-                  type="submit"
-                  name="action"
-                  value="save_advanced"
-                  data-pending-label="Saving manifest…"
-                >
-                  <span data-submit-once-label>Save changes</span>
-                </button>
-                <HostManageSavedStatus
-                  saved={savedSection === "advanced"}
-                />
-              </div>
-            </form>
-          </section>
-
-          {validation && <ValidationPanel validation={validation} />}
-
-          {dashboard && (
-            <section class="host-manage-current">
-              <div class="host-detail-dashboard-head">
-                <div>
-                  <p class="text-eyebrow">Capability self-report</p>
-                  <h3>Declared capabilities</h3>
-                  <p class="text-body">
-                    People signing in don’t see this grid, and it doesn’t change
-                    sign-up or account routing.
-                  </p>
+              <span data-submit-once-label>Check File</span>
+            </button>
+            <SaveButton
+              action="save_advanced"
+              label="Save Advanced"
+              pending="Saving advanced settings…"
+              saved={savedSection === "advanced"}
+            />
+          </div>
+        </form>
+        {validation && <FileCheck validation={validation} />}
+        {dashboard && (
+          <>
+            <h3 class="cell manage-heading">What This Host Says It Can Do</h3>
+            <dl>
+              {dashboard.capabilities.map((capability) => (
+                <div class="cell" key={capability.key}>
+                  <dt class="cell-main">{capability.label}</dt>
+                  <dd class="cell-value">
+                    {hostDashboardCapabilityStatusLabel(capability.state)}
+                  </dd>
                 </div>
-              </div>
-              <div class="host-detail-capability-grid">
-                {dashboard.capabilities.map((capability) => (
-                  <HostCapabilitySummary
-                    key={capability.key}
-                    capability={capability}
-                  />
-                ))}
-              </div>
-            </section>
-          )}
-        </div>
+              ))}
+            </dl>
+          </>
+        )}
       </details>
     </>
   );
 }
 
-function ValidationPanel(
-  { validation }: { validation: HostDashboardFetchResult },
+/** One row you can type in, with a note or what's wrong underneath. */
+function Field(
+  { name, label, error, note, ...input }: {
+    name: string;
+    label: string;
+    value: string;
+    error?: string;
+    note?: ComponentChildren;
+    type?: "text" | "url";
+    placeholder?: string;
+    maxLength?: number;
+    required?: boolean;
+    autoComplete?: string;
+    spellcheck?: boolean;
+  },
 ) {
-  const supported = validation.manifest?.capabilities
-    ? Object.values(validation.manifest.capabilities).filter((capability) =>
-      capability?.state === "supported"
-    ).length
-    : 0;
+  const id = `host-${name}`;
   return (
-    <section
-      class={`host-manage-validation ${
-        validation.ok
-          ? "host-manage-validation--ok"
-          : "host-manage-validation--error"
-      }`}
+    <div
+      class={`cell cell-drop manage-field${error ? " cell-wrong" : ""}`}
     >
-      <div>
-        <p class="host-claim-panel-title">
-          {validation.ok ? "Manifest passed" : "Manifest needs changes"}
-        </p>
-        <p class="text-body">
-          {validation.ok
-            ? `${supported} standardized capabilities are marked supported.`
-            : "Fix the errors below before this site saves compatibility."}
-        </p>
-        <p class="host-manage-validation-url">{validation.url}</p>
+      <label for={id}>{label}</label>
+      <div class="manage-answer">
+        <input
+          type="text"
+          {...input}
+          id={id}
+          name={name}
+          // The first wrong answer gets the cursor.
+          autofocus={Boolean(error)}
+          aria-invalid={error ? "true" : undefined}
+          aria-describedby={error || note ? `${id}-note` : undefined}
+        />
+        {(error || note) && (
+          <p class={error ? "cell-error" : "cell-note"} id={`${id}-note`}>
+            {error ?? note}
+          </p>
+        )}
       </div>
-      {validation.issues.length > 0 && (
-        <ul class="host-manage-issues">
-          {validation.issues.map((issue) => (
-            <li
-              key={`${issue.path}:${issue.message}`}
-              class={`host-manage-issue host-manage-issue--${issue.severity}`}
-            >
-              <strong>{issue.severity}</strong>
-              <span>{issue.path}</span>
-              <p>{issue.message}</p>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
+    </div>
   );
 }
 
-function HostCapabilitySummary(
-  { capability }: { capability: HostDashboardCapability },
+function SaveButton(
+  { action, label, pending, saved }: {
+    action: string;
+    label: string;
+    pending: string;
+    saved: boolean;
+  },
 ) {
   return (
-    <article
-      class={`host-detail-capability host-detail-capability--${capability.state}`}
-    >
-      <span>{capability.label}</span>
-      <strong>{hostDashboardCapabilityStatusLabel(capability.state)}</strong>
-    </article>
+    <>
+      <HostManageSavedStatus saved={saved} />
+      <button
+        class="gel"
+        type="submit"
+        name="action"
+        value={action}
+        data-pending-label={pending}
+      >
+        <span data-submit-once-label>{label}</span>
+      </button>
+    </>
+  );
+}
+
+/** What we found in the capability file. */
+function FileCheck({ validation }: { validation: HostDashboardFetchResult }) {
+  const supported = Object.values(validation.manifest?.capabilities ?? {})
+    .filter((capability) => capability?.state === "supported").length;
+  return (
+    <div class="cell">
+      <div class="cell-main">
+        {validation.ok ? "File Passed" : "File Needs Changes"}
+        <small>{validation.url}</small>
+        {validation.ok && (
+          <small>
+            {supported === 1
+              ? "1 thing is marked as supported."
+              : `${supported} things are marked as supported.`}
+          </small>
+        )}
+        {validation.issues.length > 0 && (
+          <ul class="manage-issues">
+            {validation.issues.map((issue) => (
+              <li
+                key={`${issue.path}:${issue.message}`}
+                data-severity={issue.severity}
+              >
+                <strong>
+                  {issue.severity === "error" ? "Fix" : "Warning"}
+                </strong>{" "}
+                {issue.message} <code>{issue.path}</code>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -1805,13 +1525,13 @@ function manageStateForUser(
 
 function manageStateError(state: ManageState): string | null {
   if (state === "not-claimed") {
-    return "Claim this host before managing account routing.";
+    return "Nobody has claimed this host yet. If you run it, claim it to change its details.";
   }
   if (state === "authority-unavailable") {
-    return "The stored host owner could not be reverified.";
+    return "We couldn’t check who manages this host, so its details can’t be changed right now. Nothing is lost. Try again later.";
   }
   if (state === "not-owner") {
-    return "This signed-in account cannot manage the host listing.";
+    return "A different account manages this host. Switch to that account to change its details.";
   }
   return null;
 }
@@ -1944,6 +1664,18 @@ function manageSectionAnchor(section: ManageSavedSection): string {
   return "advanced-settings";
 }
 
+/**
+ * A sign-up page we found ourselves, for a host that hasn't saved one. It only
+ * fills in the box on the page. It stays out of `valuesFromHost`, because those
+ * values also stand in for rows a form didn't send, so saving the host's name
+ * would have saved and published our guess along with it.
+ */
+export function foundSignupUrl(
+  host: Pick<AccountHost, "host" | "signupUrl">,
+): string | null {
+  return host.signupUrl ? null : hostCatalogEntry(host.host)?.signupUrl ?? null;
+}
+
 function valuesFromHost(host: AccountHost): ManageFormValues {
   const savedAccountPageUrl = host.accountManagementUrl ??
     host.dashboardUrl ??
@@ -1980,7 +1712,7 @@ export function managedHostServiceEndpoint(
     normalizeAccountHostPublicServiceEndpoint(`https://${host.host}`) ?? "";
 }
 
-function valuesFromForm(
+export function valuesFromForm(
   form: FormData | null,
   host: AccountHost,
 ): ManageFormValues {
@@ -2066,7 +1798,7 @@ function normalizeManifestField(
     issues.push({
       severity: "error",
       path: "$.manifestUrl",
-      message: "Manifest URL must be absolute HTTP(S).",
+      message: "Use a public address that starts with https://.",
     });
     return null;
   }
@@ -2074,7 +1806,7 @@ function normalizeManifestField(
     issues.push({
       severity: "error",
       path: "$.manifestUrl",
-      message: "Manifest URL must be public HTTP(S).",
+      message: "Use a public address. This one is on a private network.",
     });
     return null;
   }
@@ -2089,7 +1821,7 @@ function normalizeServiceEndpointField(
     issues.push({
       severity: "error",
       path: "$.serviceEndpoint",
-      message: "PDS service endpoint is required.",
+      message: "Add your server’s address.",
     });
     return null;
   }
@@ -2110,7 +1842,7 @@ function normalizeServiceEndpointField(
     issues.push({
       severity: "error",
       path: "$.serviceEndpoint",
-      message: "PDS service endpoint must be a public HTTPS origin.",
+      message: "Use a public address that starts with https://.",
     });
     return null;
   }
@@ -2118,7 +1850,6 @@ function normalizeServiceEndpointField(
 
 function normalizeUrlField(
   value: string,
-  label: string,
   path: string,
   issues: HostDashboardFetchResult["issues"],
 ): string | null {
@@ -2138,7 +1869,7 @@ function normalizeUrlField(
     issues.push({
       severity: "error",
       path,
-      message: `${label} must be public HTTP(S).`,
+      message: "Use a public address that starts with https://.",
     });
     return null;
   }

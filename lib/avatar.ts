@@ -9,3 +9,13 @@
 export function bskyCdnAvatarUrl(did: string, cid: string): string {
   return `https://cdn.bsky.app/img/avatar/plain/${did}/${cid}`;
 }
+
+/** The picture saved with an account in this browser. Ones saved before we kept
+ * it there still come from the people who have logged in here. */
+export function savedAccountPicture(
+  account: { did: string; avatarCid?: string | null },
+): string {
+  return account.avatarCid
+    ? bskyCdnAvatarUrl(account.did, account.avatarCid)
+    : `/api/registry/avatar/${encodeURIComponent(account.did)}`;
+}

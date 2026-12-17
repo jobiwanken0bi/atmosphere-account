@@ -1,6 +1,7 @@
 import { useT } from "../i18n/mod.ts";
 import BskyIcon from "./icons/BskyIcon.tsx";
 import { Friends, Photo } from "./SocialMoments.tsx";
+import Trinket from "./Trinket.tsx";
 
 function Profile() {
   const t = useT().social;
@@ -58,6 +59,7 @@ export default function WhatIsAtmosphere() {
         ))}
       </div>
       <Profile />
+      <Trinket name="wait-what" />
     </section>
   );
 }

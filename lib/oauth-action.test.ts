@@ -89,10 +89,8 @@ Deno.test("account creation is limited to actions a new DID can complete", () =>
 
 Deno.test("account-creation errors map to safe retry copy", () => {
   assertEquals(
-    accountCreationErrorMessage("authorization_cancelled")?.includes(
-      "cancelled",
-    ),
-    true,
+    accountCreationErrorMessage("authorization_cancelled"),
+    "Sign-up canceled. No account was created.",
   );
   assertEquals(accountCreationErrorMessage(null), null);
 });
@@ -101,11 +99,11 @@ Deno.test("combined actions keep each capability as a repeated parameter", () =>
   assertEquals(
     oauthLoginUrl({
       handle: "alice.example",
-      next: "/account/apps-hosts",
+      next: "/account",
       action: "app_host",
       capabilities: ["app", "host", "media"],
     }),
-    "/oauth/login?next=%2Faccount%2Fapps-hosts&action=app_host&capability=app&capability=host&capability=media&handle=alice.example",
+    "/oauth/login?next=%2Faccount&action=app_host&capability=app&capability=host&capability=media&handle=alice.example",
   );
 });
 

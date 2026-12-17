@@ -7,12 +7,6 @@ import type { HostVerificationStatus } from "./lib/account-hosts.ts";
 export interface SessionUser {
   did: string;
   handle: string;
-  /** Whether this DID manages a live app profile. */
-  hasManagedAppProfile?: boolean;
-  /** Whether this DID manages at least one claimed host profile. */
-  hasManagedHostProfiles?: boolean;
-  /** Whether this DID manages a live app or claimed host profile. */
-  hasManagedProfiles?: boolean;
 }
 
 /**
@@ -60,9 +54,8 @@ export interface State {
     endpoint: string;
     verificationStatus: HostVerificationStatus;
   } | null;
-  /** Accounts that have completed OAuth on this device, in
-   *  most-recently-used order. Populated by sessionMiddleware so
-   *  routes can hand the list to AccountMenu for the switcher. */
+  /** Accounts saved in this browser, most recently used first. The login
+   *  picker and the Login screen offer them. */
   rememberedAccounts: RememberedAccount[];
   /** Optional per-page social/OG meta overrides; see {@link PageMeta}. */
   pageMeta?: PageMeta;

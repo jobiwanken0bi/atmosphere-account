@@ -20,6 +20,7 @@ import {
   tryAcquireWorkerLease,
 } from "../lib/worker-lease.ts";
 import { withDb } from "../lib/db.ts";
+import { runDatabaseMaintenance } from "../lib/db-maintenance.ts";
 import { closePostgresExecuteClient } from "../lib/postgres.ts";
 
 export const DEFAULT_PDS_INVENTORY_DEADLINE_MS = 8 * 60 * 1000;
@@ -289,6 +290,20 @@ export async function runPdsInventory(
       pageSize: options.pageSize,
       maxPages: options.maxPages ?? null,
     });
+
+    // Expired logins, unused permissions and old picker choices go daily,
+    // whether or not the scan works out.
+    if (!options.dryRun) {
+      try {
+        await waitForAbortable(runDatabaseMaintenance(), deadline.signal);
+      } catch (error) {
+        logInventoryEvent(
+          "database_maintenance_failed",
+          { scanId, errorKind: errorKind(error) },
+          "warn",
+        );
+      }
+    }
 
     const fetched = await fetchRelayPdsInventory({
       pageSize: options.pageSize,

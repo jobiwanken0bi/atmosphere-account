@@ -3,6 +3,7 @@ import {
   normalizeAccountHostPublicServiceEndpoint,
 } from "./account-hosts.ts";
 import { type DbClient, withDb } from "./db.ts";
+import { hostCatalogEntry } from "./host-catalog.ts";
 import {
   fetchPdsServerDescription,
   type PdsServerDescription,
@@ -368,7 +369,7 @@ async function persistDetection(
             updated_at = ?
         WHERE host = ?`,
       args: [
-        detected.signupStatus,
+        hostCatalogEntry(host)?.signupStatus ?? detected.signupStatus,
         detected.source,
         checkedAt,
         checkedAt,

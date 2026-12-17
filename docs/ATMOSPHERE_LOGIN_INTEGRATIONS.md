@@ -21,14 +21,12 @@ All examples preserve the same security boundary: Login with Atmosphere returns
 a short-lived account selection, while the relying app owns AT Protocol OAuth,
 tokens, and its authenticated session.
 
-The picker also keeps account creation host-owned. “Add another account” stays
-inside the existing picker, while the Create Account tab searches grouped,
-trusted account hosts that are active or reachable, publish a safe HTTPS signup
-URL, and advertise `account.atmosphere.host.defs#capabilityOAuthAccountCreation`
-when their OAuth metadata supports `prompt=create`. Those hosts keep signup
-inside their authorization flow and return the new account to the original app
-automatically. Hosts without that capability are not shown in the Create Account
-picker. Login with Atmosphere never receives credentials or invite codes. An app
-can configure a preferred host when its DID manages that joinable host or the
-app and host have a current verified relationship. It is a recommendation, never
-a forced choice or request parameter.
+The picker also keeps account creation host-owned. “Add Another Account” stays
+inside the existing picker, while the Create Account page searches account hosts
+that are active or reachable. Hosts whose OAuth metadata supports
+`prompt=create` keep signup inside their authorization flow and return the new
+account to the original app automatically. Hosts that only have their own
+sign-up page open in a new tab and don't return. Login with Atmosphere never
+receives credentials or invite codes. An app can configure a preferred host when
+its DID manages that joinable host. It is a recommendation, never a forced
+choice or request parameter.

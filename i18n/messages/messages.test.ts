@@ -59,15 +59,22 @@ Deno.test("translated catalogs may change text while preserving shape", () => {
 
 Deno.test("account navigation names host and login settings", () => {
   assert(
-    getMessages("en").nav.account.managedProducts === "Hosts and login",
+    getMessages("en").footer.links.manage === "For Hosts and Developers",
     "account management label drifted",
   );
 });
 
 Deno.test("host preview account totals use compact numbers", () => {
-  const compact = getMessages("en").hostsDirectory.compactAccountCount;
-  assert(compact(4_200_000) === "4.2M", "millions should use one decimal");
-  assert(compact(42_000_000) === "42M", "whole millions should stay concise");
+  const compact = getMessages("en").hostsDirectory.compactAccounts;
+  assert(
+    compact(4_200_000) === "4.2M accounts",
+    "millions should use one decimal",
+  );
+  assert(
+    compact(42_000_000) === "42M accounts",
+    "whole millions should stay concise",
+  );
+  assert(compact(1) === "1 account", "one account is singular");
 });
 
 Deno.test("contextual account actions use the universal login product name", () => {
@@ -77,7 +84,7 @@ Deno.test("contextual account actions use the universal login product name", () 
     "developer badge label drifted from the product name",
   );
   assert(
-    messages.signin.signInLabel === "Atmosphere handle",
+    messages.signin.signInLabel === "Atmosphere Handle",
     "the handle field should be labelled as a field, not a competing action",
   );
   assert(

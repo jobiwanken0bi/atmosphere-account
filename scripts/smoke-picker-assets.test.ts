@@ -109,7 +109,7 @@ Deno.test("picker requires the shared styles and host handoff styles", async () 
     new URL("../static/styles.css", import.meta.url),
   );
   const pages = await Deno.readTextFile(
-    new URL("../static/assets/pages.css", import.meta.url),
+    new URL("../static/assets/screens.css", import.meta.url),
   );
   assertPickerStyles([common, pages], "picker");
   assertThrows(

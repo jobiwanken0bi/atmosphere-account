@@ -64,10 +64,10 @@ export const docsPages: DocsPage[] = [
     navTitle: "Overview",
     title: "Atmosphere Account docs",
     description:
-      "Build apps with the Login with Atmosphere picker, a host registry, and thin routing to PDS-owned account pages.",
+      "Build apps with the Login with Atmosphere picker, a host registry, and links to the account pages hosts run.",
     summary: [
       "Use Login with Atmosphere when an app wants a consistent account picker before starting its own AT Protocol OAuth flow.",
-      "Use host service records when a PDS host wants this site to route users to its account page without giving the site custody or account-control authority.",
+      "Use host service records when a PDS host wants its page here to link to its own account page. This site never gets control of anyone's account.",
       "Passwords, devices, OAuth grants, keys, backups, recovery, deletion, and migration are managed by the user's PDS host, not by this site.",
       "Use conformance tools before claiming compatibility in the host directory.",
     ],
@@ -148,7 +148,7 @@ export const docsPages: DocsPage[] = [
               {
                 title: "Host account routing",
                 body:
-                  "PDS hosts publish a service record. This site shows where the account lives and links users to the account page the host explicitly publishes.",
+                  "PDS hosts publish a service record. The host's page here links to the account page it publishes.",
               },
               {
                 title: "Developer ecosystem",
@@ -173,8 +173,8 @@ export const docsPages: DocsPage[] = [
                 "Issues the app's OAuth grant after the app starts normal AT Protocol OAuth.",
               ],
               [
-                "Account home",
-                "Shows the current account, remembered browser accounts, Login with Atmosphere connections, developer apps, reviews, and a link to the host.",
+                "Managing an account",
+                "Nothing. This site has no accounts of its own. People log in only to manage a host or set up login for an app.",
                 "Manages passwords, devices, OAuth grants, account deletion, recovery, backups, exports, and migration.",
               ],
               [
@@ -202,7 +202,7 @@ export const docsPages: DocsPage[] = [
               {
                 title: "PDS hosts",
                 body:
-                  "Publish host service records and a working account page URL so this site can route users without duplicating account controls.",
+                  "Publish host service records and a working account page URL so people can find their account page from the host's page here.",
                 href: "/docs/host-dashboard",
                 label: "Read the host guide",
               },
@@ -240,7 +240,7 @@ export const docsPages: DocsPage[] = [
               [
                 "A PDS host",
                 "Host service record",
-                "This site can route people to the explicitly published account page without duplicating account controls.",
+                "The host's page here links people to the account page it publishes.",
               ],
               [
                 "A directory or compatibility badge",
@@ -271,7 +271,7 @@ export const docsPages: DocsPage[] = [
       href: "/examples/atmosphere-login/app",
     },
     secondaryCta: {
-      label: "Register your app",
+      label: "Set Up Login",
       href: "/account/developer/apps",
     },
     nextSteps: [
@@ -435,7 +435,7 @@ return startAtprotoOAuth({
       "The app receives a signed `selection_token` with DID, handle, state, audience, and optional PDS URL.",
       "OAuth tokens stay between the app and the user’s account host.",
     ],
-    primaryCta: { label: "Register your app", href: "/account/developer/apps" },
+    primaryCta: { label: "Set Up Login", href: "/account/developer/apps" },
     secondaryCta: {
       label: "Open example app",
       href: "/examples/atmosphere-login/app",
@@ -608,7 +608,7 @@ return redirect("/oauth/start?" + new URLSearchParams({
             type: "callout",
             title: "Thin architecture",
             body:
-              "This site can show picker history and apps that used Login with Atmosphere. The user's PDS host manages OAuth grants, connected apps, devices, sessions, passwords, keys, recovery, backups, deletion, and migration.",
+              "The picker saves accounts in the person's own browser, where they can remove them with Edit. This site keeps no record of which apps anyone uses. The user's PDS host manages OAuth grants, connected apps, devices, sessions, passwords, keys, recovery, backups, deletion, and migration.",
           },
           {
             type: "table",
@@ -628,7 +628,7 @@ return redirect("/oauth/start?" + new URLSearchParams({
               ],
               [
                 "Manage devices, passwords, recovery, backups, or migration",
-                "The user's account host. This site only routes to that destination when known.",
+                "The user's account host. Its page here links there when the host has published an address.",
               ],
             ],
           },
@@ -740,7 +740,7 @@ return redirect("/oauth/start?" + new URLSearchParams({
               {
                 title: "Recommend a host you operate (optional)",
                 body:
-                  "Select a joinable host managed by the same DID or connected to the app by a verified app-host relationship. The picker pins it first and labels it as recommended by the app, while keeping every other eligible host available.",
+                  "Select a joinable host managed by the same DID. The picker pins it first and labels it as recommended by the app, while keeping every other eligible host available.",
               },
             ],
           },
@@ -748,7 +748,7 @@ return redirect("/oauth/start?" + new URLSearchParams({
             type: "callout",
             title: "Preferred hosts are registration data, not request input",
             body:
-              "This site verifies the host owner or app-host relationship when the environment is saved and again when Login with Atmosphere opens. Apps cannot nominate an arbitrary host in the picker URL, and revoked, transferred, unlinked, closed, or unconfigured hosts stop being recommended.",
+              "This site verifies the host owner when the environment is saved and again when Login with Atmosphere opens. Apps cannot nominate an arbitrary host in the picker URL, and revoked, transferred, closed, or unconfigured hosts stop being recommended.",
           },
           {
             type: "table",
@@ -1172,11 +1172,11 @@ return Response.redirect(oauthUrl);`,
       "One login identity is tied to the Atmosphere account that represents the app.",
       "One or more technical environments beneath that profile hold client IDs and exact return URIs.",
       "Production apps use HTTPS identity and exact allowed return URIs.",
-      "Apps may recommend a joinable host managed by the same DID or connected by a verified app-host relationship.",
+      "Apps may recommend a joinable host managed by the same DID.",
       "Review states control picker copy and trust warnings.",
     ],
     primaryCta: {
-      label: "Register an app",
+      label: "Set Up Login",
       href: "/account/developer/apps",
     },
     secondaryCta: {
@@ -1243,7 +1243,7 @@ return Response.redirect(oauthUrl);`,
               [
                 "Preferred account host (optional)",
                 "Pins a host first in the Create Account chooser and labels it as recommended by the app.",
-                "Must be joinable and either managed by the app DID or connected by a verified app-host relationship. This site re-verifies it when the picker opens.",
+                "Must be joinable and managed by the app DID. This site re-verifies it when the picker opens.",
               ],
             ],
           },
@@ -1307,8 +1307,7 @@ return Response.redirect(oauthUrl);`,
     status: "Stable",
     navTitle: "App discovery",
     title: "App discovery on ATStore",
-    description:
-      "Use ATStore to find apps. Set up Login with Atmosphere here in Developer settings.",
+    description: "Use ATStore to find apps. Set up Login with Atmosphere here.",
     summary: [
       "ATStore handles discovery, reviews and favorites.",
       "You can add Login with Atmosphere to an app before listing it anywhere.",
@@ -1316,7 +1315,7 @@ return Response.redirect(oauthUrl);`,
     ],
     primaryCta: { label: "Explore apps on ATStore", href: ATSTORE_URL },
     secondaryCta: {
-      label: "Open Developer settings",
+      label: "Set Up Login",
       href: "/account/developer/apps",
     },
     nextSteps: [{
@@ -1728,7 +1727,7 @@ return Response.redirect(oauthUrl);`,
       "Clear readiness states: local development, needs fixes, ready for review, trusted, or blocked.",
     ],
     primaryCta: {
-      label: "Open Developer settings",
+      label: "Set Up Login",
       href: "/account/developer/apps",
     },
     secondaryCta: { label: "Troubleshooting", href: "/docs/troubleshooting" },
@@ -1948,10 +1947,10 @@ return Response.redirect(oauthUrl);`,
     navTitle: "Host Account Routing",
     title: "Route users to host-owned account pages",
     description:
-      "Publish a host service record so this site can send users to the account page where their PDS host manages account controls.",
+      "Publish a host service record so your host's page here can link to the account page you run.",
     summary: [
       "Hosts declare their PDS service endpoint in `account.atmosphere.host.service`.",
-      "This site derives `/account` from the PDS service endpoint; hosts can declare `accountManagementUrl` as a custom-route override.",
+      "Set `accountManagementUrl` to your account page. Without it, your host's page shows no account link.",
       "The PDS account page owns devices, OAuth grants, passwords, recovery, backups, and migration.",
       "This site does not implement those account-management tools; it links to the host that does.",
       "Optional manifests are compatibility metadata, not the primary account surface and not a delegation of account authority.",
@@ -1995,12 +1994,12 @@ return Response.redirect(oauthUrl);`,
               {
                 title: "Account-page router",
                 body:
-                  "Shows where the account is hosted, explains the host in plain language, and links to the PDS account page.",
+                  "The host's page here explains the host in plain language and links to its account page.",
               },
               {
                 title: "Host service record",
                 body:
-                  "The host declares its PDS endpoint and an optional custom account-page override.",
+                  "The host declares its PDS endpoint and the address of its account page.",
               },
               {
                 title: "PDS account page",
@@ -2026,8 +2025,7 @@ return Response.redirect(oauthUrl);`,
               },
               {
                 title: "Check the public route",
-                body:
-                  "Review how this site presents hosts and sends people to their host-owned account page.",
+                body: "See how hosts and their account pages appear here.",
                 href: "/hosts",
                 label: "Open host directory",
               },
@@ -2043,7 +2041,7 @@ return Response.redirect(oauthUrl);`,
           {
             type: "paragraph",
             body:
-              "Hosts publish `account.atmosphere.host.service` from the Atmosphere account that represents the host. The `serviceEndpoint` is the canonical PDS origin, and this site derives its `/account` page. Set `accountManagementUrl` only as an override for a custom account-management route. Never point it at a marketing homepage.",
+              "Hosts publish `account.atmosphere.host.service` from the Atmosphere account that represents the host. The `serviceEndpoint` is the canonical PDS origin. Set `accountManagementUrl` to a working account page, usually `/account` on that origin. Never point it at a marketing homepage.",
           },
           {
             type: "code",
@@ -2110,14 +2108,14 @@ return Response.redirect(oauthUrl);`,
             type: "callout",
             title: "Directory policy",
             body:
-              "Claiming proves the host account can manage the listing. This site links to `/account` on the declared PDS endpoint unless the host publishes a custom override; richer compatibility badges still require validated metadata.",
+              "Claiming proves the host account can manage the listing. This site links to the account page only when the host publishes its address; richer compatibility badges still require validated metadata.",
           },
           {
             type: "endpoint",
             method: "GET",
             path: "/hosts/{host}/manage",
             body:
-              "Owner-only page for saving the PDS service endpoint, account page URL override, signup/support links, and optional compatibility manifest after the host has been claimed through OAuth.",
+              "Owner-only page for saving the PDS service endpoint, account page URL, signup/support links, and optional compatibility manifest after the host has been claimed.",
           },
         ],
       },

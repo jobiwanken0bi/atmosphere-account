@@ -130,6 +130,7 @@ async function main() {
       await assertPageShell(page, "saved accounts at " + width);
     }
     await smokeInlineAccountEntry(browser, page);
+    await smokeEditSavedAccounts(page);
     console.log("[e2e:login] picker loaded; selecting local account");
     const selectedAccount = page.locator("a.login-picker-account-row").filter({
       hasText: "local-picker.test",
@@ -160,7 +161,7 @@ async function main() {
     if (!oauthStartRequest) {
       throw new Error("verified callback did not redirect into OAuth start");
     }
-    const resultPanel = page.locator(".login-example-result");
+    const resultPanel = page.locator("[data-example-result]");
     const finalState = resultPanel.getByText("Local dev account selected", {
       exact: false,
     });
@@ -253,6 +254,40 @@ async function smokeHostHandoff(page) {
   }
 }
 
+// Taking an account off this browser keeps the app's request, and choosing an
+// app's account never logs anyone in to this site.
+async function smokeEditSavedAccounts(page) {
+  const picker = page.url();
+  const rows = page.locator(".login-picker-account-row");
+  const before = await rows.count();
+  await page.evaluate(() => globalThis.samePage = true);
+  const edit = page.locator(".edit-toggle input");
+  await page.getByRole("checkbox", { name: "Edit saved accounts" }).waitFor();
+  await edit.focus();
+  await page.keyboard.press("Space");
+  const remove = page.getByRole("button", {
+    name: "Remove @you.eurosky.social from this browser",
+  });
+  await remove.waitFor({ state: "visible" });
+  if (
+    await rows.first().isVisible() ||
+    !await page.evaluate(() => globalThis.samePage)
+  ) throw new Error("Edit left the list in place or reloaded the page");
+  await assertMinimumTarget(page, ".edit-toggle", 32);
+  await Promise.all([page.waitForURL(/[?&]edit=1/), remove.click()]);
+  if (!await edit.isChecked()) throw new Error("removing one ended Edit");
+  if (
+    new URL(page.url()).searchParams.get("state") !==
+      new URL(picker).searchParams.get("state")
+  ) throw new Error("removing an account lost the app's request");
+  await edit.press("Space");
+  if (
+    await rows.count() !== before - 1 ||
+    await page.getByText("you.eurosky.social").count()
+  ) throw new Error("the account is still saved in this browser");
+  console.log("[e2e:login] ok Edit removes a saved account in place");
+}
+
 async function smokeInlineAccountEntry(browser, page) {
   // Exercise the real login-domain router without an upstream search request.
   // Browser response fixtures below must not conceal cross-origin redirects.
@@ -297,7 +332,7 @@ async function smokeInlineAccountEntry(browser, page) {
   const disclosure = page.locator("details.signin-account-entry");
   const summary = disclosure.locator("summary");
   const input = disclosure.getByRole("textbox", {
-    name: "Atmosphere handle",
+    name: "Atmosphere Handle",
     exact: true,
   });
   let escapeReachedDialog = false;
@@ -576,7 +611,7 @@ async function smokeInlineAccountEntry(browser, page) {
         if (event.key === "Escape") globalThis.reportDirectImeEscape();
       });
     });
-    await direct.locator("input[name=handle]").dispatchEvent("keydown", {
+    await direct.locator(".signin-form-input").dispatchEvent("keydown", {
       key: "Escape",
       isComposing: true,
     });
@@ -609,7 +644,7 @@ async function smokeInlineAccountEntry(browser, page) {
         .signinDisclosureEnhanced === "true"
     );
     if (
-      !await early.locator("input[name=handle]").isVisible() ||
+      !await early.locator(".signin-form-input").isVisible() ||
       await early.locator("[data-signin-disclosure-body]").evaluate((node) =>
         node.inert
       )
@@ -627,7 +662,7 @@ async function smokeInlineAccountEntry(browser, page) {
     const native = await noJs.newPage();
     await native.goto(`${ORIGIN}/dev/login-picker?current=local-picker.test`);
     await native.locator("details.signin-account-entry summary").click();
-    if (!await native.locator("input[name=handle]").isVisible()) {
+    if (!await native.locator(".signin-form-input").isVisible()) {
       throw new Error("native disclosure failed without JavaScript");
     }
     // The local fixture uses separate public/login hostnames. Seed its
@@ -638,7 +673,7 @@ async function smokeInlineAccountEntry(browser, page) {
     );
     await native.goto(`${LOGIN_ORIGIN}/signin?choose=another&next=%2Faccount`);
     await native.locator("details.signin-account-entry summary").click();
-    if (!await native.locator("input[name=handle]").isVisible()) {
+    if (!await native.locator(".signin-form-input").isVisible()) {
       throw new Error("generic sign-in disclosure failed without JavaScript");
     }
   } finally {
@@ -679,14 +714,14 @@ async function smokeIndependentRegistration(browser) {
     await page.locator('textarea[name="allowed_return_uris"]').fill(
       "https://field.example.org/callback\nhttps://field.example.org/callback?mode=popup",
     );
-    await page.getByRole("button", { name: "Add environment", exact: true })
+    await page.getByRole("button", { name: "Add Environment", exact: true })
       .click();
     await page.getByText("Login environment added.", { exact: true }).waitFor();
     await assertPageShell(page, "registered environment on mobile");
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.getByRole("link", { name: "Edit login identity" }).click();
     await page.locator('input[name="name"]').fill("Field Journal");
-    await page.getByRole("button", { name: "Save identity", exact: true })
+    await page.getByRole("button", { name: "Save Identity", exact: true })
       .click();
     await page.getByText("Login identity saved.", { exact: true }).waitFor();
     await assertPageShell(page, "updated login identity");
@@ -719,43 +754,39 @@ async function smokePublicExperience(browser) {
       if (path === "/") {
         const loops = page.locator(".moments [data-loop]");
         await page.emulateMedia({ reducedMotion: "no-preference" });
-        for (
-          const name of [
-            "Pause the spinning cat",
-            "Pause the spinning globe",
-            "Pause the flip phone",
-          ]
-        ) {
-          const pause = page.getByRole("checkbox", { name });
-          const loop = loops.filter({ has: pause });
-          await loop.scrollIntoViewIfNeeded();
-          const playing = (state) =>
-            loop.evaluate((el, expected) => {
-              const animations = el.getAnimations({ subtree: true }).filter(
-                (a) => a.effect.getTiming().iterations === Infinity,
-              );
-              return animations.length > 0 &&
-                animations.every((a) => a.playState === expected);
-            }, state);
-          if (!await playing("running")) throw new Error(name + " should loop");
-          await pause.press("Space");
-          if (!await playing("paused")) {
-            throw new Error(name + " should pause on Space");
-          }
-          await loop.click();
-          if (await pause.isChecked() || !await playing("running")) {
-            throw new Error(name + " should resume on click");
+        const playing = (state) =>
+          loops.evaluateAll(
+            (els, expected) =>
+              els.length === 3 && els.every((el) => {
+                const animations = el.getAnimations({ subtree: true }).filter(
+                  (a) => a.effect.getTiming().iterations === Infinity,
+                );
+                return animations.length > 0 &&
+                  animations.every((a) => a.playState === expected);
+              }),
+            state,
+          );
+        // One switch in the footer holds every loop still.
+        const still = page.getByRole("checkbox", { name: "Pause the GIFs" });
+        for (const [key, state] of [[null, "running"], ["Space", "paused"]]) {
+          if (key) await still.press(key);
+          await loops.first().evaluate(() =>
+            scrollTo({ top: 0, behavior: "instant" })
+          );
+          await page.waitForTimeout(120);
+          if (!await playing(state)) {
+            throw new Error(`Hero loops should be ${state}`);
           }
         }
+        await still.press("Space");
         await page.emulateMedia({ reducedMotion: "reduce" });
         if (
-          await loops.locator("input:visible").count() ||
           await loops.evaluateAll((els) =>
             els.some((el) => el.getAnimations({ subtree: true }).length > 0)
           )
         ) {
           throw new Error(
-            "Reduced motion should show still hero art without pause controls",
+            "Reduced motion should show still hero art",
           );
         }
         await page.emulateMedia({ reducedMotion: null });
@@ -773,34 +804,38 @@ async function smokePublicExperience(browser) {
           );
         }
         await assertMinimumTarget(page, ".app-wave-cta", 44);
-        const preview = page.getByRole("combobox", {
-          name: "Try a different handle",
+        const preview = page.getByRole("button", {
+          name: /Try a different handle/,
         });
-        await assertMinimumTarget(page, ".host-handle-demo select", 44);
-        if (
-          await preview.evaluate((el) =>
-            getComputedStyle(el).appearance === "base-select"
+        await assertMinimumTarget(page, ".handle-field", 44);
+        await preview.press("Enter");
+        const wheel = page.getByRole("dialog", { name: "Choose a handle" });
+        const custom = wheel.getByRole("radio", { name: /@you\.com/ });
+        const fits = await wheel.locator("label").evaluateAll((rows) =>
+          rows.every((row) =>
+            row.clientHeight >= 44 && row.scrollWidth <= row.clientWidth + 1
           )
-        ) {
-          await preview.press("Space");
-          const fits = await preview.locator("option").evaluateAll((rows) =>
-            rows.every((row) =>
-              row.clientHeight >= 44 && row.scrollWidth <= row.clientWidth + 1
-            )
-          );
-          if (!fits) {
-            throw new Error("The handle menu clips a choice on mobile");
-          }
-          await page.keyboard.press("End");
-          await page.keyboard.press("Enter");
-        } else {
-          await preview.selectOption("you.com");
+        );
+        if (!fits) {
+          throw new Error("The handle wheel clips a choice on mobile");
         }
-        if (await preview.inputValue() !== "you.com") {
+        await page.waitForFunction(() =>
+          document.activeElement?.name === "handle-example"
+        );
+        // Up from the first row goes round to the last.
+        await page.keyboard.press("ArrowUp");
+        if (!await custom.isChecked()) {
+          throw new Error("The handle wheel didn't follow the arrow keys");
+        }
+        await page.keyboard.press("Enter");
+        await wheel.waitFor({ state: "hidden" });
+        if (!/@you\.com$/.test(await preview.innerText())) {
           throw new Error(
             "The illustrative host switch didn't update the handle",
           );
         }
+        // Check the resting states first, without the fade between cards.
+        await page.emulateMedia({ reducedMotion: "reduce" });
         const feed = page.getByRole("radio", { name: "Feed", exact: true });
         await feed.focus();
         for (const view of ["album", "journal", "feed"]) {
@@ -830,45 +865,105 @@ async function smokePublicExperience(browser) {
             "The sharing example must link to the Groups explainer",
           );
         }
-        // The previews are local. The audience stays selected as the app
-        // changes, and an excluded app must not show a post or its author.
-        const club = page.getByRole("radio", {
-          name: "Surf club",
-          exact: true,
-        });
-        await club.check();
-        for (const view of ["feed", "album", "journal"]) {
-          await page.locator(`input[name="post-view"][value="${view}"]`)
-            .check();
-          const shown = page.locator(".post-screen > div:visible");
-          const blocked = view === "journal";
+        // Who it's for moves people in and out of the bubble, and each switch
+        // docks its app. Everyone means no bubble at all.
+        const sharing = page.locator(".flow-section");
+        const inside = (selector) =>
+          sharing.locator(selector).evaluateAll((items) =>
+            items.filter((item) =>
+              getComputedStyle(item).getPropertyValue("--in").trim() === "1"
+            ).length
+          );
+        for (
+          const [audience, people, apps] of [
+            ["public", 1, 0],
+            ["club", 4, 2],
+            ["self", 1, 2],
+          ]
+        ) {
+          const choice = page.locator(`#share-${audience}`);
+          await choice.check();
+          const glass = await sharing.locator(".orb-shine").evaluate((el) =>
+            getComputedStyle(el).opacity
+          );
           if (
-            await shown.count() !== 1 || !await club.isChecked() ||
-            await shown.locator(".shot-surf").isVisible() === blocked ||
-            await shown.locator(".club-badge").isVisible() === blocked ||
-            await page.locator(".post-unavailable").isVisible() !== blocked
+            !await choice.isChecked() ||
+            await inside(".guest") !== people ||
+            await inside(".bubble-app") !== apps ||
+            glass !== (audience === "public" ? "0" : "1") ||
+            await page.locator(`#${audience}-note`).isVisible() !== true ||
+            await page.locator(".audience-notes > :visible").count() !== 1
           ) {
-            throw new Error("Unexpected surf club preview for " + view);
+            throw new Error(`Unexpected bubble for ${audience}`);
           }
         }
-        await club.focus();
-        await page.keyboard.press("ArrowLeft");
-        if (
-          !await page.locator(".post-journal .public-badge").isVisible() ||
-          !await page.locator(".post-journal .shot-surf").isVisible()
-        ) {
-          throw new Error(
-            "Switching the audience should retain the journal view",
-          );
+        await page.locator("#share-club").check();
+        const journalKey = page.getByRole("group", {
+          name: "Which apps can open it?",
+        }).getByRole("checkbox", { name: "Journal", exact: true });
+        await journalKey.focus();
+        for (const open of [true, false]) {
+          await page.keyboard.press("Space");
+          if (
+            await journalKey.isChecked() !== open ||
+            await inside(".bubble-app.journal") !== (open ? 1 : 0)
+          ) {
+            throw new Error("The bubble and its switches disagree");
+          }
         }
-        await page.locator(".space-privacy summary").click();
-        if (
-          !await page.locator(".space-privacy").getByText("Spaces", {
-            exact: true,
-          }).isVisible()
-        ) {
-          throw new Error("Space privacy explanation did not open");
+        await assertMinimumTarget(page, ".app-key:has(#club-feed)", 44);
+        // Interrupt the moving photo. It still has to settle on one card.
+        await page.emulateMedia({ reducedMotion: null });
+        for (const view of ["feed", "album", "journal", "album"]) {
+          await page.locator(`input[name="post-view"][value="${view}"]`)
+            .check();
         }
+        await page.waitForFunction(() => {
+          const cards = [...document.querySelectorAll(".post-screen > div")]
+            .filter((card) => getComputedStyle(card).visibility === "visible");
+          return cards.length === 1 && cards[0].matches(".post-album") &&
+            !cards[0].querySelector(".shot-surf").getAnimations().length;
+        });
+        // Left alone, the apps take turns. Choosing one keeps it there, until
+        // the section has been out of sight.
+        const photoViews = page.locator(".post-preview");
+        await photoViews.evaluate((el) => {
+          el.style.setProperty("--turn", "200ms");
+          document.activeElement.blur();
+          scrollTo({ top: 0, behavior: "instant" });
+        });
+        await page.mouse.move(1, 1);
+        await page.waitForTimeout(150);
+        await photoViews.evaluate((el) =>
+          el.scrollIntoView({ block: "center", behavior: "instant" })
+        );
+        await page.waitForFunction(() =>
+          document.querySelector("#view-journal").checked &&
+          document.querySelector(".post-screen").ariaLive === "off"
+        );
+        await page.locator("#view-feed").check();
+        await page.mouse.move(1, 1);
+        await page.waitForTimeout(600);
+        if (
+          !await page.locator("#view-feed").isChecked() ||
+          await page.locator(".post-screen").getAttribute("aria-live") !==
+            "polite"
+        ) {
+          throw new Error("Choosing an app should stop the tour");
+        }
+        await page.locator("#faq-spaces summary").click();
+        await page.locator("#faq-spaces").getByText("Everyone you let in")
+          .waitFor({ state: "visible" });
+        await page.locator('#faq-spaces a[href="#faq-encryption"]').click();
+        await page.locator("#faq-encryption").getByText("encrypted messenger")
+          .waitFor({ state: "visible" });
+        const deleting = page.locator("#faq-deleting");
+        await assertMinimumTarget(page, "#faq-deleting summary", 44);
+        if (await deleting.locator("p").isVisible()) {
+          throw new Error("Only the first answer should start open");
+        }
+        await deleting.locator("summary").press("Enter");
+        await deleting.locator("p").waitFor({ state: "visible" });
         const choices = page.locator(".choice-list");
         if (
           await choices.locator("details, summary, button").count() ||
@@ -926,6 +1021,10 @@ async function smokePublicExperience(browser) {
     // Reflow the loaded page. A fresh mobile navigation alone doesn't
     // catch motion paths retaining the previous desktop dimensions.
     await page.emulateMedia({ reducedMotion: "reduce" });
+    // The builder and the puppy stand outside their cards on purpose.
+    await page.addStyleTag({
+      content: ".feature-post .trinket { display: none }",
+    });
     for (const width of [1440, 320, 660, 811, 1051]) {
       await page.setViewportSize({ width, height: 900 });
       for (
@@ -978,23 +1077,23 @@ async function smokePublicExperience(browser) {
     await assertPageShell(page, "create account");
     if (
       !await page.getByRole("heading", {
-        name: "Create an Atmosphere account",
+        name: "Create Account",
       }).isVisible()
     ) {
       throw new Error("create-account mode did not render its canonical page");
     }
-    if (await page.locator(".signin-create-explainer-card").count() !== 2) {
-      throw new Error("create-account ownership and portability cards missing");
-    }
     if (
-      !await page.locator(
-        '.signin-create-explainer a[href="https://atstore.fyi/"]',
-      )
+      !await page.locator('.signin-create-note a[href="https://atstore.fyi/"]')
         .isVisible()
     ) {
-      throw new Error(
-        "create-account explainer did not link to ATStore",
-      );
+      throw new Error("create-account note did not link to ATStore");
+    }
+    if (
+      !await page.getByRole("link", {
+        name: "Login to an account you already have",
+      }).isVisible()
+    ) {
+      throw new Error("create-account mode lost the way back to login");
     }
     if (await page.getByText("New account", { exact: true }).count() !== 0) {
       throw new Error("retired New account eyebrow returned");
@@ -1006,52 +1105,39 @@ async function smokePublicExperience(browser) {
     await assertPageShell(page, "login page");
     if (
       !await page.getByRole("heading", {
-        name: "Login with Atmosphere",
+        name: "Login",
+        exact: true,
       }).isVisible()
     ) {
       throw new Error("universal login heading is not canonical");
     }
     await assertMinimumTarget(page, ".signin-form-submit", 44);
-    for (const path of ["/hosts"]) {
-      await openSuccessfulPage(page, `${ORIGIN}${path}`);
-      await assertFilterEscapeFocus(page, ".hosts-filter-menu");
-    }
+    // Both host filters work from the keyboard and say what's chosen.
+    await openSuccessfulPage(page, `${ORIGIN}/hosts`);
+    await page.evaluate(() => globalThis.samePage = true);
+    await page.getByRole("link", { name: "Invite Only", exact: true }).press(
+      "Enter",
+    );
+    await page.waitForURL(/\/hosts\?signup=invite_required$/);
+    await page.locator(".host-scope [aria-current=true]", {
+      hasText: "Invite Only",
+    }).waitFor();
+    if (
+      !await page.evaluate(() =>
+        globalThis.samePage &&
+        document.activeElement.textContent === "Invite Only"
+      )
+    ) throw new Error("host filter reloaded the page or lost its place");
     await openSuccessfulPage(page, createUrl.href);
-    await assertFilterEscapeFocus(page, ".signin-host-filter-menu");
+    await page.getByRole("radio", { name: "All", exact: true }).press(
+      "ArrowRight",
+    );
+    if (
+      !await page.getByRole("radio", { name: "Open", exact: true }).isChecked()
+    ) throw new Error("sign-up filter did not follow the keyboard");
   } finally {
     await page.close();
   }
-}
-
-async function assertFilterEscapeFocus(page, selector) {
-  console.log(
-    `[e2e:login] checking filter focus at ${new URL(page.url()).pathname}`,
-  );
-  const menu = page.locator(selector);
-  await page.locator(`${selector}[data-filter-keyboard-ready="true"]`)
-    .waitFor();
-  const summary = menu.locator("summary");
-  await summary.press("Enter");
-  const field = menu.locator("select").first();
-  await field.waitFor({ state: "visible" });
-  await field.press("Escape");
-  await page.waitForFunction((selector) => {
-    const menu = document.querySelector(selector);
-    return !menu.open &&
-      document.activeElement === menu.querySelector("summary");
-  }, selector);
-  // Mouse-opened native disclosures may leave focus on the page body.
-  await summary.click();
-  await menu.locator(".hosts-filter-popover").click({
-    position: { x: 100, y: 6 },
-  });
-  await page.waitForFunction(() => document.activeElement === document.body);
-  await page.keyboard.press("Escape");
-  await page.waitForFunction((selector) => {
-    const menu = document.querySelector(selector);
-    return !menu.open &&
-      document.activeElement === menu.querySelector("summary");
-  }, selector);
 }
 
 async function smokeDocsAccessibility(browser) {
@@ -1086,7 +1172,7 @@ async function smokeDocsAccessibility(browser) {
             throw new Error(`docs navigation stretched at ${width}px`);
           }
         }
-        const undersizedActions = await page.locator(".docs-hero-cta")
+        const undersizedActions = await page.locator(".docs-hero-actions .gel")
           .evaluateAll((nodes) =>
             nodes.some((node) => {
               const box = node.getBoundingClientRect();
@@ -1105,13 +1191,14 @@ async function smokeDocsAccessibility(browser) {
         }
         if (await page.locator(".docs-code pre").count()) {
           const code = page.locator(".docs-code pre").first();
-          const copyTargets = await page.locator(".docs-code-copy").evaluateAll(
-            (buttons) =>
-              buttons.every((button) => {
-                const box = button.getBoundingClientRect();
-                return box.width >= 44 && box.height >= 44;
-              }),
-          );
+          const copyTargets = await page.locator("[data-docs-copy]")
+            .evaluateAll(
+              (buttons) =>
+                buttons.every((button) => {
+                  const box = button.getBoundingClientRect();
+                  return box.width >= 44 && box.height >= 44;
+                }),
+            );
           if (!copyTargets) {
             throw new Error("code-copy targets are smaller than 44px");
           }
@@ -1145,7 +1232,7 @@ async function smokeDocsAccessibility(browser) {
     await openSuccessfulPage(page, `${ORIGIN}/docs/reference`);
     await page.waitForFunction(() => {
       const sidebar = document.querySelector(".docs-sidebar");
-      const active = sidebar.querySelector("a.is-active")
+      const active = sidebar.querySelector("a[aria-current=page]")
         .getBoundingClientRect();
       const box = sidebar.getBoundingClientRect();
       return active.top >= Math.max(0, box.top - 1) &&
@@ -1164,88 +1251,65 @@ async function smokeActionHoverColors(browser) {
   try {
     await page.setContent(`
       <link rel="stylesheet" href="${ORIGIN}/styles.css">
-      <link rel="stylesheet" href="${ORIGIN}/assets/pages.css">
+      <link rel="stylesheet" href="${ORIGIN}/assets/kit.css">
+      <link rel="stylesheet" href="${ORIGIN}/assets/screens.css">
       <main style="padding:24px;background:#e8f0fe">
-        <a id="docs-primary" class="docs-hero-cta docs-hero-cta--primary" href="#">Docs action</a>
-        <a id="linked-primary" class="profile-form-button-primary" href="#">Linked form action</a>
-        <a id="dashboard-primary" class="account-dashboard-button account-dashboard-button--primary" href="#">Account action</a>
-        <div class="account-product-actions"><a id="product-primary" class="account-product-action--primary" href="#">Listing action</a></div>
-        <p>Contact: <a id="inline-contact" class="text-link-button text-link-button--inline" href="#">contact@example.test</a></p>
-        <a id="plain-link" href="#">Plain link</a>
-        <div class="dark-phase" style="padding:24px;background:#14213f">
-          <a id="dark-action" class="explore-cta-primary" href="#">Themed action</a>
-          <a id="dark-owned" class="profile-form-button-primary" href="#">Themed primary</a>
-          <a id="dark-menu" class="account-menu-item" href="#">Themed menu action</a>
-          <a id="dark-link" href="#">Plain themed link</a>
-        </div>
+        ${
+      ["", "gel-green", "gel-red", "gel-slate", "gel-silver"].map((color) =>
+        `<a class="gel ${color}" href="#">Action</a>`
+      ).join("")
+    }
+        <p><a id="plain-link" href="#">Plain link</a></p>
       </main>
     `);
-    for (const width of [390, 1440]) {
-      await page.setViewportSize({ width, height: 900 });
-      const inline = await page.locator("#inline-contact").evaluate((node) => {
-        const style = getComputedStyle(node);
-        return style.display === "inline" && style.minHeight === "0px";
-      });
-      if (!inline) {
-        throw new Error(`inline contact inflated prose at ${width}px`);
+    const link = page.locator("#plain-link");
+    await link.hover();
+    await link.evaluate((node) =>
+      Promise.all(node.getAnimations().map((animation) => animation.finished))
+    );
+    const linkColor = await link.evaluate((node) =>
+      getComputedStyle(node).color
+    );
+    if (linkColor !== "rgb(15, 45, 82)") {
+      throw new Error(`plain link hover foreground is ${linkColor}`);
+    }
+    for (const button of await page.locator(".gel").all()) {
+      for (const state of ["normal", "hover"]) {
+        if (state === "hover") await button.hover();
+        else await page.mouse.move(0, 0);
+        // The gloss is lightest at the very top, above the words. Measure the
+        // two colors that meet behind them, and the one below.
+        const contrast = await button.evaluate((node) => {
+          const luminance = (color) => {
+            const channels = color.match(/[\d.]+/g).slice(0, 3).map(Number)
+              .map((value) => value / 255)
+              .map((value) =>
+                value <= 0.04045
+                  ? value / 12.92
+                  : ((value + 0.055) / 1.055) ** 2.4
+              );
+            return channels[0] * 0.2126 + channels[1] * 0.7152 +
+              channels[2] * 0.0722;
+          };
+          const style = getComputedStyle(node);
+          const text = luminance(style.color);
+          return Math.min(
+            ...style.backgroundImage.match(/rgba?\([^)]+\)/g).slice(1)
+              .map(luminance).map((back) =>
+                (Math.max(text, back) + 0.05) / (Math.min(text, back) + 0.05)
+              ),
+          );
+        });
+        if (contrast < 4.5) {
+          throw new Error(
+            `${await button.getAttribute("class")} ${state} contrast is ${
+              contrast.toFixed(2)
+            }`,
+          );
+        }
       }
     }
-    const expectedColors = {
-      "docs-primary": "rgb(255, 255, 255)",
-      "linked-primary": "rgb(255, 255, 255)",
-      "dashboard-primary": "rgb(255, 255, 255)",
-      "product-primary": "rgb(255, 255, 255)",
-      "dark-action": "rgb(240, 244, 255)",
-      "dark-owned": "rgb(255, 255, 255)",
-      "dark-menu": "rgb(243, 245, 251)",
-      "plain-link": "rgb(15, 45, 82)",
-      "dark-link": "rgb(212, 236, 252)",
-    };
-    for (const [id, expected] of Object.entries(expectedColors)) {
-      const action = page.locator(`#${id}`);
-      await action.hover();
-      await action.evaluate((node) =>
-        Promise.all(node.getAnimations().map((animation) => animation.finished))
-      );
-      const color = await action.evaluate((node) =>
-        getComputedStyle(node).color
-      );
-      if (color !== expected) {
-        throw new Error(
-          `${id} hover foreground is ${color}, expected ${expected}`,
-        );
-      }
-    }
-    const primary = page.locator("#docs-primary");
-    for (const state of ["normal", "hover"]) {
-      if (state === "hover") await primary.hover();
-      else await page.mouse.move(0, 0);
-      await primary.evaluate((node) =>
-        Promise.all(node.getAnimations().map((animation) => animation.finished))
-      );
-      const contrast = await primary.evaluate((node) => {
-        const luminance = (color) => {
-          const channels = color.match(/[\d.]+/g).slice(0, 3).map(Number)
-            .map((value) => value / 255)
-            .map((value) =>
-              value <= 0.04045
-                ? value / 12.92
-                : ((value + 0.055) / 1.055) ** 2.4
-            );
-          return channels[0] * 0.2126 + channels[1] * 0.7152 +
-            channels[2] * 0.0722;
-        };
-        const style = getComputedStyle(node);
-        const foreground = luminance(style.color);
-        const background = luminance(style.backgroundColor);
-        return (Math.max(foreground, background) + 0.05) /
-          (Math.min(foreground, background) + 0.05);
-      });
-      if (contrast < 4.5) {
-        throw new Error(`docs primary ${state} contrast is ${contrast}`);
-      }
-    }
-    console.log("[e2e:login] ok action hover colors and docs button contrast");
+    console.log("[e2e:login] ok button and link colors stay readable");
   } finally {
     await page.close();
   }
@@ -1267,14 +1331,17 @@ async function smokeEarlyAvatarFailure(browser) {
     });
     await page.goto(`${ORIGIN}/docs`, { waitUntil: "commit" });
     await page.waitForFunction(() => {
-      const image = document.querySelector(".account-menu-avatar img");
+      const image = document.querySelector(".nav-me-picture img");
       return image?.complete && image.naturalWidth === 0;
     });
     releaseScripts();
-    await page.locator(".account-menu-avatar-initial").waitFor({
+    await page.locator(".nav-me-picture img").waitFor({
+      state: "hidden",
+    });
+    await page.locator(".nav-me-picture > b").waitFor({
       state: "visible",
     });
-    console.log("[e2e:login] ok avatar failure before hydration uses initials");
+    console.log("[e2e:login] ok a picture that fails early leaves an initial");
   } finally {
     releaseScripts();
     await page.close();

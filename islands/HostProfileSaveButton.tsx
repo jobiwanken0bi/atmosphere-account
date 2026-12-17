@@ -13,6 +13,7 @@ import {
 } from "../lib/host-profile-resume.ts";
 import {
   clearPendingBrowserAction,
+  clearPendingBrowserActionsForOtherOwners,
   formDataEntries,
   formDataFromEntries,
   loadPendingBrowserAction,
@@ -97,7 +98,7 @@ export default function HostProfileSaveButton(
       );
     } catch {
       message.value =
-        "Could not preserve this host profile and avatar for authorization. Try again without leaving this page.";
+        "We couldn’t hold on to your changes while you login. Try again without leaving this page.";
       return true;
     }
     reauthorization.value = contextual;
@@ -129,7 +130,7 @@ export default function HostProfileSaveButton(
       }
       if (responseBody?.ok !== true) {
         message.value =
-          "The host profile returned an invalid response. Try again.";
+          "We got an unexpected answer, so this may not have saved. Try again.";
         return;
       }
 
@@ -138,11 +139,16 @@ export default function HostProfileSaveButton(
     } catch (error) {
       message.value = error instanceof Error
         ? error.message
-        : "The host profile could not be saved. Try again.";
+        : "We couldn’t save that. Try again.";
     } finally {
       submitting.value = false;
     }
   };
+
+  // Someone else's unfinished edits, left in this browser, go first.
+  useEffect(() => {
+    void clearPendingBrowserActionsForOtherOwners(did).catch(() => {});
+  }, [did]);
 
   useEffect(() => {
     const form = buttonRef.current?.form;
@@ -244,32 +250,22 @@ export default function HostProfileSaveButton(
 
   return (
     <>
+      {saved.value && <span class="manage-saved" role="status">Saved</span>}
+      {message.value && (
+        <p class="notice notice-bad manage-trouble" role="alert">
+          {message.value}
+        </p>
+      )}
       <button
         ref={buttonRef}
-        class="directory-register-button host-manage-save"
+        class="gel"
         type="submit"
         name="action"
         value="save_profile"
         disabled={submitting.value}
       >
-        <span>
-          {submitting.value ? "Saving changes…" : "Save changes"}
-        </span>
+        {submitting.value ? "Saving…" : "Save Details"}
       </button>
-      {saved.value && (
-        <span class="host-manage-saved" role="status">
-          <span aria-hidden="true">✓</span>
-          Saved
-        </span>
-      )}
-      {message.value && (
-        <p
-          class="profile-form-status profile-form-status--error"
-          role="alert"
-        >
-          {message.value}
-        </p>
-      )}
       {reauthorization.value && (
         <ContextualReauthorizationDialog
           authorization={reauthorization.value}
@@ -373,8 +369,8 @@ function responseError(
     return body.error;
   }
   return response.status === 413
-    ? "Host avatars must be under 1 MB."
-    : "The host profile could not be saved. Try again.";
+    ? "That picture is too big. Choose one under 1 MB."
+    : "We couldn’t save that. Try again.";
 }
 
 function restoreFormEntries(

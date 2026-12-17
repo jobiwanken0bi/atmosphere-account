@@ -1,3 +1,5 @@
+import { CLEAR_UNUSED_PERMISSIONS_SQL } from "./db-maintenance.ts";
+
 const CLEANUP_INTERVAL_MS = 60_000;
 const CLEANUP_BATCH_SIZE = 1_000;
 
@@ -9,6 +11,9 @@ interface OAuthStateCleanupClient {
  * Abandoned login attempts are never read again, so expiry checks on reads
  * cannot reclaim them. Prune one indexed batch per minute of login activity.
  * Keep each delete small so an existing backlog cannot stall new sign-ins.
+ *
+ * Logins that ran out go at the same time, with any permission from a host that
+ * nobody is logged in to use.
  */
 export class OAuthStateCleanup {
   private nextCleanupAt = 0;
@@ -30,6 +35,11 @@ export class OAuthStateCleanup {
           )`,
         args: [now, now, CLEANUP_BATCH_SIZE],
       });
+      await client.execute({
+        sql: `DELETE FROM app_session WHERE expires_at < ?`,
+        args: [now],
+      });
+      await client.execute({ sql: CLEAR_UNUSED_PERMISSIONS_SQL, args: [now] });
     } catch (error) {
       // Maintenance must not turn a successfully stored login into a failure.
       // Database errors may contain query parameters; log only the category.

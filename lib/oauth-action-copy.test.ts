@@ -45,16 +45,6 @@ Deno.test("ordinary actions name the task without permission jargon", () => {
   const report = authActionCopy("report_review", "Grain");
   assertEquals(report.title, "Login to report this review");
   assertStringIncludes(report.signInBody, "review of Grain");
-
-  const relationship = authActionCopy(
-    "relationship_confirm",
-    "Grain and Example Host",
-  );
-  assertStringIncludes(relationship.title, "Grain and Example Host");
-  assertStringIncludes(
-    relationship.upgradeBody("alice.example"),
-    "Grain and Example Host",
-  );
 });
 
 Deno.test("app and host management state what access is approved", () => {
@@ -68,7 +58,7 @@ Deno.test("app and host management state what access is approved", () => {
   );
   assertStringIncludes(
     authActionCopy("host_manage", "Example Host").signInBody,
-    "manage its public host profile and images",
+    "approve access to its public profile and images",
   );
 });
 
@@ -89,7 +79,6 @@ Deno.test("account creation policy explicitly covers every OAuth action", () => 
     host_transfer: true,
     app_host: false,
     developer: false,
-    relationship_confirm: false,
     admin: false,
   } as const satisfies Record<typeof OAUTH_ACTIONS[number], boolean>;
 
@@ -106,7 +95,7 @@ Deno.test("host claim and transfer copy match their actual account choice", () =
   const hostClaim = authActionCopy("host_claim", "Example Host");
   assertEquals(
     hostClaim.signInBody,
-    "Choose the account that will claim and manage Example Host, including its public profile and images. Granting this access does not claim the host; ownership is verified separately after login.",
+    "Choose the account that will manage Example Host, its public profile and images. Logging in doesn’t claim it. You’ll prove that you run it next.",
   );
   assertEquals(hostClaim.signInBody.includes("hosted there"), false);
 

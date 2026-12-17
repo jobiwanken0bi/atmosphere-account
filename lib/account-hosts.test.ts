@@ -24,6 +24,7 @@ import {
   resolveAccountHostClaimAuthority,
   sortAccountHostsForDirectory,
   startEmailClaimRecoveryTransactionForTest,
+  syncHostCatalog,
   upsertAccountHostClaimForOwnerForTest,
   validateAccountHostRegistrationInput,
   verifiedAccountHostOwnerDid,
@@ -31,6 +32,7 @@ import {
   writeDnsClaimTransactionForTest,
 } from "./account-hosts.ts";
 import type { DbClient } from "./db.ts";
+import { hiddenCatalogHosts, HOST_CATALOG } from "./host-catalog.ts";
 import { convertQuestionParameters } from "./neon.ts";
 import type { ResolvedHostOwnerTransferContext } from "./host-owner-transfer-intent.ts";
 
@@ -307,12 +309,23 @@ Deno.test("privileged seeded-host ownership requires the pinned live DID", async
     ),
     null,
   );
+  let unchecked = 0;
+  const onUnchecked = () => void unchecked++;
   assertEquals(
     await verifiedAccountHostOwnerDid(seeded, claim, {
       resolveIdentity: () => Promise.reject(new Error("resolver offline")),
+      onUnchecked,
     }),
     null,
   );
+  // Couldn't check isn't the same as not yours.
+  assertEquals(unchecked, 1);
+  await verifiedAccountHostOwnerDid(
+    seeded,
+    { ...claim, claimantDid: "did:plc:poisoned" },
+    { resolveIdentity: resolver, onUnchecked },
+  );
+  assertEquals(unchecked, 1);
 });
 
 Deno.test("historical contact-email ownership remains operational", async () => {
@@ -2093,7 +2106,7 @@ Deno.test("seeded account host fallback searches friendly host fields", () => {
   );
   assertEquals(
     listSeededAccountHostFallback({ query: "Europe" }).map((host) => host.host),
-    ["eurosky.social"],
+    ["eurosky.social", "pds.wsocial.network"],
   );
 });
 
@@ -2173,6 +2186,25 @@ Deno.test("default host sort prioritizes account count before claims", () => {
       observedActive.host,
     ],
   );
+});
+
+Deno.test("a big server nobody can explain sorts below one that says who it's for", () => {
+  const [known] = listSeededAccountHostFallback();
+  const order = (stranger: Partial<typeof known>) =>
+    sortAccountHostsForDirectory([
+      {
+        ...known,
+        host: "stranger.example",
+        observedAccountCount: 9_000,
+        ...stranger,
+      },
+      { ...known, observedAccountCount: 10 },
+    ], DEFAULT_ACCOUNT_HOST_SORT).map((host) => host.host);
+  assertEquals(order({}), [known.host, "stranger.example"]);
+  assertEquals(order({ verificationStatus: "claimed" }), [
+    "stranger.example",
+    known.host,
+  ]);
 });
 
 Deno.test("public host policy requires recent reachability and public intent", () => {
@@ -2341,13 +2373,37 @@ Deno.test("account host hints fall back to observed endpoint names", () => {
   assertEquals(lookupAccountHostHint(null), null);
 });
 
-Deno.test("host profile refresh checks the host-domain handle before the configured social handle", () => {
+Deno.test("host pictures come from the account we checked, then the host's own address", () => {
+  assertEquals(
+    profileHandleCandidatesForHost({
+      host: "bsky.network",
+      profileHandle: "bsky.network",
+    }),
+    ["bsky.app", "bsky.network"],
+  );
   assertEquals(
     profileHandleCandidatesForHost({
       host: "pckt.cafe",
-      profileHandle: "pckt.blog",
+      profileHandle: "someone.else.example",
     }),
-    ["pckt.cafe", "pckt.blog"],
+    ["pckt.blog", "pckt.cafe", "someone.else.example"],
+  );
+  // Nobody's record can put itself ahead of a host's own address.
+  assertEquals(
+    profileHandleCandidatesForHost({
+      host: "pds.example.com",
+      profileHandle: "bsky.app",
+    }),
+    ["pds.example.com", "bsky.app"],
+  );
+  // Once it's claimed, our notes step aside.
+  assertEquals(
+    profileHandleCandidatesForHost({
+      host: "pckt.cafe",
+      profileHandle: "chosen.example",
+      verificationStatus: "claimed",
+    }),
+    ["pckt.cafe", "chosen.example"],
   );
   assertEquals(
     profileHandleCandidatesForHost({
@@ -2422,6 +2478,86 @@ Deno.test("host GET helpers stay read-only while explicit maintenance owns seed 
   assert(
     maintenance.includes("refreshAccountHostProfiles(hosts, signal)"),
     "explicit maintenance must refresh external profile data",
+  );
+});
+
+Deno.test("the catalog fills in unclaimed hosts and leaves operators' words alone", async () => {
+  const seeded = new Set(
+    listSeededAccountHostFallback().map(({ host }) => host),
+  );
+  const [host, known] = Object.entries(HOST_CATALOG).find(([host, entry]) =>
+    !seeded.has(host) && entry.name && entry.description && entry.homepageUrl &&
+    entry.signupUrl &&
+    !entry.hidden
+  )!;
+  const db = createClient({ url: "file::memory:" });
+  try {
+    await db.execute(`CREATE TABLE account_host (
+      host TEXT PRIMARY KEY, display_name TEXT, description TEXT,
+      data_location TEXT, homepage_url TEXT, signup_url TEXT, support_url TEXT,
+      profile_handle TEXT, claim_handle TEXT, profile_checked_at INTEGER,
+      service_record_uri TEXT, verification_status TEXT, updated_at INTEGER
+    )`);
+    const read = async (
+      verification: string,
+      description: string,
+      record: string | null,
+    ) => {
+      await db.execute("DELETE FROM account_host");
+      await db.execute({
+        sql: `INSERT INTO account_host (host, display_name, description,
+            homepage_url, claim_handle, service_record_uri, verification_status)
+          VALUES (?, 'Their Name', ?, NULL, 'them.example', ?, ?)`,
+        args: [host, description, record, verification],
+      });
+      await syncHostCatalog(db as unknown as DbClient, 5);
+      const row = (await db.execute("SELECT * FROM account_host")).rows[0];
+      assertEquals(row.claim_handle, "them.example");
+      assertEquals(row.signup_url, null);
+      return [row.display_name, row.description, row.homepage_url];
+    };
+
+    assertEquals(await read("observed", "Theirs.", null), [
+      known.name,
+      known.description,
+      known.homepageUrl,
+    ]);
+    assertEquals(await read("observed", "Theirs.", "at://record"), [
+      "Their Name",
+      "Theirs.",
+      known.homepageUrl,
+    ]);
+    assertEquals(await read("claimed", "Theirs.", null), [
+      "Their Name",
+      "Theirs.",
+      null,
+    ]);
+    // The one thing a claimed host had that was never theirs.
+    assertEquals(
+      await read(
+        "claimed",
+        "An account host observed in the public relay inventory.",
+        null,
+      ),
+      ["Their Name", known.description, null],
+    );
+  } finally {
+    db.close();
+  }
+});
+
+Deno.test("a host held back by the catalog returns once its operator claims it", () => {
+  const listed = {
+    ...listSeededAccountHostFallback()[0],
+    observedActiveAccountCount: 10,
+    lastIndexedAccountAt: Date.now(),
+  };
+  assertEquals(isAccountHostPubliclyListable(listed), true);
+  const held = { ...listed, host: hiddenCatalogHosts()[0] };
+  assertEquals(isAccountHostPubliclyListable(held), false);
+  assertEquals(
+    isAccountHostPubliclyListable({ ...held, verificationStatus: "claimed" }),
+    true,
   );
 });
 

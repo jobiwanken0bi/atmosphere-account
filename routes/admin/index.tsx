@@ -55,37 +55,62 @@ function AdminHome(
     <div id="page-top">
       <div class="content-layer">
         <Nav account={account} />
-        <main id="main-content" class="admin-section">
-          <div class="container" style={{ maxWidth: "920px" }}>
-            <header class="admin-header">
-              <h1 class="text-section">{t.overview.headline}</h1>
-              <p class="text-body mt-2">{t.overview.subhead}</p>
-            </header>
-
-            <div class="admin-grid">
-              <a href="/admin/icon-access" class="admin-card">
-                <p class="admin-card-count">{iconAccessRequests}</p>
-                <h2 class="admin-card-title">{t.overview.iconAccessTitle}</h2>
-                <p class="admin-card-body">{t.overview.iconAccessBody}</p>
-              </a>
-              <a href="/admin/login-apps" class="admin-card">
-                <p class="admin-card-count">{loginAppReviews}</p>
-                <h2 class="admin-card-title">Login app trust</h2>
-                <p class="admin-card-body">
-                  Review Login with Atmosphere app identity, domains, logos, and
-                  return URI allow-lists.
-                </p>
-              </a>
-              <a href="/admin/takedowns" class="admin-card">
-                <p class="admin-card-count">{takenDown}</p>
-                <h2 class="admin-card-title">{t.overview.takedownsTitle}</h2>
-                <p class="admin-card-body">{t.overview.takedownsBody}</p>
-              </a>
+        <main id="main-content" class="page page-screen">
+          <div class="screen">
+            <div class="screen-bar">
+              <a href="/account" class="back">Manage</a>
+              <h1>{t.overview.headline}</h1>
+            </div>
+            <div class="screen-body">
+              <div class="list">
+                <AdminLink
+                  href="/admin/icon-access"
+                  title={t.overview.iconAccessTitle}
+                  body={t.overview.iconAccessBody}
+                  waiting={iconAccessRequests}
+                />
+                <AdminLink
+                  href="/admin/login-apps"
+                  title="Login app reviews"
+                  body="Check who is behind an app before it’s marked Trusted."
+                  waiting={loginAppReviews}
+                />
+                <a class="cell cell-go" href="/admin/takedowns">
+                  <span class="cell-main">
+                    {t.overview.takedownsTitle}
+                    <small>{t.overview.takedownsBody}</small>
+                  </span>
+                  <span class="cell-value">{takenDown}</span>
+                </a>
+              </div>
+              <p class="list-note">{t.overview.subhead}</p>
             </div>
           </div>
         </main>
         <Footer variant="compact" />
       </div>
     </div>
+  );
+}
+
+/** A red number means someone is waiting. */
+function AdminLink(
+  { href, title, body, waiting }: {
+    href: string;
+    title: string;
+    body: string;
+    waiting: number;
+  },
+) {
+  return (
+    <a class="cell cell-go" href={href}>
+      <span class="cell-main">
+        {title}
+        <small>{body}</small>
+      </span>
+      {waiting > 0
+        ? <span class="badge">{waiting}</span>
+        : <span class="cell-value">0</span>}
+    </a>
   );
 }

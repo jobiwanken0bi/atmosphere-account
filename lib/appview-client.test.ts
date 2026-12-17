@@ -64,7 +64,6 @@ Deno.test("early appview proxy covers DB-backed app surfaces before session hydr
       "/hosts/bsky.network",
       "/hosts/register",
       "/account",
-      "/account/apps-hosts",
       "/account/developer/apps",
       "/admin/login-apps",
       "/login/select",
@@ -74,7 +73,6 @@ Deno.test("early appview proxy covers DB-backed app surfaces before session hydr
       "/oauth/forget",
       "/oauth/login",
       "/oauth/logout",
-      "/oauth/switch",
     ]
   ) {
     assertEquals(shouldProxyAppviewBeforeSession(path), true);
@@ -99,7 +97,6 @@ Deno.test("early appview proxy keeps only public OAuth documents on the Deno edg
       "/oauth/forget",
       "/oauth/login",
       "/oauth/logout",
-      "/oauth/switch",
     ]
   ) {
     assertEquals(shouldProxyAppviewBeforeSession(path), true);
@@ -266,6 +263,7 @@ Deno.test("public host arrays do not treat unverified records as listing authori
         ...published,
         source: "manual",
         verificationStatus: "observed",
+        signupUrl: null,
         serviceRecordUri:
           "at://did:plc:host/account.atmosphere.host.service/self",
         observedActiveAccountCount: 1,
@@ -299,13 +297,10 @@ Deno.test("create-account host discovery requires trusted signup URLs", () => {
     hosts,
   );
 
-  assertEquals(result.hosts.length, 3);
-  assertEquals(result.hosts.some((host) => host.host === "bsky.network"), true);
   assertEquals(
-    result.hosts.some((host) => host.host === "selfhosted.social"),
-    true,
+    result.hosts.map((host) => host.host).sort().join(" "),
+    "blacksky.community bsky.network eurosky.social margin.cafe pckt.cafe selfhosted.social tangled.org",
   );
-  assertEquals(result.hosts.some((host) => host.host === "tangled.org"), true);
 });
 
 Deno.test("create-account host discovery can include open and invite hosts together", () => {
@@ -435,7 +430,6 @@ Deno.test("early appview proxy leaves static, docs, and health routes on the Den
       "/terms",
       "/privacy",
       "/signin",
-      "/account/products",
       "/api/health/ready",
       "/oauth/client-metadata.json",
       "/oauth/jwks.json",
@@ -738,7 +732,6 @@ Deno.test("appview JSON requests carry a signed caller identity", async () => {
 
 Deno.test("account handoff forms are buffered before crossing the appview proxy", async () => {
   assertEquals(shouldBufferAppviewRequestBodyForTest("/login/select"), true);
-  assertEquals(shouldBufferAppviewRequestBodyForTest("/oauth/switch"), true);
   assertEquals(shouldBufferAppviewRequestBodyForTest("/apps/create"), false);
 
   const request = new Request(
@@ -781,7 +774,7 @@ Deno.test("marked bodyless handoffs never read an incoming request stream", asyn
 });
 
 Deno.test("account handoff proxy rejects oversized streamed bodies", async () => {
-  const request = new Request("https://atmosphereaccount.com/oauth/switch", {
+  const request = new Request("https://atmosphereaccount.com/login/select", {
     method: "POST",
     body: "x".repeat(64 * 1024 + 1),
   });

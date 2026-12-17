@@ -1,4 +1,5 @@
 import { useT } from "../i18n/mod.ts";
+import Trinket from "./Trinket.tsx";
 import ContentVisualIcon from "./icons/ContentVisualIcon.tsx";
 
 // Each example uses the same six fictional snapshots. One small image sheet
@@ -29,11 +30,11 @@ export function Status() {
   );
 }
 
-export function Reactions() {
+export function Reactions({ replies = "6", likes = "24" }) {
   return (
     <span class="social-reactions" aria-hidden="true">
-      <ContentVisualIcon name="comment" /> 6
-      <ContentVisualIcon name="like" /> 24
+      <ContentVisualIcon name="comment" /> {replies}
+      <ContentVisualIcon name="like" /> {likes}
       <ContentVisualIcon name="bookmark" />
     </span>
   );
@@ -78,7 +79,11 @@ export function HeroMoments() {
         <div class="moment messages">
           <span class="chat from-them">{t.found}</span>
           <span class="chat from-you" data-sticker>{t.hi}</span>
-          <span class="rainbow-wheel" data-sticker />
+          <span class="chat from-them typing">
+            <i />
+            <i />
+            <i />
+          </span>
         </div>
         <div class="moment profile-mini">
           <Photo scene="flowers" />
@@ -88,33 +93,35 @@ export function HeroMoments() {
             <i class="presence" />
           </b>
           <span>{t.handle}</span>
+          <div class="friend-note">
+            <Friends />
+            <span>{t.followed}</span>
+          </div>
         </div>
+        <Trinket name="smiley" />
+        <Trinket name="glitter" />
+        <span class="moment sticky-note">{t.away}</span>
+        <Trinket name="anime-eyes" />
         <div class="moment wall-post">
           <Status />
           <span>{t.post}</span>
-          <Reactions />
+          <Reactions replies="312" likes="4.8K" />
         </div>
         <div class="moment beach-post">
           <Photo scene="surf" />
           <span>{t.caption}</span>
         </div>
-        <div class="moment friend-note">
-          <Friends />
-          <span>{t.followed}</span>
+        <span class="moment rainbow-wheel" data-sticker />
+        <div class="moment pocket-phone" data-loop>
+          <span class="phone-art">
+            <i class="phone-strip" />
+          </span>
         </div>
-      </div>
-      <label class="moment pocket-phone" data-loop>
-        <input type="checkbox" class="sr-only" aria-label={t.pausePhone} />
-        <span class="phone-art" />
-      </label>
-      <label class="moment world-mail" data-loop>
-        <input type="checkbox" class="sr-only" aria-label={t.pauseGlobe} />
-      </label>
-      <div class="moment player">
-        <NowPlaying />
-        <label class="maxwell" data-loop>
-          <input type="checkbox" class="sr-only" aria-label={t.pauseMaxwell} />
-        </label>
+        <div class="moment world-mail" data-loop />
+        <div class="moment player">
+          <NowPlaying />
+          <span class="maxwell" data-loop />
+        </div>
       </div>
     </div>
   );

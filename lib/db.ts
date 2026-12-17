@@ -659,10 +659,9 @@ const SCHEMA_STATEMENTS: string[] = [
     updated_at INTEGER NOT NULL
   )`,
   /**
-   * Owner-defined relationships between account hosts and app listings.
-   * Different controlling DIDs require approval from both sides before a
-   * relationship becomes public. `host_only` is a host-side override that
-   * suppresses the legacy DID-based app inference for that host.
+   * Retained approvals from retired app-to-host connections. Nothing creates
+   * new rows; Login still checks stored approvals for recommended hosts, and a
+   * managing-account change clears the host's side.
    */
   `CREATE TABLE IF NOT EXISTS directory_entity_link (
     host TEXT NOT NULL,
@@ -680,11 +679,7 @@ const SCHEMA_STATEMENTS: string[] = [
     FOREIGN KEY(host) REFERENCES account_host(host) ON DELETE CASCADE,
     FOREIGN KEY(app_listing_id) REFERENCES app_listing(id) ON DELETE CASCADE
   )`,
-  /**
-   * Durable one-time consumption ledger for signed app-to-host continuation
-   * intents. It intentionally has no foreign keys: replay protection must
-   * survive deletion of the linked host or app until the intent expires.
-   */
+  /** Retained table from retired app-to-host connections. Nothing uses it. */
   `CREATE TABLE IF NOT EXISTS app_host_link_intent_consumption (
     jti TEXT PRIMARY KEY,
     host TEXT NOT NULL,

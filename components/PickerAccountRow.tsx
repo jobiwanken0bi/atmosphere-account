@@ -1,6 +1,7 @@
 import { bundledHostMark } from "../lib/host-marks.ts";
 import { useT } from "../i18n/mod.ts";
 import { knownAccountHostForPicker } from "../lib/account-hosts.ts";
+import { savedAccountPicture } from "../lib/avatar.ts";
 import { siteOrigin } from "../lib/env.ts";
 import type { RememberedAccount } from "../lib/remembered-accounts.ts";
 import AtmosphereHandle from "./AtmosphereHandle.tsx";
@@ -19,14 +20,17 @@ export default function PickerAccountRow({ account, appName }: Props) {
     <a
       href={account.selectionPath}
       data-opening={`Returning to ${appName}…`}
-      class="login-picker-account-row"
+      class="cell cell-go login-picker-account-row"
       rel="nofollow"
     >
       <span class="login-picker-portrait" aria-hidden="true">
-        <span class="login-picker-avatar">
+        <span
+          class="login-picker-avatar"
+          data-initial={account.handle.slice(0, 1)}
+        >
           <span>{account.handle.slice(0, 1).toUpperCase()}</span>
           <img
-            src={`/api/registry/avatar/${encodeURIComponent(account.did)}`}
+            src={savedAccountPicture(account)}
             alt=""
             width="48"
             height="48"

@@ -1,6 +1,6 @@
 /**
- * Clears the app session cookie and removes the session row. Does not
- * revoke the OAuth refresh token (kept so a fresh login is one-click).
+ * Ends this login and clears its cookie. If it was the account's last one, the
+ * permission its host gave us is deleted too.
  */
 import { define } from "../../utils.ts";
 import { proxyAppviewApiResponse } from "../../lib/appview-client.ts";

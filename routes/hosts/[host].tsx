@@ -1,12 +1,15 @@
 import { define } from "../../utils.ts";
 import Nav from "../../components/Nav.tsx";
 import Footer from "../../components/Footer.tsx";
-import AtmosphereHandle from "../../components/AtmosphereHandle.tsx";
 import HostMark from "../../components/hosts/HostMark.tsx";
-import BskyIcon from "../../components/icons/BskyIcon.tsx";
-import HostVisitLink from "../../islands/HostVisitLink.tsx";
 import ContextualSignInLink from "../../islands/ContextualSignInLink.tsx";
 import ShareButton from "../../islands/ShareButton.tsx";
+import {
+  accountCreationFallbackHref,
+  createAccountHostHref,
+  signinFallbackHref,
+} from "../../islands/SignInForm.tsx";
+import { readSignInAuthorizationRequest } from "../signin.tsx";
 import {
   buildHostSocialPageMeta,
   HOST_SOCIAL_DESCRIPTION,
@@ -16,14 +19,21 @@ import {
   type AccountHost,
   accountHostAvailability,
   type AccountHostClaim,
-  type HostVerificationStatus,
   verifiedAccountHostOwnerDid,
 } from "../../lib/account-hosts.ts";
 import { getHostDetailFromAppview } from "../../lib/appview-client.ts";
-import { buildHostDashboardState } from "../../lib/host-dashboard.ts";
+import {
+  type CreateAccountHostOption,
+  createAccountOptionForHost,
+  hostSignupPage,
+} from "../../lib/create-account-hosts.ts";
+import { hostAccountSettingsUrl } from "../../lib/host-account-routing.ts";
+import { hostApps } from "../../lib/host-catalog.ts";
 import {
   hostDirectoryDomain,
-  hostFriendlyProfile,
+  hostSummary,
+  signupFriendlyDetail,
+  signupFriendlyLabel,
 } from "../../lib/host-friendly.ts";
 import {
   fetchPdsServerDescription,
@@ -35,9 +45,12 @@ import { hostHasCurrentConformance } from "../../lib/host-conformance.ts";
 import {
   normalizeHostDirectoryReturnTo,
 } from "../../lib/host-directory-navigation.ts";
+import type { OAuthCapability } from "../../lib/oauth-scopes.ts";
 import { getMessages, type Messages } from "../../i18n/mod.ts";
 import {
   HOST_MANAGEMENT_CAPABILITIES,
+  isAccountCreationAction,
+  type OAuthAction,
   oauthSigninUrl,
 } from "../../lib/oauth-action.ts";
 
@@ -62,28 +75,39 @@ export const handler = define.handlers({
       ? hostPageMeta.canonicalUrl
       : new URL(ctx.url.pathname, publicOrigin).href;
     if (hostPageMeta) ctx.state.pageMeta = hostPageMeta;
-    const pdsDescription = host?.serviceEndpoint
-      ? await fetchPdsServerDescription(host.serviceEndpoint).catch((err) => {
-        console.warn("[host] PDS describeServer failed:", err);
-        return null;
-      })
-      : null;
+    const [pdsDescription, signup] = await Promise.all([
+      host?.serviceEndpoint
+        ? fetchPdsServerDescription(host.serviceEndpoint).catch((err) => {
+          console.warn("[host] PDS describeServer failed:", err);
+          return null;
+        })
+        : null,
+      host
+        ? createAccountOptionForHost(host.host).catch((err) => {
+          console.warn("[host] sign-up lookup failed:", err);
+          return null;
+        })
+        : null,
+    ]);
     const verifiedOwnerDid = host && claim
       ? await verifiedAccountHostOwnerDid(host, claim).catch(() => null)
       : null;
     return ctx.render(
       <HostDetailPage
+        asked={hostId}
         host={host}
         claim={claim}
         pdsDescription={host
           ? pdsServerDescriptionForAccountHost(host.host, pdsDescription)
           : null}
+        signup={signup}
         directoryCopy={getMessages(ctx.state.locale).hostsDirectory}
         claimed={ctx.url.searchParams.get("claimed") === "1"}
         managed={ctx.url.searchParams.get("managed") === "1"}
         backHref={normalizeHostDirectoryReturnTo(
           ctx.url.searchParams.get("from"),
         )}
+        creating={readCreateScreen(ctx.url.searchParams.get("from"))}
         account={buildAccountMenuProps(ctx.state)}
         verifiedOwnerDid={verifiedOwnerDid}
         shareUrl={shareUrl}
@@ -93,511 +117,476 @@ export const handler = define.handlers({
   },
 });
 
+interface CreateScreen {
+  href: string;
+  /** What the new account is for, as `createAccountHostHref` takes it. */
+  purpose: [
+    returnTo?: string,
+    intent?: "user" | "project",
+    capabilities?: readonly OAuthCapability[],
+    action?: OAuthAction,
+    targetName?: string,
+  ];
+}
+
+/** People partway through creating an account go back to exactly that. Only a
+ * create screen we'd have served ourselves counts. */
+export function readCreateScreen(from: string | null): CreateScreen | null {
+  if (!from?.startsWith("/signin?")) return null;
+  try {
+    const request = readSignInAuthorizationRequest(
+      new URL(from, "https://atmosphere.invalid"),
+    );
+    if (
+      request.requestedMode !== "create" || request.continuation ||
+      !isAccountCreationAction(request.action)
+    ) return null;
+    const { intent, capabilities, action } = request;
+    const returnTo = request.next ?? undefined;
+    const targetName = request.targetName ?? undefined;
+    return {
+      href: accountCreationFallbackHref(
+        signinFallbackHref({
+          returnTo,
+          intent,
+          capabilities,
+          action,
+          targetName,
+        }),
+      ),
+      purpose: [returnTo, intent, capabilities, action, targetName],
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** Small and personal hosts aren't listed, so start the search for them. */
+function claimSearchHref(domain: string): string {
+  return /^[a-z0-9.-]+\.[a-z0-9-]+$/.test(domain)
+    ? `/hosts/claim?${new URLSearchParams({ domain })}`
+    : "/hosts/claim";
+}
+
 function HostDetailPage(
   {
+    asked,
     host,
     claim,
     pdsDescription,
+    signup,
     directoryCopy,
     claimed,
     managed,
     backHref,
+    creating,
     account,
     verifiedOwnerDid,
     shareUrl,
   }: {
+    asked: string;
     host: AccountHost | null;
     claim: AccountHostClaim | null;
     pdsDescription: PdsServerDescription | null;
+    signup: CreateAccountHostOption | null;
     directoryCopy: Messages["hostsDirectory"];
     claimed: boolean;
     managed: boolean;
     backHref: string;
+    creating: CreateScreen | null;
     account: ReturnType<typeof buildAccountMenuProps>;
     verifiedOwnerDid: string | null;
     shareUrl: string;
   },
 ) {
-  if (!host) {
-    return (
-      <div id="page-top">
-        <div class="content-layer">
-          <Nav account={account} active="hosts" />
-          <main class="explore-profile-detail" id="main-content">
-            <div class="container" style={{ maxWidth: "880px" }}>
-              <a href={backHref} class="text-link-button">
-                ← Back to hosts
-              </a>
-              <div class="glass hosts-empty" style={{ marginTop: "1rem" }}>
-                <p class="text-subsection">Host not found.</p>
-                <p class="text-body mt-2">
-                  This account host may not be listed yet.
-                </p>
-              </div>
-            </div>
-          </main>
-          <Footer variant="compact" />
-        </div>
-      </div>
-    );
-  }
-  const dashboard = buildHostDashboardState({ host });
-  const friendly = hostFriendlyProfile(host);
-  const signupSummary = hostSignupSummary(host, pdsDescription);
-  const temporarilyUnavailable = accountHostAvailability(host) === "grace";
-  const isManagedByCurrentAccount = Boolean(
-    claim && account.user && verifiedOwnerDid === account.user.did,
-  );
-  const canOfferSignup = Boolean(
-    host.signupUrl &&
-      (host.verificationStatus === "claimed" ||
-        host.verificationStatus === "verified" || host.source === "seeded") &&
-      (host.signupStatus === "open" ||
-        host.signupStatus === "invite_required"),
-  );
-  const canOfferClaim = hostClaimActionAvailable(host, claim);
-  const canOfferDnsRecovery = hostDnsRecoveryActionAvailable(
-    claim,
-    verifiedOwnerDid,
-    account.user?.did ?? null,
-  );
-
   return (
     <div id="page-top">
       <div class="content-layer">
         <Nav account={account} active="hosts" />
-        <main
-          class="explore-profile-detail host-detail-section"
-          id="main-content"
-        >
-          <div class="container" style={{ maxWidth: "880px" }}>
-            <div class="project-page-toolbar">
-              <a href={backHref} class="text-link-button">
-                ← Back to hosts
-              </a>
-              <ShareButton
-                url={shareUrl}
-                title={host.displayName}
-                text={HOST_SOCIAL_DESCRIPTION}
-                copy={{
-                  button: "Share",
-                  copyLink: "Copy link",
-                  copied: "Copied",
-                  copyFailed: "Could not copy",
-                }}
-              />
-            </div>
-
-            <div class="profile-hero host-detail-hero glass">
-              <div class="profile-hero-media host-detail-media">
-                <HostMark host={host} />
-                {host.profileHandle && host.bskyProfileVisible && (
-                  <div class="profile-hero-secondary-actions">
-                    <a
-                      class="profile-action profile-action--compact"
-                      href={bskyProfileHref(host.profileHandle)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      aria-label="Bluesky profile"
-                      title="Bluesky profile"
-                    >
-                      <span class="profile-action-icon profile-action-icon--brand">
-                        <BskyIcon class="profile-action-icon-svg" />
-                      </span>
-                    </a>
-                  </div>
-                )}
-              </div>
-              <div class="profile-hero-body">
-                <div class="profile-hero-identity">
-                  <div class="profile-hero-name-row">
-                    <h1 class="profile-hero-name">{host.displayName}</h1>
-                    {host.observedAccountCount > 0 && (
-                      <span
-                        class="host-card-account-count host-detail-account-count"
-                        title={directoryCopy.accounts(
-                          host.observedAccountCount,
-                        )}
-                        aria-label={directoryCopy.accounts(
-                          host.observedAccountCount,
-                        )}
-                      >
-                        {directoryCopy.compactAccountCount(
-                          host.observedAccountCount,
-                        )}
-                      </span>
-                    )}
-                  </div>
-                  {host.profileHandle && (
-                    <p class="profile-hero-handle">
-                      <AtmosphereHandle handle={host.profileHandle} />
-                    </p>
-                  )}
-                  <p class="host-detail-domain">{hostDirectoryDomain(host)}</p>
-                  {temporarilyUnavailable && (
-                    <div
-                      class="host-detail-status-row"
-                      aria-label={directoryCopy.availabilityLabel}
-                    >
-                      <span class="host-card-unavailable">
-                        {directoryCopy.temporarilyUnavailable}
-                      </span>
-                    </div>
-                  )}
-                </div>
-                <div class="profile-hero-meta">
-                  <div class="profile-card-categories">
-                    {host.profileHandle && host.bskyProfileVisible && (
-                      <a
-                        class="profile-action profile-action--compact host-detail-bsky-link"
-                        href={bskyProfileHref(host.profileHandle)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        aria-label="Bluesky profile"
-                        title="Bluesky profile"
-                      >
-                        <span class="profile-action-icon profile-action-icon--brand">
-                          <BskyIcon class="profile-action-icon-svg" />
-                        </span>
-                      </a>
-                    )}
-                    <span class="profile-card-category">
-                      {friendly.location}
-                    </span>
-                    <span class="profile-card-category">
-                      {signupSummary.label}
-                    </span>
-                    {hostHasCurrentConformance(host) && (
-                      <span class="profile-card-category host-card-conformance">
-                        {directoryCopy.compatibilityChecked}
-                      </span>
-                    )}
-                  </div>
-                </div>
-                <p class="profile-hero-description">{friendly.summary}</p>
-              </div>
-              <div class="profile-hero-actions" aria-label="Host actions">
-                {canOfferSignup && (
-                  <HostVisitLink
-                    href={host.signupUrl!}
-                    label={host.signupStatus === "invite_required"
-                      ? "Request invite"
-                      : "Create account"}
-                    icon="signup"
-                    primary
-                  />
-                )}
-                {host.homepageUrl && (
-                  <HostVisitLink
-                    href={host.homepageUrl}
-                    label="Explore"
-                  />
-                )}
-              </div>
-            </div>
-
-            <section class="host-detail-choice-grid" aria-label="Host summary">
-              <article class="glass host-detail-choice-card">
-                <span class="host-detail-choice-icon" aria-hidden="true">
-                  <HostDetailIcon name="fit" />
-                </span>
-                <div>
-                  <p class="text-eyebrow">Best for</p>
-                  <h2>{friendly.bestFor}</h2>
-                </div>
-              </article>
-              <article class="glass host-detail-choice-card">
-                <span class="host-detail-choice-icon" aria-hidden="true">
-                  <HostDetailIcon name="location" />
-                </span>
-                <div>
-                  <p class="text-eyebrow">Data location</p>
-                  <h2>{friendly.location}</h2>
-                  <p>{friendly.locationDetail}</p>
-                </div>
-              </article>
-              <article class="glass host-detail-choice-card">
-                <span class="host-detail-choice-icon" aria-hidden="true">
-                  <HostDetailIcon name="handle" />
-                </span>
-                <div>
-                  <p class="text-eyebrow">Host domain</p>
-                  <h2>
-                    <BreakableHostname value={hostDirectoryDomain(host)} />
-                  </h2>
-                  <p>
-                    This is the public domain for this account host. Account
-                    handles may use a different domain.
-                  </p>
-                </div>
-              </article>
-              <article class="glass host-detail-choice-card">
-                <span class="host-detail-choice-icon" aria-hidden="true">
-                  <HostDetailIcon name="signup" />
-                </span>
-                <div>
-                  <p class="text-eyebrow">Joining</p>
-                  <h2>{signupSummary.label}</h2>
-                  <p>{signupSummary.detail}</p>
-                </div>
-              </article>
-            </section>
-
-            <div class="glass host-detail-claim-row">
-              {managed && (
-                <p
-                  class="profile-form-status profile-form-status--ok"
-                  role="status"
-                >
-                  Host changes saved.
-                </p>
+        <main class="page page-screen" id="main-content">
+          <article class="screen screen-wide">
+            <div class="screen-bar">
+              {creating
+                ? (
+                  <a
+                    href={creating.href}
+                    class="back"
+                    aria-label="Back to Create Account"
+                  >
+                    Back
+                  </a>
+                )
+                : <a href={backHref} class="back">Hosts</a>}
+              <span class="screen-title" aria-hidden="true">
+                {host ? "Info" : "Hosts"}
+              </span>
+              {host && (
+                <ShareButton
+                  url={shareUrl}
+                  title={host.displayName}
+                  text={HOST_SOCIAL_DESCRIPTION}
+                  copy={{
+                    button: "Share",
+                    copyLink: "Copy Link",
+                    copied: "Copied",
+                    copyFailed: "Couldn’t copy",
+                  }}
+                />
               )}
-              {isManagedByCurrentAccount
-                ? (
-                  <>
-                    <div class="host-detail-claim-copy">
-                      <p class="text-eyebrow">Host operator</p>
-                      <p>
-                        Update this host’s profile and account links.
-                      </p>
-                    </div>
-                    <a
-                      class="directory-register-button host-detail-claim-button"
-                      href={manageHostHref(host)}
-                    >
-                      <span>Manage host</span>
-                    </a>
-                  </>
-                )
-                : canOfferDnsRecovery
-                ? (
-                  <>
-                    <div class="host-detail-claim-copy">
-                      <p class="text-eyebrow">Host operator</p>
-                      <p>
-                        Managed by{" "}
-                        <AtmosphereHandle handle={claim?.claimantHandle} />.
-                        {" "}
-                        If you now control this domain, recover management with
-                        DNS verification.
-                      </p>
-                    </div>
-                    {account.user
-                      ? (
-                        <a
-                          class="directory-register-button host-detail-claim-button"
-                          href={claimHostHref(host)}
-                        >
-                          <span>Recover with DNS</span>
-                        </a>
-                      )
-                      : (
-                        <ContextualSignInLink
-                          href={hostClaimSigninHref(host)}
-                          returnTo={claimHostHref(host)}
-                          action="host_claim"
-                          capabilities={HOST_MANAGEMENT_CAPABILITIES}
-                          targetName={host.displayName}
-                          title="Login with Atmosphere"
-                          body={`Login with the account that should manage ${host.displayName}, then verify current DNS control. The existing manager stays in control during a 48-hour review period.`}
-                          label="Recover with DNS"
-                          className="directory-register-button host-detail-claim-button"
-                          rememberedAccounts={account.rememberedAccounts}
-                        />
-                      )}
-                  </>
-                )
-                : claim && verifiedOwnerDid
-                ? (
-                  <p class="host-detail-claim-note">
-                    {claimed ? "Claim verified. " : ""}
-                    Managed by{" "}
-                    <AtmosphereHandle handle={claim.claimantHandle} />
-                  </p>
-                )
-                : claim
-                ? (
-                  <p class="host-detail-claim-note">
-                    Operator verification is temporarily unavailable. The stored
-                    claimant is not being shown as verified.
-                  </p>
-                )
-                : !canOfferClaim
-                ? (
-                  <p class="host-detail-claim-note">
-                    This host is already claimed. Management details are
-                    temporarily unavailable.
-                  </p>
-                )
-                : (
-                  <>
-                    <div class="host-detail-claim-copy">
-                      <p class="text-eyebrow">Host operators</p>
-                      <p>Verify this domain to manage its profile and links.</p>
-                    </div>
-                    {account.user
-                      ? (
-                        <a
-                          class="directory-register-button host-detail-claim-button"
-                          href={claimHostHref(host)}
-                        >
-                          <span class="directory-register-button-icon">+</span>
-                          <span>Claim this host</span>
-                        </a>
-                      )
-                      : (
-                        <ContextualSignInLink
-                          href={hostClaimSigninHref(host)}
-                          returnTo={claimHostHref(host)}
-                          action="host_claim"
-                          capabilities={HOST_MANAGEMENT_CAPABILITIES}
-                          targetName={host.displayName}
-                          title="Login with Atmosphere"
-                          body={`Choose the account that will claim and manage ${host.displayName}, including its public profile and images. Host ownership is verified separately after login.`}
-                          label="Claim this host"
-                          className="directory-register-button host-detail-claim-button"
-                          leadingPlus
-                          rememberedAccounts={account.rememberedAccounts}
-                        />
-                      )}
-                  </>
-                )}
             </div>
-
-            <details class="glass account-home-details host-detail-details">
-              <summary>Advanced</summary>
-              <dl>
-                <Fact label="Host domain" value={host.host} />
-                <Fact
-                  label="Directory status"
-                  value={registryStatusLabel(host)}
+            {host
+              ? (
+                <HostDetails
+                  host={host}
+                  claim={claim}
+                  pds={pdsDescription}
+                  signup={signup}
+                  creating={creating}
+                  copy={directoryCopy}
+                  claimed={claimed}
+                  managed={managed}
+                  account={account}
+                  verifiedOwnerDid={verifiedOwnerDid}
                 />
-                <Fact
-                  label="Verification"
-                  value={verificationLabel(host.verificationStatus)}
-                />
-                {hostHasCurrentConformance(host) && (
-                  <Fact
-                    label="Compatibility"
-                    value={`Passed required checks through ${
-                      formatDate(host.conformanceExpiresAt!)
-                    }`}
-                  />
-                )}
-                {host.lastObservedAt && (
-                  <Fact
-                    label="Last seen"
-                    value={formatDate(host.lastObservedAt)}
-                  />
-                )}
-                {host.profileCheckedAt && (
-                  <Fact
-                    label="Profile checked"
-                    value={formatDate(host.profileCheckedAt)}
-                  />
-                )}
-                {host.serviceEndpoint && (
-                  <Fact
-                    label="PDS service endpoint"
-                    value={host.serviceEndpoint}
-                  />
-                )}
-                {pdsDescription && (
-                  <Fact
-                    label="PDS signup facts"
-                    value={pdsSignupFactsLabel(pdsDescription)}
-                  />
-                )}
-                {pdsDescription?.availableUserDomains.length
-                  ? (
-                    <Fact
-                      label="PDS handle endings"
-                      value={pdsDescription.availableUserDomains.join(", ")}
-                    />
-                  )
-                  : null}
-                {pdsDescription?.termsOfServiceUrl && (
-                  <Fact
-                    label="PDS terms"
-                    value={pdsDescription.termsOfServiceUrl}
-                  />
-                )}
-                {pdsDescription?.privacyPolicyUrl && (
-                  <Fact
-                    label="PDS privacy"
-                    value={pdsDescription.privacyPolicyUrl}
-                  />
-                )}
-                {pdsDescription?.contactEmail && (
-                  <Fact
-                    label="PDS contact"
-                    value={pdsDescription.contactEmail}
-                  />
-                )}
-                {pdsDescription?.did && (
-                  <Fact label="PDS DID" value={pdsDescription.did} />
-                )}
-                {pdsDescription && (
-                  <Fact
-                    label="PDS checked"
-                    value={formatDate(pdsDescription.checkedAt)}
-                  />
-                )}
-                {host.accountManagementUrl && (
-                  <Fact
-                    label="Account management URL"
-                    value={host.accountManagementUrl}
-                  />
-                )}
-                {host.inferredLocation && (
-                  <Fact
-                    label="Inferred network location"
-                    value={host.inferredLocation}
-                  />
-                )}
-                {host.inferredLocationSource && (
-                  <Fact
-                    label="Location inference source"
-                    value={host.inferredLocationSource}
-                  />
-                )}
-                {host.inferredLocationCheckedAt && (
-                  <Fact
-                    label="Location checked"
-                    value={formatDate(host.inferredLocationCheckedAt)}
-                  />
-                )}
-                {dashboard?.manifestUrl && (
-                  <Fact
-                    label="Optional compatibility manifest"
-                    value={dashboard.manifestUrl}
-                  />
-                )}
-                {host.serviceRecordUri && (
-                  <Fact label="Service record" value={host.serviceRecordUri} />
-                )}
-                {host.profileDid && (
-                  <Fact label="Profile DID" value={host.profileDid} />
-                )}
-                {host.matchPatterns.length > 0 && (
-                  <div>
-                    <dt>Matched addresses</dt>
-                    <dd>
-                      <span class="host-detail-patterns">
-                        {host.matchPatterns.map((pattern) => (
-                          <span key={pattern}>{pattern}</span>
-                        ))}
-                      </span>
-                    </dd>
+              )
+              : (
+                <div class="screen-body">
+                  <div class="screen-hero">
+                    <h1>This host isn’t listed.</h1>
+                    <p>
+                      Check the address, or look through the ones that are.
+                    </p>
                   </div>
-                )}
-              </dl>
-            </details>
-          </div>
+                  <a class="gel gel-block" href="/hosts">Show All Hosts</a>
+                  <h2 class="list-title">Do You Run It?</h2>
+                  <div class="list">
+                    <a class="cell cell-go" href={claimSearchHref(asked)}>
+                      <span class="cell-main">Claim Your Host</span>
+                    </a>
+                  </div>
+                </div>
+              )}
+          </article>
         </main>
         <Footer variant="compact" />
       </div>
     </div>
+  );
+}
+
+function HostDetails(
+  {
+    host,
+    claim,
+    pds,
+    signup,
+    creating,
+    copy,
+    claimed,
+    managed,
+    account,
+    verifiedOwnerDid,
+  }: {
+    host: AccountHost;
+    claim: AccountHostClaim | null;
+    pds: PdsServerDescription | null;
+    signup: CreateAccountHostOption | null;
+    creating: CreateScreen | null;
+    copy: Messages["hostsDirectory"];
+    claimed: boolean;
+    managed: boolean;
+    account: ReturnType<typeof buildAccountMenuProps>;
+    verifiedOwnerDid: string | null;
+  },
+) {
+  const joining = hostSignupSummary(host, pds);
+  const location = host.dataLocation?.trim();
+  const apps = hostApps(host.host);
+  const domain = hostDirectoryDomain(host);
+  // The same way in as the Create Account screen, or the host's own page.
+  const direct = signup?.oauthAccountCreation ?? false;
+  const signupPage = hostSignupPage(host);
+  const signupHref = direct
+    ? createAccountHostHref(signup!, ...(creating?.purpose ?? []))
+    : signupPage;
+  const inviteOnly = host.signupStatus === "invite_required" ||
+    pds?.inviteCodeRequired === true;
+  const handleEndings = (pds?.availableUserDomains ?? []).slice(0, 4).map((
+    ending,
+  ) => `@you.${ending.replace(/^\./, "")}`);
+  const links = [
+    ["Website", host.homepageUrl],
+    ["Manage Your Account", hostAccountSettingsUrl(host)],
+    ["Sign-Up Page", direct ? signupPage : null],
+    ["Help", host.supportUrl],
+    ["Terms", pds?.termsOfServiceUrl],
+    ["Privacy", pds?.privacyPolicyUrl],
+  ].filter((link): link is [string, string] => Boolean(link[1]));
+  if (host.profileHandle && host.bskyProfileVisible) {
+    links.push([
+      `@${host.profileHandle}`,
+      `https://bsky.app/profile/${encodeURIComponent(host.profileHandle)}`,
+    ]);
+  }
+  return (
+    <div class="screen-body">
+      {managed && (
+        <p class="notice notice-good" role="status">Your changes are saved.</p>
+      )}
+      <header class="product">
+        <HostMark host={host} size="6.2rem" />
+        <div>
+          <h1>{host.displayName}</h1>
+          {host.displayName !== domain && <p class="product-domain">{domain}
+          </p>}
+          {host.observedAccountCount > 0 && (
+            <p
+              class="product-count"
+              title={copy.accounts(host.observedAccountCount)}
+            >
+              {copy.compactAccounts(host.observedAccountCount)}
+            </p>
+          )}
+          {accountHostAvailability(host) === "grace" && (
+            <p class="product-count">{copy.temporarilyUnavailable}</p>
+          )}
+        </div>
+        {signupHref
+          ? (
+            <a
+              class="gel product-action"
+              href={signupHref}
+              data-opening={direct ? "Opening…" : undefined}
+              target={direct ? undefined : "_blank"}
+              rel={direct ? "nofollow" : "noopener noreferrer"}
+            >
+              <span>
+                {inviteOnly ? "Join with an Invite" : "Create Account"}
+                {!direct && <span class="sr-only">(opens in a new tab)</span>}
+              </span>
+            </a>
+          )
+          : host.homepageUrl && (
+            <a
+              class="gel gel-silver product-action"
+              href={host.homepageUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <span>
+                Visit Website
+                <span class="sr-only">(opens in a new tab)</span>
+              </span>
+            </a>
+          )}
+      </header>
+
+      <p class="list product-about">{hostSummary(host)}</p>
+
+      <h2 class="list-title">Good to Know</h2>
+      <dl class="list">
+        <Fact label="Joining" value={joining.label} note={joining.detail} />
+        <Fact
+          label="Data Location"
+          value={location ?? "Not shared"}
+          note={location
+            ? "Where this host says account data is kept."
+            : undefined}
+        />
+        {handleEndings.length > 0 && (
+          <Fact
+            label="Your Handle"
+            value={handleEndings.join("\n")}
+            note="Or use a domain you own."
+          />
+        )}
+      </dl>
+
+      {apps.length > 0 && (
+        <section id="apps">
+          <h2 class="list-title">
+            {apps.length === 1 ? "App" : "Apps"} from This Host
+          </h2>
+          <ul class="list">
+            {apps.map((app) => (
+              <li key={app.slug}>
+                <a class="cell cell-out" href={app.url}>
+                  <span
+                    class="app-icon host-mark"
+                    style={{ "--s": "2.6rem" }}
+                    data-initial={app.name.slice(0, 1)}
+                    aria-hidden="true"
+                  >
+                    <b>{app.name.slice(0, 1)}</b>
+                    {app.iconUrl && (
+                      <img
+                        src={app.iconUrl}
+                        alt=""
+                        width="64"
+                        height="64"
+                        loading="lazy"
+                        decoding="async"
+                      />
+                    )}
+                  </span>
+                  <span class="cell-main">
+                    {app.name}
+                    <small>View in ATStore</small>
+                  </span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {links.length > 0 && (
+        <>
+          <h2 class="list-title">Links</h2>
+          <ul class="list">
+            {links.map(([label, href]) => (
+              <li key={label}>
+                <a class="cell cell-out" href={href} rel="noopener noreferrer">
+                  <span class="cell-main">{label}</span>
+                  <span class="cell-value link-host">
+                    {label.startsWith("@") ? "Bluesky" : linkHost(href)}
+                  </span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
+      <HostOperator
+        host={host}
+        claim={claim}
+        claimed={claimed}
+        account={account}
+        verifiedOwnerDid={verifiedOwnerDid}
+      />
+
+      <details class="list more">
+        <summary class="cell">Technical Details</summary>
+        <dl>
+          <Fact label="Server" value={host.serviceEndpoint} />
+          <Fact label="Server DID" value={pds?.did} />
+          <Fact label="Profile DID" value={host.profileDid} />
+          <Fact label="Host Record" value={host.serviceRecordUri} />
+          <Fact
+            label="Compatibility"
+            value={hostHasCurrentConformance(host)
+              ? `Passed, good until ${formatDate(host.conformanceExpiresAt!)}`
+              : null}
+          />
+          <Fact
+            label="Last Seen"
+            value={host.lastObservedAt ? formatDate(host.lastObservedAt) : null}
+          />
+          <Fact
+            label="Addresses"
+            value={host.matchPatterns.length > 1
+              ? host.matchPatterns.join("\n")
+              : null}
+          />
+        </dl>
+      </details>
+    </div>
+  );
+}
+
+/** Whoever runs the host sees what they can do next. Everyone else sees who
+ * looks after it. */
+function HostOperator(
+  { host, claim, claimed, account, verifiedOwnerDid }: {
+    host: AccountHost;
+    claim: AccountHostClaim | null;
+    claimed: boolean;
+    account: ReturnType<typeof buildAccountMenuProps>;
+    verifiedOwnerDid: string | null;
+  },
+) {
+  const mine = Boolean(
+    claim && account.user && verifiedOwnerDid === account.user.did,
+  );
+  const canClaim = hostClaimActionAvailable(host, claim);
+  const canRecover = !mine && hostDnsRecoveryActionAvailable(
+    claim,
+    verifiedOwnerDid,
+    account.user?.did ?? null,
+  );
+  const signIn = (label: string, body: string) =>
+    account.user
+      ? (
+        <a class="cell cell-go" href={claimHostHref(host)}>
+          <span class="cell-main">{label}</span>
+        </a>
+      )
+      : (
+        <ContextualSignInLink
+          href={hostClaimSigninHref(host)}
+          returnTo={claimHostHref(host)}
+          action="host_claim"
+          capabilities={HOST_MANAGEMENT_CAPABILITIES}
+          targetName={host.displayName}
+          title="Login"
+          body={body}
+          label={label}
+          className="cell cell-go"
+          rememberedAccounts={account.rememberedAccounts}
+        />
+      );
+  return (
+    <section>
+      <h2 class="list-title">{mine ? "You Manage This Host" : "Operator"}</h2>
+      <div class="list">
+        {mine && (
+          <a class="cell cell-go" href={manageHostHref(host)}>
+            <span class="cell-main">Manage Host</span>
+          </a>
+        )}
+        {!mine && claim && (
+          <div class="cell">
+            <span class="cell-main">Managed By</span>
+            <span class="cell-value">
+              {verifiedOwnerDid ? `@${claim.claimantHandle}` : "Checking…"}
+            </span>
+          </div>
+        )}
+        {!mine && claim && verifiedOwnerDid && (
+          <a class="cell cell-go" href={manageHostHref(host)}>
+            <span class="cell-main">
+              Manage Host
+              <small>Log in as @{claim.claimantHandle} to make changes.</small>
+            </span>
+          </a>
+        )}
+        {!mine && !claim && !canClaim && (
+          <div class="cell">
+            <span class="cell-main">Claimed</span>
+            <span class="cell-value">Details unavailable right now</span>
+          </div>
+        )}
+        {canRecover &&
+          signIn(
+            "Recover with DNS",
+            `Login with the account that should manage ${host.displayName}, then prove you control the domain. The current manager stays in charge during a 48-hour review.`,
+          )}
+        {canClaim &&
+          signIn(
+            "Claim This Host",
+            `Choose the account that will manage ${host.displayName}. You’ll prove that you run it in the next step.`,
+          )}
+      </div>
+      <p class="list-note">
+        {claimed && claim ? "Claim verified. " : ""}
+        {canClaim
+          ? "We gathered these details from public pages. If you run this host, claim it to correct them."
+          : canRecover
+          ? "Do you control this domain now? You can take over with a DNS record."
+          : null}
+      </p>
+    </section>
   );
 }
 
@@ -618,69 +607,27 @@ export function hostDnsRecoveryActionAvailable(
     verifiedOwnerDid !== currentDid;
 }
 
-function Fact({ label, value }: { label: string; value: string }) {
+function Fact(
+  { label, value, note }: {
+    label: string;
+    value: string | null | undefined;
+    note?: string;
+  },
+) {
+  if (!value) return null;
   return (
-    <div>
-      <dt>{label}</dt>
-      <dd>{value}</dd>
+    <div class="cell">
+      <dt class="cell-main">
+        {label}
+        {note && <small>{note}</small>}
+      </dt>
+      <dd class="cell-value">{value}</dd>
     </div>
   );
 }
 
-function BreakableHostname({ value }: { value: string }) {
-  const labels = value.split(".");
-  return (
-    <span class="breakable-hostname">
-      {labels.map((label, index) => (
-        <span key={`${label}-${index}`}>
-          {label}
-          {index < labels.length - 1 && (
-            <>
-              .<wbr />
-            </>
-          )}
-        </span>
-      ))}
-    </span>
-  );
-}
-
-function HostDetailIcon(
-  { name }: { name: "fit" | "location" | "handle" | "signup" },
-) {
-  if (name === "location") {
-    return (
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M12 21s6-5.2 6-11a6 6 0 1 0-12 0c0 5.8 6 11 6 11Z" />
-        <circle cx="12" cy="10" r="2.2" />
-      </svg>
-    );
-  }
-  if (name === "handle") {
-    return (
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <rect x="4.5" y="5.5" width="15" height="13" rx="3" />
-        <path d="M7.5 9.5h9" />
-        <path d="M8 13h4.8" />
-        <path d="M8 16h7" />
-      </svg>
-    );
-  }
-  if (name === "signup") {
-    return (
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <circle cx="12" cy="12" r="8" />
-        <path d="M12 8v8" />
-        <path d="M8 12h8" />
-      </svg>
-    );
-  }
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M12 3.5 19 7.3v5.4c0 4.2-2.8 6.9-7 8-4.2-1.1-7-3.8-7-8V7.3l7-3.8Z" />
-      <path d="m8.5 12.3 2.2 2.2 4.8-5" />
-    </svg>
-  );
+function linkHost(href: string): string {
+  return new URL(href).hostname.replace(/^www\./, "");
 }
 
 function claimHostHref(host: AccountHost): string {
@@ -700,112 +647,37 @@ function manageHostHref(host: AccountHost): string {
   return `/hosts/${encodeURIComponent(host.host)}/manage`;
 }
 
-function bskyProfileHref(handle: string): string {
-  return `https://bsky.app/profile/${encodeURIComponent(handle)}`;
-}
-
 function hostSignupSummary(
   host: AccountHost,
   pds: PdsServerDescription | null,
 ): { label: string; detail: string } {
-  const friendly = hostFriendlyProfile(host);
-  if (host.signupStatus === "closed") {
+  const invite = pds?.inviteCodeRequired === true;
+  const phone = pds?.phoneVerificationRequired === true;
+  if (host.signupStatus !== "closed" && (invite || phone)) {
     return {
-      label: "Closed for now",
-      detail: "This host is not currently advertising new account signups.",
+      label: invite && phone
+        ? "Invite and phone number"
+        : invite
+        ? "Invite only"
+        : "Phone number needed",
+      detail: invite && phone
+        ? "You’ll need an invite, and a phone number to confirm."
+        : invite
+        ? "You’ll need an invite to create an account here."
+        : "You’ll confirm a phone number when you sign up.",
     };
   }
-
-  if (pds) {
-    const invite = pds.inviteCodeRequired === true;
-    const phone = pds.phoneVerificationRequired === true;
-    const knowsInvite = pds.inviteCodeRequired !== null;
-    const knowsPhone = pds.phoneVerificationRequired !== null;
-    if (invite && phone) {
-      return {
-        label: "Invite and phone required",
-        detail:
-          "This host asks for an invite code and phone verification when creating a new account.",
-      };
-    }
-    if (invite) {
-      return {
-        label: "Invite required",
-        detail:
-          "This host asks for an invite code before creating a new account.",
-      };
-    }
-    if (phone) {
-      return {
-        label: "Phone required",
-        detail:
-          "This host asks for phone verification when creating a new account.",
-      };
-    }
-    if (
-      (knowsInvite || knowsPhone || pds.availableUserDomains.length > 0) &&
-      pds.inviteCodeRequired !== true &&
-      pds.phoneVerificationRequired !== true
-    ) {
-      return {
-        label: "Open signup",
-        detail:
-          "This host says new accounts do not need an invite or phone verification.",
-      };
-    }
-  }
-
-  return { label: friendly.signupLabel, detail: friendly.signupDetail };
-}
-
-function pdsSignupFactsLabel(pds: PdsServerDescription): string {
-  const facts: string[] = [];
-  if (pds.inviteCodeRequired === true) {
-    facts.push("invite required");
-  } else if (pds.inviteCodeRequired === false) {
-    facts.push("no invite required");
-  }
-  if (pds.phoneVerificationRequired === true) {
-    facts.push("phone required");
-  } else if (pds.phoneVerificationRequired === false) {
-    facts.push("no phone required");
-  }
-  if (pds.availableUserDomains.length > 0) {
-    facts.push(
-      `handle endings: ${pds.availableUserDomains.slice(0, 5).join(", ")}`,
-    );
-  }
-  return facts.length ? facts.join("; ") : "No public signup facts advertised";
+  const status = host.signupStatus === "unknown" &&
+      pds?.inviteCodeRequired === false
+    ? "open"
+    : host.signupStatus;
+  return {
+    label: signupFriendlyLabel(status),
+    detail: signupFriendlyDetail(status),
+  };
 }
 
 function formatDate(ms: number): string {
-  return new Date(ms).toISOString().slice(0, 10);
-}
-
-function registryStatusLabel(host: AccountHost): string {
-  if (host.serviceRecordUri) {
-    return host.verificationStatus === "claimed" ||
-        host.verificationStatus === "verified"
-      ? "Published by host"
-      : "Published AT Protocol record";
-  }
-  switch (host.source) {
-    case "seeded":
-      return "Seeded by this site";
-    case "manual":
-      return "Needs host record";
-    default:
-      return "Seen through account activity";
-  }
-}
-
-function verificationLabel(status: HostVerificationStatus): string {
-  switch (status) {
-    case "verified":
-      return "Verified";
-    case "claimed":
-      return "Claimed";
-    default:
-      return "Listed";
-  }
+  return new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" })
+    .format(ms);
 }

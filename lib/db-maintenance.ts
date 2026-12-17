@@ -1,12 +1,17 @@
 import { isPostgresBackend, withDb } from "./db.ts";
 
+/** Run after expired logins are gone. */
+export const CLEAR_UNUSED_PERMISSIONS_SQL =
+  `DELETE FROM oauth_session WHERE expires_at < ? AND NOT EXISTS (
+    SELECT 1 FROM app_session WHERE app_session.did = oauth_session.did
+  )`;
+
 export interface DatabaseMaintenanceResult {
   expiredOauthStates: number;
   expiredOauthSessions: number;
   expiredAppSessions: number;
   expiredLoginSelectionReplays: number;
   expiredLoginPickerIntents: number;
-  expiredAppHostLinkIntents: number;
   expiredRateLimitBuckets: number;
   expiredWorkerLeases: number;
   optimized: boolean;
@@ -43,14 +48,18 @@ export async function runDatabaseMaintenanceForClient(
       args: [now],
     }),
   );
-  // `oauth_session.expires_at` tracks the short-lived access token so request
-  // paths know when to refresh it. The row also holds a longer-lived refresh
-  // token and must survive access-token expiry; invalid rows are replaced or
-  // explicitly removed by the OAuth lifecycle instead of periodic cleanup.
-  const expiredOauthSessions = 0;
   const expiredAppSessions = rowsAffected(
     await c.execute({
       sql: `DELETE FROM app_session WHERE expires_at < ?`,
+      args: [now],
+    }),
+  );
+  // A host's permission is only kept while its account is logged in somewhere.
+  // `expires_at` is when the short-lived part needs refreshing. Waiting for
+  // that leaves alone anyone who is logging in right now.
+  const expiredOauthSessions = rowsAffected(
+    await c.execute({
+      sql: CLEAR_UNUSED_PERMISSIONS_SQL,
       args: [now],
     }),
   );
@@ -63,12 +72,6 @@ export async function runDatabaseMaintenanceForClient(
   const expiredLoginPickerIntents = rowsAffected(
     await c.execute({
       sql: `DELETE FROM login_picker_intent WHERE expires_at <= ?`,
-      args: [now],
-    }),
-  );
-  const expiredAppHostLinkIntents = rowsAffected(
-    await c.execute({
-      sql: `DELETE FROM app_host_link_intent_consumption WHERE expires_at <= ?`,
       args: [now],
     }),
   );
@@ -102,7 +105,6 @@ export async function runDatabaseMaintenanceForClient(
     expiredAppSessions,
     expiredLoginSelectionReplays,
     expiredLoginPickerIntents,
-    expiredAppHostLinkIntents,
     expiredRateLimitBuckets,
     expiredWorkerLeases,
     optimized,

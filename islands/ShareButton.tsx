@@ -6,9 +6,9 @@ export interface ShareButtonCopy {
   button: string;
   /** Fallback action label when only copy-to-clipboard is available. */
   copyLink: string;
-  /** Toast shown after a successful copy. */
+  /** Said on the button after a successful copy. */
   copied: string;
-  /** Toast shown when clipboard write fails. */
+  /** Said on the button when the clipboard is blocked. */
   copyFailed: string;
 }
 
@@ -27,17 +27,12 @@ interface Props {
 }
 
 /**
- * Share entry point for project pages. On platforms that expose
- * `navigator.share` (mobile Safari, Android Chrome, etc.) we open the
- * native sheet; everywhere else we fall back to copying the URL to
- * the clipboard with a small confirmation toast.
- *
- * Renders a lightweight skeleton on the server so layout doesn't
- * shift; capability detection (`canShare`) only runs after hydration.
+ * Opens the phone's share sheet where there is one, and copies the link
+ * everywhere else. The button itself says what happened.
  */
 export default function ShareButton({ url, title, text, copy }: Props) {
   const canShare = useSignal(false);
-  const toast = useSignal<{ kind: "ok" | "error"; text: string } | null>(null);
+  const toast = useSignal<string | null>(null);
   const busy = useSignal(false);
 
   useEffect(() => {
@@ -71,44 +66,24 @@ export default function ShareButton({ url, title, text, copy }: Props) {
       }
       try {
         await navigator.clipboard.writeText(url);
-        toast.value = { kind: "ok", text: copy.copied };
+        toast.value = copy.copied;
       } catch (_) {
-        toast.value = { kind: "error", text: copy.copyFailed };
+        toast.value = copy.copyFailed;
       }
     } finally {
       busy.value = false;
     }
   };
 
+  const label = canShare.value ? copy.button : copy.copyLink;
   return (
-    <span class="share-button-wrap">
-      <button
-        type="button"
-        class="share-button"
-        onClick={onClick}
-        aria-live="polite"
-      >
-        <span class="share-button-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none">
-            <path
-              d="M12 3v12m0-12-4 4m4-4 4 4M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"
-              stroke="currentColor"
-              stroke-width="1.6"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            />
-          </svg>
-        </span>
-        <span>{canShare.value ? copy.button : copy.copyLink}</span>
-      </button>
-      {toast.value && (
-        <span
-          class={`share-button-toast share-button-toast--${toast.value.kind}`}
-          role="status"
-        >
-          {toast.value.text}
-        </span>
-      )}
-    </span>
+    <button
+      type="button"
+      class="gel gel-slate gel-sm"
+      onClick={onClick}
+      aria-live="polite"
+    >
+      {toast.value ?? label}
+    </button>
   );
 }

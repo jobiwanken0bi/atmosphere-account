@@ -51,23 +51,14 @@ Deno.test("contextual auth dialog has branded icon, top close, and no bottom can
   }));
 
   assertStringIncludes(html, 'src="/union.svg');
-  assertStringIncludes(html, "Login with Atmosphere");
-  assertStringIncludes(html, 'aria-label="Close Login with Atmosphere"');
+  assertStringIncludes(html, ">Login</h2>");
+  assertStringIncludes(html, 'aria-label="Close login"');
   assertStringIncludes(html, 'role="dialog"');
-  assertStringIncludes(html, 'class="auth-dialog-close"');
+  assertStringIncludes(html, "auth-dialog-close");
   assertStringIncludes(
     html,
     '<button type="submit" class="signin-form-submit">Continue</button>',
   );
   assertEquals(html.includes(">Cancel<"), false);
-  assertStringIncludes(html, "Create an Atmosphere account");
-});
-
-Deno.test("contextual auth close control keeps a 44px target", async () => {
-  const css = await Deno.readTextFile(
-    new URL("../static/assets/pages.css", import.meta.url),
-  );
-  const closeRule = css.match(/\.auth-dialog-close\s*\{([^}]+)\}/)?.[1] ?? "";
-  assertStringIncludes(closeRule, "width: 44px");
-  assertStringIncludes(closeRule, "height: 44px");
+  assertStringIncludes(html, "Create an Atmosphere Account");
 });

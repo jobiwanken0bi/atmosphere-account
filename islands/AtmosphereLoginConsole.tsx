@@ -1,5 +1,5 @@
 import { useSignal } from "@preact/signals";
-import { useEffect } from "preact/hooks";
+import { useEffect, useId } from "preact/hooks";
 import { buildAtmosphereLoginUrl } from "../lib/atmosphere-login-sdk.ts";
 import {
   type AtmosphereLoginButtonMode,
@@ -65,6 +65,7 @@ export default function AtmosphereLoginConsole(
   const verificationToken = useSignal("");
   const verification = useSignal<TokenVerification | null>(null);
   const verifying = useSignal(false);
+  const id = useId().replace(/[^a-zA-Z0-9_-]/g, "");
 
   useEffect(() => {
     let active = true;
@@ -265,281 +266,250 @@ const { sub: did, handle, pds_url } = result.claims;`;
   );
 
   return (
-    <div class="login-console glass">
-      <div class="login-console-head">
-        <div>
-          <p class="text-eyebrow">Test console</p>
-          <h3>Generate a picker request</h3>
-          <p>
-            This uses the local reference callback so you can try the complete
-            account-selection handoff in dev.
-          </p>
+    <div class="docs-blocks">
+      <h3>Make a Picker Link</h3>
+      <div>
+        <div class="list">
+          <div class="cell cell-drop">
+            <label for={`${id}-app`}>Your App</label>
+            <select
+              id={`${id}-app`}
+              value={selectedClientId.value}
+              onChange={(event) =>
+                selectRegisteredApp(
+                  (event.currentTarget as HTMLSelectElement).value,
+                )}
+            >
+              {registeredApps.value.length === 0 && (
+                <option value="">
+                  {appsLoaded.value ? "Example app" : "Loading your apps…"}
+                </option>
+              )}
+              {registeredApps.value.map((app) => (
+                <option value={app.clientId} key={app.clientId}>
+                  {app.appName} ({loginAppStatusLabel(app.status)})
+                </option>
+              ))}
+            </select>
+          </div>
+          <Field
+            id={`${id}-origin`}
+            label="Picker"
+            type="url"
+            value={atmosphereOrigin.value}
+            onInput={(value) => (atmosphereOrigin.value = value)}
+          />
+          <Field
+            id={`${id}-client`}
+            label="Client ID"
+            type="url"
+            value={clientId.value}
+            onInput={(value) => (clientId.value = value)}
+          />
+          {selectedApp && selectedApp.allowedReturnUris.length > 0
+            ? (
+              <div class="cell cell-drop">
+                <label for={`${id}-return`}>Return URL</label>
+                <select
+                  id={`${id}-return`}
+                  value={returnUri.value}
+                  onChange={(event) =>
+                    returnUri.value =
+                      (event.currentTarget as HTMLSelectElement).value}
+                >
+                  {selectedApp.allowedReturnUris.map((uri) => (
+                    <option value={uri} key={uri}>{uri}</option>
+                  ))}
+                </select>
+              </div>
+            )
+            : (
+              <Field
+                id={`${id}-return`}
+                label="Return URL"
+                type="url"
+                value={returnUri.value}
+                onInput={(value) => (returnUri.value = value)}
+              />
+            )}
+          <Field
+            id={`${id}-scope`}
+            label="Scope Hint"
+            type="text"
+            value={scope.value}
+            onInput={(value) => (scope.value = value)}
+          />
+          <div class="cell">
+            <label for={`${id}-state`}>State</label>
+            <input
+              id={`${id}-state`}
+              type="text"
+              autocomplete="off"
+              spellcheck={false}
+              value={state.value}
+              onInput={(event) =>
+                state.value = (event.currentTarget as HTMLInputElement).value}
+            />
+            <button
+              type="button"
+              class="gel gel-silver gel-sm"
+              aria-label="Make a New State"
+              onClick={regenerateState}
+            >
+              New
+            </button>
+          </div>
         </div>
+        <p class="list-note">
+          {selectedApp
+            ? `Using the saved URLs for ${selectedApp.appName}.`
+            : appsLoadError.value
+            ? "Your apps couldn’t load. The example app still works."
+            : "Log in and register an app to use its saved URLs here."}
+        </p>
+      </div>
+
+      <div class="segments" role="radiogroup" aria-label="Opens as">
+        {BUTTON_MODES.map((option) => (
+          <label key={option}>
+            <input
+              type="radio"
+              class="sr-only"
+              name={`${id}-mode`}
+              value={option}
+              checked={mode.value === option}
+              onChange={() => selectButtonMode(option)}
+            />
+            {option === "redirect" ? "Redirect" : "Popup"}
+          </label>
+        ))}
+      </div>
+
+      <div class="docs-hero-actions">
         <a
-          class="profile-form-button-secondary profile-form-button-secondary--lg"
+          class="gel"
+          href={url || undefined}
+          aria-disabled={url ? undefined : "true"}
+        >
+          Open Picker
+        </a>
+        <button
+          type="button"
+          class="gel gel-silver"
+          disabled={!url}
+          aria-live="polite"
+          onClick={() => copy(url, "url")}
+        >
+          {copied.value === "url" ? "Copied" : "Copy Link"}
+        </button>
+        <a
+          class="gel gel-silver"
           href="/examples/atmosphere-login/client-metadata.json"
           target="_blank"
           rel="noopener noreferrer"
         >
-          Metadata
+          Example Metadata
+          <span class="sr-only">(opens in a new tab)</span>
         </a>
       </div>
 
-      <div class="login-console-grid">
-        <label class="profile-form-field login-console-wide">
-          <span class="profile-form-label">Registered app</span>
-          <select
-            class="profile-form-input"
-            value={selectedClientId.value}
-            onChange={(event) =>
-              selectRegisteredApp(
-                (event.currentTarget as HTMLSelectElement).value,
-              )}
-          >
-            {registeredApps.value.length === 0 && (
-              <option value="">
-                {appsLoaded.value
-                  ? "Use the reference example app"
-                  : "Loading registered apps…"}
-              </option>
-            )}
-            {registeredApps.value.map((app) => (
-              <option value={app.clientId} key={app.clientId}>
-                {app.appName} - {loginAppStatusLabel(app.status)}
-              </option>
-            ))}
-          </select>
-          <span class="profile-form-hint">
-            {selectedApp
-              ? `Using ${selectedApp.allowedReturnUris.length} saved return URI${
-                selectedApp.allowedReturnUris.length === 1 ? "" : "s"
-              } for ${selectedApp.appName}.`
-              : appsLoadError.value
-              ? "Registered apps could not be loaded; the reference app still works."
-              : "Sign in and register an app to generate URLs from saved metadata."}
-          </span>
-        </label>
-        <label class="profile-form-field">
-          <span class="profile-form-label">Atmosphere origin</span>
-          <input
-            class="profile-form-input"
-            type="url"
-            value={atmosphereOrigin.value}
-            onInput={(
-              event,
-            ) => (atmosphereOrigin.value =
-              (event.currentTarget as HTMLInputElement).value)}
-          />
-        </label>
-        <label class="profile-form-field">
-          <span class="profile-form-label">Client ID</span>
-          <input
-            class="profile-form-input"
-            type="url"
-            value={clientId.value}
-            onInput={(
-              event,
-            ) => (clientId.value =
-              (event.currentTarget as HTMLInputElement).value)}
-          />
-        </label>
-        <label class="profile-form-field">
-          <span class="profile-form-label">Return URI</span>
-          {selectedApp && selectedApp.allowedReturnUris.length > 0
-            ? (
-              <select
-                class="profile-form-input"
-                value={returnUri.value}
-                onChange={(event) =>
-                  returnUri.value =
-                    (event.currentTarget as HTMLSelectElement).value}
-              >
-                {selectedApp.allowedReturnUris.map((uri) => (
-                  <option value={uri} key={uri}>{uri}</option>
-                ))}
-              </select>
-            )
-            : (
-              <input
-                class="profile-form-input"
-                type="url"
-                value={returnUri.value}
-                onInput={(
-                  event,
-                ) => (returnUri.value =
-                  (event.currentTarget as HTMLInputElement).value)}
-              />
-            )}
-        </label>
-        <label class="profile-form-field">
-          <span class="profile-form-label">Scope hint</span>
-          <input
-            class="profile-form-input"
-            type="text"
-            value={scope.value}
-            onInput={(
-              event,
-            ) => (scope.value =
-              (event.currentTarget as HTMLInputElement).value)}
-          />
-        </label>
-        <div class="profile-form-field">
-          <span class="profile-form-label">Button mode</span>
-          <div
-            class="login-console-mode-control"
-            role="group"
-            aria-label="Button mode"
-          >
-            {BUTTON_MODES.map((option) => (
-              <button
-                key={option}
-                type="button"
-                class={`login-console-mode-option ${
-                  mode.value === option ? "is-active" : ""
-                }`}
-                aria-pressed={mode.value === option}
-                onClick={() => selectButtonMode(option)}
-              >
-                {option === "redirect" ? "Redirect" : "Popup"}
-              </button>
-            ))}
+      {url && <Snippet label="Picker Link" text={url} />}
+      <Snippet
+        label="What Comes Back"
+        text={callbackShape}
+        copied={copied.value === "payload"}
+        onCopy={() => copy(callbackShape, "payload")}
+      />
+      <Snippet
+        label="Button HTML"
+        text={htmlSnippet}
+        copied={copied.value === "html"}
+        onCopy={() => copy(htmlSnippet, "html")}
+      />
+      <Snippet
+        label="Checking It on Your Server"
+        text={verifierSnippet}
+        copied={copied.value === "verifier"}
+        onCopy={() => copy(verifierSnippet, "verifier")}
+      />
+
+      <h3>Check a Token</h3>
+      <div>
+        <div class="list">
+          <div class="cell cell-stack">
+            <label for={`${id}-token`}>selection_token</label>
+            <textarea
+              id={`${id}-token`}
+              rows={4}
+              spellcheck={false}
+              value={verificationToken.value}
+              onInput={(event) =>
+                verificationToken.value =
+                  (event.currentTarget as HTMLTextAreaElement).value}
+              placeholder="eyJhbGciOiJFUzI1NiIs…"
+            />
           </div>
-          <span class="profile-form-hint">
-            Redirect is the safest default. Popup mode uses the SDK completion
-            event to return to the app page.
-          </span>
+          {verificationChecks.map((check) => (
+            <div class="cell" key={check.label}>
+              <span class="cell-main">
+                {check.label}
+                <small>{check.detail}</small>
+              </span>
+              <span class="cell-value">{check.ok ? "Pass" : "Fail"}</span>
+            </div>
+          ))}
         </div>
+        <p class="list-note">
+          Checks the signature, client ID, state and return URL, just as your
+          callback should.
+        </p>
       </div>
-
-      <label class="profile-form-field">
-        <span class="profile-form-label">State</span>
-        <span class="login-console-state-row">
-          <input
-            class="profile-form-input"
-            type="text"
-            value={state.value}
-            onInput={(
-              event,
-            ) => (state.value =
-              (event.currentTarget as HTMLInputElement).value)}
-          />
-          <button
-            type="button"
-            class="profile-form-button-secondary"
-            onClick={regenerateState}
+      <div role="status">
+        {verification.value && (
+          <p
+            class={verification.value.ok
+              ? "notice notice-good"
+              : "notice notice-bad"}
           >
-            New state
-          </button>
-        </span>
-      </label>
-
-      <div class="login-console-actions">
-        <a
-          class={`explore-cta-primary ${url ? "" : "is-disabled"}`}
-          href={url || "#"}
-        >
-          Open picker
-        </a>
-        <button
-          type="button"
-          class="profile-form-button-secondary profile-form-button-secondary--lg"
-          disabled={!url}
-          onClick={() => copy(url, "url")}
-        >
-          {copied.value === "url" ? "Copied" : "Copy URL"}
-        </button>
-      </div>
-
-      {url && (
-        <code class="login-console-url" title={url}>
-          {url}
-        </code>
-      )}
-
-      <div class="login-console-snippets">
-        <Snippet
-          label="Callback payload shape"
-          text={callbackShape}
-          copied={copied.value === "payload"}
-          onCopy={() => copy(callbackShape, "payload")}
-        />
-        <Snippet
-          label="Button HTML"
-          text={htmlSnippet}
-          copied={copied.value === "html"}
-          onCopy={() => copy(htmlSnippet, "html")}
-        />
-        <Snippet
-          label="Server verifier"
-          text={verifierSnippet}
-          copied={copied.value === "verifier"}
-          onCopy={() => copy(verifierSnippet, "verifier")}
-        />
-      </div>
-
-      <div class="login-console-verifier">
-        <div>
-          <p class="text-eyebrow">Verify a token</p>
-          <h3>
-            Paste <code>selection_token</code>
-          </h3>
-          <p>
-            The console checks the token signature and the same audience, state,
-            and return URI bindings your callback should enforce.
+            {verification.value.message}
           </p>
-        </div>
-        <label class="profile-form-field">
-          <span class="profile-form-label">Selection token</span>
-          <textarea
-            class="profile-form-input login-console-token-input"
-            rows={4}
-            value={verificationToken.value}
-            onInput={(event) =>
-              verificationToken.value =
-                (event.currentTarget as HTMLTextAreaElement).value}
-            placeholder="eyJhbGciOiJFUzI1NiIsInR5cCI6ImF0bW9zcGhlcmUtbG9naW4rand0..."
-          />
-        </label>
-        <div class="login-console-actions">
-          <button
-            type="button"
-            class="profile-form-button-primary"
-            disabled={verifying.value}
-            onClick={verifySelectionToken}
-          >
-            {verifying.value ? "Verifying…" : "Verify token"}
-          </button>
-          {verification.value && (
-            <span
-              class={`login-console-verifier-status ${
-                verification.value.ok
-                  ? "login-console-verifier-status--ok"
-                  : "login-console-verifier-status--error"
-              }`}
-            >
-              {verification.value.message}
-            </span>
-          )}
-        </div>
-        {verificationChecks.length > 0 && (
-          <div class="login-example-checks login-console-checks">
-            {verificationChecks.map((check) => (
-              <article
-                class={`login-example-check ${
-                  check.ok
-                    ? "login-example-check--ok"
-                    : "login-example-check--error"
-                }`}
-                key={check.label}
-              >
-                <span>{check.ok ? "Pass" : "Fail"}</span>
-                <strong>{check.label}</strong>
-                <p>{check.detail}</p>
-              </article>
-            ))}
-          </div>
         )}
       </div>
+      <div>
+        <button
+          type="button"
+          class="gel"
+          disabled={verifying.value}
+          onClick={verifySelectionToken}
+        >
+          {verifying.value ? "Checking…" : "Check Token"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function Field(
+  { id, label, type, value, onInput }: {
+    id: string;
+    label: string;
+    type: "text" | "url";
+    value: string;
+    onInput: (value: string) => void;
+  },
+) {
+  return (
+    <div class="cell cell-drop">
+      <label for={id}>{label}</label>
+      <input
+        id={id}
+        type={type}
+        autocomplete="off"
+        spellcheck={false}
+        value={value}
+        onInput={(event) =>
+          onInput((event.currentTarget as HTMLInputElement).value)}
+      />
     </div>
   );
 }
@@ -587,20 +557,32 @@ function Snippet(
   { label, text, copied, onCopy }: {
     label: string;
     text: string;
-    copied: boolean;
-    onCopy: () => void;
+    copied?: boolean;
+    onCopy?: () => void;
   },
 ) {
   return (
-    <div class="api-playground-snippet">
-      <div class="api-playground-snippet-header">
-        <span class="api-playground-label">{label}</span>
-        <button type="button" class="api-playground-copy" onClick={onCopy}>
-          {copied ? "Copied" : "Copy"}
-        </button>
-      </div>
-      <pre class="api-playground-pre"><code>{text}</code></pre>
-    </div>
+    <figure class="docs-code">
+      <figcaption>
+        <span>{label}</span>
+        {onCopy && (
+          <button
+            type="button"
+            class="gel gel-slate gel-sm"
+            aria-label={copied ? "Copied" : `Copy ${label}`}
+            aria-live="polite"
+            onClick={onCopy}
+          >
+            {copied ? "Copied" : "Copy"}
+          </button>
+        )}
+      </figcaption>
+      <pre
+        tabIndex={0}
+        role="region"
+        aria-label={label}
+      ><code>{text}</code></pre>
+    </figure>
   );
 }
 

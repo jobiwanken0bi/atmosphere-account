@@ -9,7 +9,7 @@ Deno.test("host management saved status is local and accessible", () => {
   const saved = renderToString(<HostManageSavedStatus saved />);
   const idle = renderToString(<HostManageSavedStatus saved={false} />);
 
-  assertStringIncludes(saved, 'class="host-manage-saved"');
+  assertStringIncludes(saved, 'class="manage-saved"');
   assertStringIncludes(saved, 'role="status"');
   assertStringIncludes(saved, "Saved");
   assertEquals(idle, "");

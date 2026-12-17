@@ -184,11 +184,9 @@ Deno.test("a lost email-confirmation response replays to the same success redire
 
   const firstResponse = completedHostContactEmailClaimResponse(
     first.host.host,
-    false,
   );
   const replayResponse = completedHostContactEmailClaimResponse(
     replay.host.host,
-    false,
   );
   assertEquals(firstResponse.status, 303);
   assertEquals(replayResponse.status, 303);

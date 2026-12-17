@@ -38,11 +38,7 @@ export default function AdminIconAccessVerifyButton(p: Props) {
   };
 
   if (status.value.kind === "done") {
-    return (
-      <span class="admin-status-badge admin-status-badge--approved">
-        {p.doneLabel}
-      </span>
-    );
+    return <span class="cell-value" role="status">{p.doneLabel}</span>;
   }
 
   const submitting = status.value.kind === "submitting";
@@ -51,14 +47,14 @@ export default function AdminIconAccessVerifyButton(p: Props) {
     <>
       <button
         type="button"
-        class="profile-form-button-primary"
+        class="gel gel-sm gel-silver"
         onClick={onClick}
         disabled={submitting}
       >
         {submitting ? "…" : p.label}
       </button>
       {status.value.kind === "error" && (
-        <p class="admin-icon-row-error">
+        <p class="cell-error" role="alert">
           {p.errorPrefix}: {status.value.text}
         </p>
       )}

@@ -41,6 +41,8 @@ import {
 } from "../../lib/oauth-request-input.ts";
 import { hasValidLoginSelectionContinuationBinding } from "../../lib/oauth-continuation.ts";
 import { buildOAuthFlowBindingCookie } from "../../lib/oauth-flow-binding.ts";
+import { normalizeSignInHandleHint } from "../../lib/signin-handle.ts";
+import { oauthRetryLocation } from "./callback.ts";
 import { grantDevPickerHostClaimAuthorization } from "../../lib/dev-picker-oauth.ts";
 
 const MAX_OAUTH_LOGIN_BODY_BYTES = 8_192;
@@ -333,12 +335,39 @@ async function handle(ctx: { req: Request; url: URL }): Promise<Response> {
     return new Response(null, { status: 303, headers });
   } catch {
     console.warn("[oauth] sign-in start failed");
-    return publicLoginError(
-      "Couldn’t start sign-in. Check the handle and try again.",
-      400,
-      wantsJson,
-    );
+    if (wantsJson) {
+      return publicLoginError(
+        "Couldn’t start sign-in. Check the handle and try again.",
+        400,
+        wantsJson,
+      );
+    }
+    return new Response(null, {
+      status: 303,
+      headers: { location: loginRetryHref(input), "cache-control": "no-store" },
+    });
   }
+}
+
+/** Back to the form they were on, with what they typed still in it. */
+export function loginRetryHref(input: LoginInput): string {
+  const handle = normalizeSignInHandleHint(input.handle);
+  if (input.continuation === "login_selection" && input.next) {
+    const picker = new URL(input.next, "https://atmosphere.invalid");
+    picker.searchParams.set("login_error", "authorization_failed");
+    if (handle) picker.searchParams.set("handle", handle);
+    return `${picker.pathname}${picker.search}`;
+  }
+  return oauthRetryLocation({
+    next: input.next ?? "/account",
+    permission: "failed",
+    capabilities: input.capabilities ?? ["identity"],
+    intent: input.intent ?? undefined,
+    chooseAnotherAccount: input.chooseAnotherAccount,
+    action: input.action ?? undefined,
+    targetName: input.targetName ?? undefined,
+    handle,
+  });
 }
 
 export const handler = define.handlers({ GET: handle, POST: handle });

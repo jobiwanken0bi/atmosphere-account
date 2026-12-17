@@ -10,9 +10,6 @@ import { IS_DEV } from "../../../../lib/env.ts";
 import { getProfileByDid } from "../../../../lib/registry.ts";
 import { withRateLimit } from "../../../../lib/rate-limit.ts";
 
-const EMPTY_AVATAR_SVG =
-  `<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1" viewBox="0 0 1 1"></svg>`;
-
 export const handler = define.handlers({
   GET: withRateLimit(async (ctx) => {
     const did = decodeURIComponent(ctx.params.did);
@@ -30,12 +27,10 @@ export const handler = define.handlers({
     const avatarCid = profile?.avatarCid ??
       (await getAppUser(did).catch(() => null))?.avatarCid;
     if (!avatarCid) {
-      return new Response(EMPTY_AVATAR_SVG, {
-        status: 200,
-        headers: {
-          "content-type": "image/svg+xml; charset=utf-8",
-          "cache-control": "public, max-age=60, s-maxage=300",
-        },
+      // Missing, not blank: whoever asked shows their first letter instead.
+      return new Response(null, {
+        status: 404,
+        headers: { "cache-control": "public, max-age=60, s-maxage=300" },
       });
     }
     return new Response(null, {

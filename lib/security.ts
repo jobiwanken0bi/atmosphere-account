@@ -210,7 +210,15 @@ export function isSafeRelativePath(raw: string | null | undefined): boolean {
     const code = raw.charCodeAt(i);
     if (code < 32 || code === 127) return false;
   }
-  return true;
+  // "/.//elsewhere.example" starts with one slash, but tidies up into
+  // "//elsewhere.example", which browsers read as another site.
+  try {
+    const base = "https://atmosphere.invalid";
+    const url = new URL(raw, base);
+    return url.origin === base && !url.pathname.startsWith("//");
+  } catch {
+    return false;
+  }
 }
 
 export function isPrivateNetworkHostname(hostname: string): boolean {
@@ -344,6 +352,12 @@ export function isSameOriginUnsafeRequest(
   if (!UNSAFE_METHODS.has(req.method.toUpperCase())) return true;
 
   const origin = req.headers.get("origin");
+  // Pages that keep their address to themselves, like Login and the picker,
+  // send "null". The browser still says where the request came from, and no
+  // other site can make it say it was this one.
+  if (origin === "null") {
+    return req.headers.get("sec-fetch-site") === "same-origin";
+  }
   if (origin) return origin === expectedOrigin;
 
   const referer = req.headers.get("referer");
@@ -404,7 +418,6 @@ export function isCsrfSafeMarkedLoginStartRequest(
 function isTokenBearingLoginRoute(pathname: string): boolean {
   return pathname === "/signin" ||
     pathname === "/oauth/add-account" ||
-    pathname === "/oauth/switch" ||
     pathname === "/oauth/login" ||
     pathname === "/oauth/create" ||
     pathname === "/login/select" ||
@@ -446,8 +459,7 @@ function isRenderedPrivateApplicationHtml(
     pathname === "/signin" || pathname === "/login" ||
     pathname.startsWith("/login/") || pathname === "/oauth" ||
     pathname.startsWith("/oauth/") || pathname === "/admin" ||
-    pathname.startsWith("/admin/") || pathname === "/relationships" ||
-    pathname.startsWith("/relationships/") ||
+    pathname.startsWith("/admin/") ||
     pathname === "/apps/create" || pathname === "/apps/manage" ||
     pathname.startsWith("/apps/manage/") ||
     pathname === "/apps/migrate-from-legacy" ||

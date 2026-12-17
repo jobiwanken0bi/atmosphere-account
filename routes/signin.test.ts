@@ -13,22 +13,24 @@ Deno.test("app authorization copy describes the complete records and images job"
 Deno.test("host claim copy separates repository permission from ownership proof", () => {
   const copy = authActionCopy("host_claim", "Example Host");
   assertStringIncludes(copy.signInBody, "public profile and images");
-  assertStringIncludes(copy.signInBody, "does not claim the host");
-  assertStringIncludes(copy.signInBody, "ownership is verified separately");
+  assertStringIncludes(copy.signInBody, "doesn’t claim it");
+  assertStringIncludes(copy.signInBody, "prove that you run it next");
 });
 
 Deno.test("host transfer copy names the new manager and separate DNS proof", () => {
   const copy = authActionCopy("host_transfer", "Example Host");
   assertStringIncludes(copy.eyebrow, "new managing account");
   assertStringIncludes(copy.signInBody, "public profile and images");
-  assertStringIncludes(copy.signInBody, "DNS verification separately proves");
+  assertStringIncludes(
+    copy.signInBody,
+    "prove the domain is yours with a DNS record",
+  );
 });
 
 Deno.test("personal account authorization remains identity-only in its copy", () => {
   const copy = authActionCopy("account", null);
   assertEquals(copy.eyebrow, "Atmosphere Account");
-  assertStringIncludes(copy.signInBody, "Confirm your identity");
-  assertEquals(copy.signInBody.includes("images"), false);
+  assertStringIncludes(copy.signInBody, "run a host or an app");
 });
 
 Deno.test("developer authorization belongs to an existing app profile", () => {

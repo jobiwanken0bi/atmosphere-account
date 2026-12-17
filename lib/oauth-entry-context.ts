@@ -1,4 +1,4 @@
-import { oauthSigninUrl, safeOAuthTargetName } from "./oauth-action.ts";
+import { oauthSigninUrl } from "./oauth-action.ts";
 
 function requestPath(url: URL): string {
   return `${url.pathname}${url.search}`;
@@ -10,26 +10,6 @@ export function developerAuthorizationHref(url: URL): string {
     next: requestPath(url),
     action: "developer",
     capabilities: ["identity"],
-  });
-}
-
-/** Identity-only picker used before either owner approves an app/host link.
- * Display names come from resolved directory records; opaque listing IDs are
- * never presented as authorization context. */
-export function relationshipConfirmationAuthorizationHref(
-  url: URL,
-  target: { appName: string; hostName: string },
-): string {
-  const app = safeOAuthTargetName(target.appName);
-  const host = safeOAuthTargetName(target.hostName);
-  const name = app && host
-    ? `${app} and ${host}`
-    : app ?? host ?? "this app and account host";
-  return oauthSigninUrl({
-    next: requestPath(url),
-    action: "relationship_confirm",
-    capabilities: ["identity"],
-    name,
   });
 }
 

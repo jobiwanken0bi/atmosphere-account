@@ -82,6 +82,10 @@ export function ContextualSignInDialogCard(
   const titleId = `contextual-signin-title-${id}`;
   const bodyId = `contextual-signin-body-${id}`;
   const dialogRef = useDialog<HTMLDivElement>(true, onClose);
+  const body = bodyOverride ??
+    ((restrictAccount || forceReauthorization) && initialHandle
+      ? copy.upgradeBody(initialHandle)
+      : copy.signInBody);
 
   useEffect(() => {
     // These form-only modules are deferred until an action actually opens the
@@ -91,59 +95,51 @@ export function ContextualSignInDialogCard(
 
   return (
     <div
-      class="modal-card signin-modal-card auth-dialog-card"
+      class="screen signin-modal-card"
       ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
-      aria-describedby={bodyId}
+      aria-describedby={body ? bodyId : undefined}
       tabIndex={-1}
     >
-      <button
-        type="button"
-        class="auth-dialog-close"
-        aria-label={forceReauthorization
-          ? "Close permission request"
-          : "Close Login with Atmosphere"}
-        onClick={onClose}
-      >
-        <span aria-hidden="true">×</span>
-      </button>
-      <div class="modal-header auth-dialog-header">
-        <h2 id={titleId} class="modal-title auth-brand-title">
-          <img src="/union.svg" alt="" width="28" height="28" />
-          <span>{dialogTitle}</span>
-        </h2>
-        <p id={bodyId} class="modal-body-text">
-          {bodyOverride ??
-            ((restrictAccount || forceReauthorization) && initialHandle
-              ? copy.upgradeBody(initialHandle)
-              : copy.signInBody)}
-        </p>
+      <div class="screen-bar">
+        <h2 id={titleId} class="auth-brand-title">{dialogTitle}</h2>
+        <button
+          type="button"
+          class="gel gel-slate gel-sm auth-dialog-close"
+          aria-label={forceReauthorization
+            ? "Close permission request"
+            : "Close login"}
+          onClick={onClose}
+        >
+          Close
+        </button>
       </div>
-      <SignInForm
-        returnTo={returnTo}
-        intent={intent}
-        capabilities={capabilities}
-        action={action}
-        targetName={targetName}
-        rememberedAccounts={restrictAccount
-          ? rememberedAccounts.filter(({ did }) => did === initialDid)
-          : rememberedAccounts}
-        initialHandle={initialHandle}
-        initialDid={restrictAccount ? initialDid : undefined}
-        allowAccountCreation={allowAccountCreation}
-        submitLabel="Continue"
-        forceReauthorization={forceReauthorization}
-        lockInitialHandle={restrictAccount}
-        onAuthorizationStart={onAuthorizationStart}
-      />
+      <div class="screen-body">
+        {body && <p id={bodyId} class="signin-modal-body">{body}</p>}
+        <SignInForm
+          returnTo={returnTo}
+          intent={intent}
+          capabilities={capabilities}
+          action={action}
+          targetName={targetName}
+          rememberedAccounts={restrictAccount
+            ? rememberedAccounts.filter(({ did }) => did === initialDid)
+            : rememberedAccounts}
+          initialHandle={initialHandle}
+          initialDid={restrictAccount ? initialDid : undefined}
+          allowAccountCreation={allowAccountCreation}
+          submitLabel="Continue"
+          forceReauthorization={forceReauthorization}
+          lockInitialHandle={restrictAccount}
+          onAuthorizationStart={onAuthorizationStart}
+        />
+      </div>
     </div>
   );
 }
 
 export function contextualDialogTitle(forceReauthorization: boolean): string {
-  return forceReauthorization
-    ? "Additional permission required"
-    : "Login with Atmosphere";
+  return forceReauthorization ? "Additional Permission Required" : "Login";
 }

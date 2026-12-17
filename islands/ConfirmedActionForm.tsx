@@ -17,7 +17,7 @@ export default function ConfirmedActionForm(
     label,
     confirmation,
     formClass,
-    buttonClass = "account-dashboard-mini-button",
+    buttonClass = "gel gel-silver gel-sm acct-remove",
     ariaLabel,
     pendingLabel,
   }: Props,
@@ -46,18 +46,4 @@ export default function ConfirmedActionForm(
       </button>
     </form>
   );
-}
-
-export function forgetAccountConfirmation(
-  handle: string,
-  isCurrent: boolean,
-): string {
-  const account = `@${handle.replace(/^@/, "")}`;
-  return isCurrent
-    ? `Remove ${account} from saved accounts? This will also sign you out.`
-    : `Remove ${account} from saved accounts? You’ll need to use Login with Atmosphere again to switch back.`;
-}
-
-export function disconnectAppConfirmation(appName: string): string {
-  return `Remove ${appName} from connected apps? You can connect it again later.`;
 }

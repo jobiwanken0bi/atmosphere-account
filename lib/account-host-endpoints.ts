@@ -10,6 +10,7 @@ import { isPrivateNetworkHostname } from "./security.ts";
 
 const COMPILED_ACCOUNT_HOST_SERVICE_ENDPOINTS = new Map<string, string>([
   ["bsky.network", "https://bsky.social"],
+  ["blacksky.community", "https://blacksky.app"],
 ]);
 
 function normalizeHostname(value: string): string {

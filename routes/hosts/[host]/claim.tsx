@@ -1,7 +1,9 @@
+import type { ComponentChildren } from "preact";
 import { define } from "../../../utils.ts";
+import { breakAtDots } from "../../../components/break-at-dots.tsx";
 import Nav from "../../../components/Nav.tsx";
 import Footer from "../../../components/Footer.tsx";
-import AtmosphereHandle from "../../../components/AtmosphereHandle.tsx";
+import Switch from "../../../components/Switch.tsx";
 import HostMark from "../../../components/hosts/HostMark.tsx";
 import CopyTextButton from "../../../islands/CopyTextButton.tsx";
 import { buildAccountMenuProps } from "../../../lib/account-menu-props.ts";
@@ -54,17 +56,6 @@ import {
   resolveHostOwnerTransferIntent,
 } from "../../../lib/host-owner-transfer-intent.ts";
 import { enforceDurableRateLimit } from "../../../lib/rate-limit.ts";
-import { type AppListing } from "../../../lib/legacy-app-bindings.ts";
-import {
-  establishDirectoryEntityLinkFromIntent,
-} from "../../../lib/directory-entity-links.ts";
-import {
-  appHostLinkIntentErrorMessage,
-  type BoundAppHostLinkIntent,
-  inspectExpiredBoundAppHostLinkIntent,
-  resolveBoundAppHostLinkIntent,
-  type ResolvedAppHostLinkIntent,
-} from "../../../lib/app-host-link-intent.ts";
 import {
   HOST_MANAGEMENT_CAPABILITIES,
   oauthSigninUrl,
@@ -142,7 +133,6 @@ interface ClaimPageProps {
   activeHandle: string | null;
   error: string | null;
   account: ReturnType<typeof buildAccountMenuProps>;
-  linkContext: HostClaimLinkContext | null;
   dnsChallenge: Extract<InspectedHostDnsChallengeResult, { ok: true }> | null;
   dnsToken: string | null;
   dnsFailure: HostDnsChallengeVerificationFailureReason | null;
@@ -155,17 +145,8 @@ interface ClaimPageProps {
   detectedLookup: boolean;
   transferContext: ResolvedHostOwnerTransferContext | null;
   repairingClaim: boolean;
-  linkError: boolean;
   claimProofMethod: HostClaimProofMethod | null;
   emailClaimDnsPurpose: HostClaimDnsPurpose;
-}
-
-interface HostClaimLinkContext {
-  app: AppListing;
-  relationship: "same_product" | "same_operator";
-  appOwnerDid: string;
-  intentToken: string;
-  intent: BoundAppHostLinkIntent;
 }
 
 export const handler = define.handlers({
@@ -203,7 +184,6 @@ export const handler = define.handlers({
           activeHandle={ctx.state.user?.handle ?? null}
           error="Host not found."
           account={buildAccountMenuProps(ctx.state)}
-          linkContext={null}
           dnsChallenge={null}
           dnsToken={null}
           dnsFailure={null}
@@ -216,7 +196,6 @@ export const handler = define.handlers({
           detectedLookup={false}
           transferContext={null}
           repairingClaim={false}
-          linkError={false}
           claimProofMethod={null}
           emailClaimDnsPurpose={null}
         />,
@@ -246,38 +225,22 @@ export const handler = define.handlers({
     ) {
       return redirectToSignin(host, ctx.url, transferContext);
     }
-    const loadedLinkContext = await loadLinkContext(ctx.url, host.host);
-    if (loadedLinkContext instanceof Response) return loadedLinkContext;
-    const linkError = loadedLinkContext === "expired" ||
-      ctx.url.searchParams.get("linkError") === "1";
-    const linkContext = loadedLinkContext === "expired"
-      ? null
-      : loadedLinkContext;
-    if (transferContext && linkContext) {
-      return invalidHostTransferResponse(
-        "A managing-account change cannot also connect an app.",
-      );
-    }
     const dnsToken = ctx.url.searchParams.get("dns_token")?.trim() || null;
     const dnsFailure = readDnsFailureIntent(ctx.url);
     const page = await buildClaimPageProps(
       host,
       ctx.state.user,
       buildAccountMenuProps(ctx.state),
-      linkContext,
       transferContext,
       {
-        error: linkError
-          ? "The app connection could not be completed. You can still claim or manage the host, then reconnect it from app hosting."
-          : ctx.url.searchParams.get("legacy_email") === "1"
-          ? "This retired email link is no longer valid. Choose a new verification method."
+        error: ctx.url.searchParams.get("legacy_email") === "1"
+          ? "This email link no longer works. Choose how to prove it again."
           : null,
         dnsToken,
         dnsFailure,
         emailToken: readHostClaimEmailToken(ctx.req),
         directoryListing: readDirectoryListingIntent(ctx.url),
         detectedLookup: readDetectedLookupIntent(ctx.url),
-        linkError,
       },
     );
     const response = await ctx.render(<HostClaimPage {...page} />);
@@ -296,7 +259,6 @@ export const handler = define.handlers({
     }
     if (
       dnsToken || ctx.url.searchParams.has("transfer_intent") ||
-      ctx.url.searchParams.has("link_intent") || linkError ||
       ctx.url.searchParams.has("legacy_email") || page.emailToken ||
       page.emailTokenFailure
     ) {
@@ -375,18 +337,6 @@ export const handler = define.handlers({
       refillMs: 60 * 60_000,
     });
     if (limited) return limited;
-    const loadedLinkContext = await loadLinkContext(ctx.url, host.host);
-    if (loadedLinkContext instanceof Response) return loadedLinkContext;
-    const linkError = loadedLinkContext === "expired" ||
-      ctx.url.searchParams.get("linkError") === "1";
-    const linkContext = loadedLinkContext === "expired"
-      ? null
-      : loadedLinkContext;
-    if (transferContext && linkContext) {
-      return invalidHostTransferResponse(
-        "A managing-account change cannot also connect an app.",
-      );
-    }
     const listingSelection = transferContext
       ? undefined
       : readDirectoryListingSelection(form);
@@ -394,47 +344,6 @@ export const handler = define.handlers({
       ? host.operatorListingOptIn !== false
       : listingSelection ?? readDirectoryListingIntent(ctx.url);
     const detectedLookup = readDetectedLookupIntent(ctx.url);
-    if (action === "connect_app" && (linkContext || linkError)) {
-      const existingClaim = await getAccountHostClaim(host.host).catch(() =>
-        null
-      );
-      const verifiedOwnerDid = existingClaim
-        ? await verifiedAccountHostOwnerDid(host, existingClaim).catch(() =>
-          null
-        )
-        : null;
-      if (verifiedOwnerDid !== ctx.state.user.did) {
-        const page = await buildClaimPageProps(
-          host,
-          ctx.state.user,
-          buildAccountMenuProps(ctx.state),
-          linkContext,
-          transferContext,
-          {
-            error: "This account does not control the verified claimed host.",
-            directoryListing,
-            detectedLookup,
-            linkError,
-          },
-        );
-        return ctx.render(<HostClaimPage {...page} />, { status: 403 });
-      }
-      if (linkContext) {
-        return await completeAppHostLink(
-          host,
-          ctx.state.user.did,
-          linkContext,
-        );
-      }
-      return new Response(null, {
-        status: 303,
-        headers: {
-          location: `/hosts/${
-            encodeURIComponent(host.host)
-          }/manage?linkError=1`,
-        },
-      });
-    }
     if (action === "request_contact_email") {
       const existingClaim = await getAccountHostClaim(host.host).catch(() =>
         null
@@ -444,15 +353,13 @@ export const handler = define.handlers({
           host,
           ctx.state.user,
           buildAccountMenuProps(ctx.state),
-          linkContext,
           transferContext,
           {
             error: existingClaim
-              ? "This host has already been claimed. Use DNS to recover or change its managing account."
+              ? "This host has already been claimed. Use DNS to recover it, or to change who manages it."
               : "Email verification is available only for a host’s first claim.",
             directoryListing,
             detectedLookup,
-            linkError,
           },
         );
         return ctx.render(<HostClaimPage {...page} />, { status: 409 });
@@ -463,10 +370,8 @@ export const handler = define.handlers({
         trustedRequestOrigin(ctx.url, ctx.req.headers),
         claimPathForContext(
           host.host,
-          linkContext,
           directoryListing,
           detectedLookup,
-          linkError,
           transferContext,
         ),
         devHostClaimEmailOptions(host.host),
@@ -475,7 +380,6 @@ export const handler = define.handlers({
         host,
         ctx.state.user,
         buildAccountMenuProps(ctx.state),
-        linkContext,
         transferContext,
         {
           ...(requested.ok
@@ -494,7 +398,6 @@ export const handler = define.handlers({
             }),
           directoryListing,
           detectedLookup,
-          linkError,
         },
       );
       const response = await ctx.render(<HostClaimPage {...page} />, {
@@ -523,23 +426,7 @@ export const handler = define.handlers({
         operatorListingOptIn: listingSelection,
       });
       if (result.ok) {
-        if (linkContext) {
-          const linked = await completeAppHostLink(
-            result.host,
-            ctx.state.user.did,
-            linkContext,
-            "email",
-          );
-          linked.headers.append(
-            "set-cookie",
-            clearHostClaimEmailTokenCookie(host.host),
-          );
-          return hardenHostClaimProofResponse(linked);
-        }
-        return completedHostContactEmailClaimResponse(
-          result.host.host,
-          linkError,
-        );
+        return completedHostContactEmailClaimResponse(result.host.host);
       }
       const emailFailure = isHostContactEmailVerificationFailureReason(
           result.reason,
@@ -550,19 +437,17 @@ export const handler = define.handlers({
         result.host ?? host,
         ctx.state.user,
         buildAccountMenuProps(ctx.state),
-        linkContext,
         transferContext,
         {
           error: emailFailure
             ? hostContactEmailVerificationFailureMessage(emailFailure)
             : result.reason === "already_claimed"
             ? "This host has already been claimed."
-            : "This email verification could not complete the host claim.",
+            : "This email link couldn’t finish the claim. Request a new one, or use DNS.",
           emailToken: emailToken || null,
           emailTokenFailure: emailFailure,
           directoryListing,
           detectedLookup,
-          linkError,
         },
       );
       const response = await ctx.render(<HostClaimPage {...page} />, {
@@ -591,7 +476,6 @@ export const handler = define.handlers({
               location: hostClaimManageLocation(
                 finalized.host.host,
                 true,
-                linkError,
                 true,
               ),
               "cache-control": "no-store",
@@ -613,7 +497,6 @@ export const handler = define.handlers({
         host,
         ctx.state.user,
         buildAccountMenuProps(ctx.state),
-        linkContext,
         transferContext,
         {
           error: hostClaimRecoveryFailureMessage(
@@ -624,7 +507,6 @@ export const handler = define.handlers({
           dnsFailure,
           directoryListing,
           detectedLookup,
-          linkError,
         },
       );
       const response = await ctx.render(<HostClaimPage {...page} />, {
@@ -661,15 +543,13 @@ export const handler = define.handlers({
             host,
             ctx.state.user,
             buildAccountMenuProps(ctx.state),
-            linkContext,
             transferContext,
             {
               error: pendingRecovery?.status === "pending"
-                ? "A DNS recovery is already in progress. The current manager remains in control during the review period."
+                ? "A recovery is already under way. The current manager stays in charge during the review."
                 : "This host has already been claimed.",
               directoryListing,
               detectedLookup,
-              linkError,
             },
           );
           return ctx.render(<HostClaimPage {...page} />, { status: 409 });
@@ -684,15 +564,13 @@ export const handler = define.handlers({
           host,
           ctx.state.user,
           buildAccountMenuProps(ctx.state),
-          linkContext,
           transferContext,
           {
             error: requested.reason === "rate_limited"
-              ? "Too many DNS verifications were started. Try again in an hour."
-              : "DNS verification is not available for this host.",
+              ? "That’s too many DNS records at once. Try again in an hour."
+              : "DNS isn’t available for this host.",
             directoryListing,
             detectedLookup,
-            linkError,
           },
         );
         return ctx.render(<HostClaimPage {...page} />, { status: 409 });
@@ -700,10 +578,8 @@ export const handler = define.handlers({
       const location = new URL(
         claimPathForContext(
           host.host,
-          linkContext,
           continuationDirectoryListing,
           detectedLookup,
-          linkError,
           transferContext,
         ),
         ctx.url,
@@ -774,21 +650,12 @@ export const handler = define.handlers({
           : { operatorListingOptIn: listingSelection },
       );
     if (result.ok) {
-      if (linkContext) {
-        return await completeAppHostLink(
-          result.host,
-          ctx.state.user.did,
-          linkContext,
-          action === "verify_dns" ? "dns" : "identity",
-        );
-      }
       return new Response(null, {
         status: 303,
         headers: {
           location: hostClaimManageLocation(
             result.host.host,
             !!transferContext,
-            linkError,
             action === "verify_dns",
             strengtheningEmailClaim && !startingEmailRecovery,
           ),
@@ -851,10 +718,8 @@ export const handler = define.handlers({
         headers: {
           location: claimPathForContext(
             host.host,
-            linkContext,
             directoryListing,
             detectedLookup,
-            linkError,
           ),
           "cache-control": "no-store",
           "referrer-policy": "no-referrer",
@@ -870,7 +735,6 @@ export const handler = define.handlers({
       result.host ?? host,
       ctx.state.user,
       buildAccountMenuProps(ctx.state),
-      linkContext,
       transferContext,
       {
         error: dnsFailure
@@ -878,15 +742,14 @@ export const handler = define.handlers({
           : result.reason === "already_claimed"
           ? "This host has already been claimed."
           : result.reason === "not_authorized"
-          ? "This account is not authorized to claim or transfer this host."
+          ? "This account can’t claim this host or change who manages it."
           : result.reason === "dns_required"
-          ? "Verify control of the host with its DNS TXT challenge."
-          : "This host is not ready to be claimed yet.",
+          ? "Prove that you control this domain with a DNS record."
+          : "This host can’t be claimed yet.",
         dnsToken: action === "verify_dns" ? dnsToken : null,
         dnsFailure,
         directoryListing,
         detectedLookup,
-        linkError,
       },
     );
     return await ctx.render(<HostClaimPage {...page} />, {
@@ -909,7 +772,6 @@ export function hostClaimFailureStatus(
 export function hostClaimManageLocation(
   host: string,
   transferred: boolean,
-  linkError: boolean,
   usedDns = true,
   strengthened = false,
 ): string {
@@ -918,7 +780,6 @@ export function hostClaimManageLocation(
       "1",
   });
   if (usedDns) search.set("dns", "1");
-  if (linkError) search.set("linkError", "1");
   return `/hosts/${encodeURIComponent(host)}/manage?${search}`;
 }
 
@@ -950,33 +811,6 @@ export function hostClaimDnsRequestAllowed(
     input.verifiedOwnerDid !== input.currentDid;
 }
 
-async function completeAppHostLink(
-  host: AccountHost,
-  currentHostDid: string,
-  linkContext: HostClaimLinkContext,
-  claimMethod: "dns" | "email" | "identity" | null = null,
-): Promise<Response> {
-  const linked = await establishDirectoryEntityLinkFromIntent({
-    intent: linkContext.intent,
-    currentHostDid,
-  }).catch((error) => {
-    console.error("[host-claim] app connection completion failed:", error);
-    return { ok: false as const };
-  });
-  const search = new URLSearchParams({
-    [linked.ok ? "linked" : "linkError"]: "1",
-  });
-  if (claimMethod) {
-    search.set("claimed", "1");
-    if (claimMethod === "dns") search.set("dns", "1");
-  }
-  const location = `/hosts/${encodeURIComponent(host.host)}/manage?${search}`;
-  return new Response(null, {
-    status: 303,
-    headers: { location },
-  });
-}
-
 function appviewUnavailable(scope: string, err: unknown): Response {
   console.error(`[appview] ${scope} proxy failed:`, err);
   return new Response("Host claiming is temporarily unavailable.", {
@@ -999,7 +833,6 @@ async function buildClaimPageProps(
   host: AccountHost,
   user: { did: string; handle: string },
   account: ReturnType<typeof buildAccountMenuProps>,
-  linkContext: HostClaimLinkContext | null,
   transferContext: ResolvedHostOwnerTransferContext | null,
   feedback: {
     error?: string | null;
@@ -1011,7 +844,6 @@ async function buildClaimPageProps(
     contactMethod?: HostContactMethodState;
     directoryListing?: boolean;
     detectedLookup?: boolean;
-    linkError?: boolean;
   } = {},
 ): Promise<ClaimPageProps> {
   const [claim, authority, pendingRecovery] = await Promise.all([
@@ -1167,7 +999,6 @@ async function buildClaimPageProps(
         ? hostDnsChallengeVerificationFailureMessage(dnsFailure)
         : null),
     account,
-    linkContext,
     dnsChallenge,
     dnsToken,
     dnsFailure,
@@ -1180,7 +1011,6 @@ async function buildClaimPageProps(
     detectedLookup: feedback.detectedLookup ?? false,
     transferContext,
     repairingClaim,
-    linkError: feedback.linkError ?? false,
     claimProofMethod,
     emailClaimDnsPurpose,
   };
@@ -1242,13 +1072,12 @@ export async function submitHostContactEmailClaim(
 
 export function completedHostContactEmailClaimResponse(
   host: string,
-  linkError: boolean,
 ): Response {
   return hardenHostClaimProofResponse(
     new Response(null, {
       status: 303,
       headers: {
-        location: hostClaimManageLocation(host, false, linkError, false),
+        location: hostClaimManageLocation(host, false, false),
         "set-cookie": clearHostClaimEmailTokenCookie(host),
         "cache-control": "no-store",
       },
@@ -1266,15 +1095,15 @@ function emailRequestFailureMessage(
 ): string {
   switch (reason) {
     case "lookup_error":
-      return "We couldn’t check the PDS contact email. Try again, or use DNS.";
+      return "We couldn’t check this host’s contact email. Try again, or use DNS.";
     case "contact_unavailable":
-      return "This PDS no longer publishes the same contact email. Try again, or use DNS.";
+      return "This host no longer lists the same contact email. Try again, or use DNS.";
     case "delivery_unavailable":
-      return "Email verification is temporarily unavailable. Use DNS, or try again later.";
+      return "We can’t send email right now. Use DNS, or try again later.";
     case "rate_limited":
-      return "Wait a minute, then try again. Repeated requests may be limited for up to an hour, or use DNS.";
+      return "Wait a minute, then try again. After several tries you may have to wait an hour, or you can use DNS.";
     case "delivery_failed":
-      return "The verification email could not be sent. Try again, or use DNS.";
+      return "We couldn’t send the email. Try again, or use DNS.";
   }
 }
 
@@ -1312,25 +1141,24 @@ function hostClaimRecoveryFailureMessage(
   }
   switch (reason) {
     case "not_found":
-      return "This DNS recovery request no longer exists. Start a new verification.";
+      return "This recovery no longer exists. Start again with a new DNS record.";
     case "not_requester":
-      return "Switch to the account that started this DNS recovery.";
+      return "Switch to the account that started this recovery.";
     case "not_ready":
-      return "The 48-hour review period has not ended yet.";
+      return "The 48-hour review isn’t over yet.";
     case "expired":
       return recovery?.status === "pending" && recovery.expiresAt > Date.now()
         ? hostDnsChallengeVerificationFailureMessage("expired")
-        : "This DNS recovery request expired. Start a new verification.";
+        : "This recovery expired. Start again with a new DNS record.";
     case "owner_changed":
-      return "The managing account changed after recovery began. Start a new verification if needed.";
+      return "The manager changed after this recovery began. Start again if you still need to.";
     case "fresh_dns_required":
-      return "Generate a fresh DNS record now that the review period has ended.";
+      return "The review is over, so you need a new DNS record to finish.";
   }
 }
 
 function formatClaimTime(value: number): string {
   return new Intl.DateTimeFormat("en", {
-    year: "numeric",
     month: "short",
     day: "numeric",
     hour: "numeric",
@@ -1370,120 +1198,77 @@ export function hostClaimAuthorizationHref(
 }
 
 function HostClaimPage(props: ClaimPageProps) {
-  const {
-    host,
-    claim,
-    authority,
-    state,
-    activeHandle,
-    error,
-    account,
-    linkContext,
-    dnsChallenge,
-    dnsToken,
-    dnsFailure,
-    contactMethod,
-    emailToken,
-    emailTokenFailure,
-    emailSent,
-    recovery,
-    directoryListing,
-    detectedLookup,
-    transferContext,
-    repairingClaim,
-    linkError,
-    claimProofMethod,
-    emailClaimDnsPurpose,
-  } = props;
+  const { host, state, error, account, dnsChallenge } = props;
+  const { transferContext, detectedLookup, directoryListing } = props;
+  // Once a record or an email is on screen, going back means choosing again.
+  const choosingAgain = state === "dns" || state === "email-sent" ||
+    (state === "recovery-ready" && !!dnsChallenge);
+  const backHref = !host ? "/hosts" : choosingAgain
+    ? claimPathForContext(
+      host.host,
+      directoryListing,
+      detectedLookup,
+      transferContext,
+    )
+    : detectedLookup
+    ? "/hosts/claim"
+    : `/hosts/${encodeURIComponent(host.host)}`;
   return (
     <div id="page-top">
       <div class="content-layer">
         <Nav account={account} active="hosts" />
-        <main
-          id="main-content"
-          class="signin-page-section host-claim-section"
-        >
-          <div class="container signin-page-container">
-            <a
-              href={detectedLookup
-                ? detectedClaimHref(linkContext)
-                : host
-                ? `/hosts/${encodeURIComponent(host.host)}`
-                : "/hosts"}
-              class="text-link-button"
-            >
-              ← {detectedLookup && linkContext
-                ? "Back to account settings"
-                : detectedLookup
-                ? "Back to PDS lookup"
-                : host
-                ? "Back to host"
-                : "Back to hosts"}
-            </a>
-            <div class="glass signin-page-card host-claim-card">
-              {host
-                ? (
-                  <>
-                    <div class="host-claim-heading">
-                      <HostMark host={host} />
-                      <div>
-                        <p class="text-eyebrow">Claim account host</p>
-                        <h1 class="host-claim-title">{host.displayName}</h1>
-                        <p class="profile-hero-handle">
-                          {host.profileHandle
-                            ? <AtmosphereHandle handle={host.profileHandle} />
-                            : host.host}
-                        </p>
-                      </div>
-                    </div>
-                    <p class="text-body host-claim-copy">
-                      {hostClaimIntroCopy({
-                        state,
-                        linkAppName: linkContext?.app.name ?? null,
-                        transferring: !!transferContext,
-                        claimProofMethod,
-                        emailClaimDnsPurpose,
-                        host: host.host,
-                      })}
-                    </p>
-                    <ClaimBody
-                      host={host}
-                      claim={claim}
-                      authority={authority}
-                      state={state}
-                      activeHandle={activeHandle}
-                      error={error}
-                      linkContext={linkContext}
-                      dnsChallenge={dnsChallenge}
-                      dnsToken={dnsToken}
-                      dnsFailure={dnsFailure}
-                      contactMethod={contactMethod}
-                      emailToken={emailToken}
-                      emailTokenFailure={emailTokenFailure}
-                      emailSent={emailSent}
-                      recovery={recovery}
-                      directoryListing={directoryListing}
-                      detectedLookup={detectedLookup}
-                      transferContext={transferContext}
-                      repairingClaim={repairingClaim}
-                      linkError={linkError}
-                      claimProofMethod={claimProofMethod}
-                      emailClaimDnsPurpose={emailClaimDnsPurpose}
-                    />
-                    <DetectedHostSummary host={host} />
-                  </>
-                )
-                : (
-                  <>
-                    <p class="text-eyebrow">Claim account host</p>
-                    <h1 class="host-claim-title">Host not found</h1>
-                    <p class="text-body host-claim-copy">
-                      This host is not listed yet.
-                    </p>
-                  </>
-                )}
+        <main class="page page-screen" id="main-content">
+          <article class="screen claim">
+            <div class="screen-bar">
+              <a href={backHref} class="back">{host ? "Back" : "Hosts"}</a>
+              <span class="screen-title">{claimScreenTitle(props)}</span>
             </div>
-          </div>
+            {host
+              ? (
+                <div class="screen-body">
+                  {error && (
+                    <p class="notice notice-bad" role="alert">{error}</p>
+                  )}
+                  <header class="product">
+                    <HostMark host={host} size="4.6rem" />
+                    <div>
+                      <h1>{host.displayName}</h1>
+                      {host.displayName !== host.host && (
+                        <p class="product-domain">{breakAtDots(host.host)}</p>
+                      )}
+                    </div>
+                  </header>
+                  <p
+                    class="claim-lead"
+                    role={state === "email-sent" ? "status" : undefined}
+                  >
+                    {hostClaimIntroCopy({
+                      state,
+                      transferring: !!transferContext,
+                      repairing: props.repairingClaim,
+                      claimProofMethod: props.claimProofMethod,
+                      emailClaimDnsPurpose: props.emailClaimDnsPurpose,
+                      recoveryIsYours: props.recovery?.viewerIsRequester,
+                      ownerUnknown: !props.authority?.did,
+                      host: host.host,
+                    })}
+                  </p>
+                  <ClaimBody {...props} host={host} />
+                  <ClaimTechnicalDetails host={host} />
+                </div>
+              )
+              : (
+                <div class="screen-body">
+                  <div class="screen-hero">
+                    <h1>We don’t know this host.</h1>
+                    <p>Check the address, or look it up.</p>
+                  </div>
+                  <a class="gel gel-block" href="/hosts/claim">
+                    Find Your Host
+                  </a>
+                </div>
+              )}
+          </article>
         </main>
         <Footer variant="compact" />
       </div>
@@ -1491,6 +1276,89 @@ function HostClaimPage(props: ClaimPageProps) {
   );
 }
 
+function claimScreenTitle(
+  { state, transferContext, repairingClaim, emailClaimDnsPurpose }:
+    ClaimPageProps,
+): string {
+  if (state === "dns") return "DNS Record";
+  if (state === "email-sent") return "Check Email";
+  if (state === "recovery-pending" || state === "recovery-ready") {
+    return "Recover Host";
+  }
+  if (state === "verification") {
+    if (transferContext) return "New Manager";
+    if (repairingClaim) return "Restore Access";
+    if (emailClaimDnsPurpose === "recover") return "Recover Host";
+  }
+  return "Claim Host";
+}
+
+export function hostClaimIntroCopy(
+  input: {
+    state: ClaimState;
+    transferring?: boolean;
+    repairing?: boolean;
+    claimProofMethod?: HostClaimProofMethod | null;
+    emailClaimDnsPurpose?: HostClaimDnsPurpose;
+    recoveryIsYours?: boolean;
+    ownerUnknown?: boolean;
+    host?: string;
+  },
+): string {
+  if (input.state === "claimed-by-you") {
+    return "You manage this host. You can change its details at any time.";
+  }
+  if (input.state === "claimed-by-other") {
+    return "Someone already manages this host.";
+  }
+  if (input.state === "not-authorized") {
+    return input.ownerUnknown
+      ? "This host is already claimed, but we can’t confirm who manages it right now. Nothing has changed. Try again later."
+      : "This host is already claimed, and this account can’t manage it.";
+  }
+  if (input.state === "recovery-pending") {
+    return input.recoveryIsYours
+      ? "You’ve proven control of this domain. The current manager stays in charge during a 48-hour review."
+      : "Someone has proven control of this domain. The current manager stays in charge during a 48-hour review, and nobody else can start a recovery until it ends.";
+  }
+  if (input.state === "recovery-ready") {
+    return "The 48-hour review is over. Check one new DNS record, and this account takes over.";
+  }
+  if (input.transferring) {
+    return "Prove that you control this domain, and this account takes over. Until then, nothing changes.";
+  }
+  if (input.emailClaimDnsPurpose === "recover") {
+    return "If you control this domain, you can take over with DNS. The current manager stays in charge during a 48-hour review, then you finish with one more record.";
+  }
+  if (input.emailClaimDnsPurpose === "strengthen") {
+    return "You claimed this host by email. A DNS record is stronger proof that it’s yours.";
+  }
+  if (input.repairing) {
+    return "We can’t confirm your claim right now. Prove that you control this domain to manage it again.";
+  }
+  if (input.state === "ready") {
+    return input.claimProofMethod === "atproto_handle"
+      ? `Your handle is ${
+        input.host ?? "this host’s domain"
+      }, so there’s nothing more to prove.`
+      : "This is a local .test host, so there’s nothing to prove.";
+  }
+  if (input.state === "email-token") {
+    return "Your link works. Claim this host, and you can correct its details.";
+  }
+  if (input.state === "email-sent") {
+    return "Open the link we sent to this host’s contact address to finish.";
+  }
+  if (input.state === "dns") {
+    return "One record on your domain proves that you run this host.";
+  }
+  if (input.state === "not-claimable") {
+    return "This host has to be claimed with a DNS record. Its handle and contact email can’t be used.";
+  }
+  return "We filled in this host’s details from public pages. Prove that you run it, and you can correct them.";
+}
+
+/** What to do next, one job at a time. */
 function ClaimBody(
   {
     host,
@@ -1498,8 +1366,6 @@ function ClaimBody(
     authority,
     state,
     activeHandle,
-    error,
-    linkContext,
     dnsChallenge,
     dnsToken,
     dnsFailure,
@@ -1512,237 +1378,139 @@ function ClaimBody(
     detectedLookup,
     transferContext,
     repairingClaim,
-    linkError,
     claimProofMethod,
     emailClaimDnsPurpose,
-  }: {
-    host: AccountHost;
-    claim: AccountHostClaim | null;
-    authority: AccountHostClaimAuthority | null;
-    state: ClaimState;
-    activeHandle: string | null;
-    error: string | null;
-    linkContext: HostClaimLinkContext | null;
-    dnsChallenge: Extract<InspectedHostDnsChallengeResult, { ok: true }> | null;
-    dnsToken: string | null;
-    dnsFailure: HostDnsChallengeVerificationFailureReason | null;
-    contactMethod: HostContactMethodState;
-    emailToken: string | null;
-    emailTokenFailure: HostContactEmailVerificationFailureReason | null;
-    emailSent: HostEmailSentState | null;
-    recovery: HostClaimRecoveryView | null;
-    directoryListing: boolean;
-    detectedLookup: boolean;
-    transferContext: ResolvedHostOwnerTransferContext | null;
-    repairingClaim: boolean;
-    linkError: boolean;
-    claimProofMethod: HostClaimProofMethod | null;
-    emailClaimDnsPurpose: HostClaimDnsPurpose;
-  },
+  }: ClaimPageProps & { host: AccountHost },
 ) {
-  const recoveringEmailClaim = emailClaimDnsPurpose === "recover";
+  const firstClaim = !transferContext && !claim;
+  const managePath = `/hosts/${encodeURIComponent(host.host)}/manage`;
+  const switchHref = (
+    token: string | null = null,
+    transfer: ResolvedHostOwnerTransferContext | null = null,
+  ) =>
+    switchAccountHref(host, directoryListing, detectedLookup, transfer, token);
   if (
     (state === "recovery-pending" || state === "recovery-ready") && recovery
   ) {
     const ready = state === "recovery-ready";
-    const freshDnsReady = ready && !!dnsToken && !!dnsChallenge;
     return (
-      <div class="host-claim-form">
-        {error && (
-          <p
-            class="profile-form-status profile-form-status--error"
-            role="alert"
-          >
-            {error}
+      <>
+        {recovery.viewerIsRequester && (
+          <dl class="list claim-facts">
+            <ClaimFact
+              label="Manager Now"
+              value={`@${recovery.currentOwnerHandle}`}
+            />
+            <ClaimFact
+              label="New Manager"
+              value={`@${recovery.requesterHandle}`}
+            />
+            <ClaimFact
+              label={ready ? "Review Ended" : "Review Ends"}
+              value={formatClaimTime(recovery.eligibleAt)}
+            />
+          </dl>
+        )}
+        {recovery.viewerIsRequester && !ready && (
+          <p class="list-note">
+            Come back when the review ends. You’ll add one new DNS record to
+            finish.
           </p>
         )}
-        <div
-          class={`host-claim-panel${ready ? " host-claim-panel-ok" : ""}`}
-        >
-          <p class="host-claim-panel-title">
-            {ready ? "Recovery ready to finish" : "DNS recovery pending"}
-          </p>
-          {recovery.viewerIsRequester
-            ? (
-              <p class="text-body">
-                DNS control has been verified for{" "}
-                <AtmosphereHandle handle={recovery.requesterHandle} />. The
-                current email-verified manager is{" "}
-                <AtmosphereHandle handle={recovery.currentOwnerHandle} />.
-              </p>
-            )
-            : (
-              <p class="text-body">
-                Another account has already verified DNS control. No additional
-                recovery can begin while its review period is active.
-              </p>
-            )}
-          <p class="text-body">
-            {ready
-              ? "The 48-hour review period has ended. Generate and verify a fresh DNS record to change the managing account."
-              : recovery.viewerIsRequester
-              ? `The current manager remains in control until ${
-                formatClaimTime(recovery.eligibleAt)
-              }. Return after that time to generate and verify a fresh DNS record.`
-              : "The current manager remains in control during the review period."}
-          </p>
-        </div>
-        {freshDnsReady && dnsChallenge
+        {ready && (dnsToken && dnsChallenge
           ? (
             <form method="POST" data-submit-once="true">
               <input type="hidden" name="action" value="finalize_recovery" />
               <input type="hidden" name="dns_token" value={dnsToken} />
-              <DnsRecordPanel
-                challenge={dnsChallenge}
-                description="Add this fresh TXT record, then verify it to finish changing the managing account."
-              />
-              <button
-                type="submit"
-                class="directory-register-button"
-                data-pending-label="Verifying DNS…"
-              >
-                <span data-submit-once-label>
-                  Verify DNS and finish recovery
-                </span>
-              </button>
+              <DnsRecord challenge={dnsChallenge} />
+              <ClaimButton pending="Checking DNS…">
+                Verify and Take Over
+              </ClaimButton>
             </form>
           )
-          : ready
-          ? (
+          : (
             <form method="POST" data-submit-once="true">
-              <button
-                type="submit"
-                name="action"
-                value="request_dns"
-                class="directory-register-button"
-                data-pending-label="Preparing DNS record…"
-              >
-                <span data-submit-once-label>Generate fresh DNS record</span>
-              </button>
+              <ClaimButton action="request_dns" pending="Getting your record…">
+                Get a New DNS Record
+              </ClaimButton>
             </form>
-          )
-          : null}
-        <a
-          class="text-link-button"
-          href={switchAccountHref(
-            host,
-            linkContext,
-            directoryListing,
-            detectedLookup,
-            linkError,
-            null,
-            dnsToken,
-          )}
-        >
-          Choose another account
-        </a>
-      </div>
+          ))}
+        <ClaimAccount
+          title="Logged in As"
+          handle={activeHandle}
+          href={switchHref(dnsToken)}
+        />
+      </>
     );
   }
   if (state === "claimed-by-you") {
+    const byEmail = claim?.method === "pds_contact_email";
+    const manage = (
+      <a
+        class={`gel gel-block${recovery ? " gel-silver" : ""}`}
+        href={managePath}
+      >
+        Manage Host
+      </a>
+    );
     return (
-      <div class="host-claim-panel host-claim-panel-ok">
-        {error && (
-          <p
-            class="profile-form-status profile-form-status--error"
-            role="alert"
-          >
-            {error}
+      <>
+        {recovery && (
+          <p class="notice notice-bad">
+            Another account has proven that it controls this domain, and can
+            take over after{" "}
+            {formatClaimTime(recovery.eligibleAt)}. To stop that, verify with
+            DNS from this account.
           </p>
         )}
-        <p class="host-claim-panel-title">
-          Claimed by <AtmosphereHandle handle={claim?.claimantHandle} />
-        </p>
-        <p class="text-body">
-          This account is already managing {host.displayName}.
-        </p>
-        <p class="text-body">
-          Directory visibility is currently{" "}
-          <strong>
-            {host.operatorListingOptIn === false ? "off" : "on"}
-          </strong>.
-        </p>
-        <a
-          class="text-link-button"
-          href={`/hosts/${encodeURIComponent(host.host)}/manage`}
-        >
-          Manage host
-        </a>
-        {claim?.method === "pds_contact_email" && (
+        <dl class="list claim-facts">
+          <ClaimFact label="Managed By" value={`@${claim?.claimantHandle}`} />
+          <ClaimFact
+            label="In the Directory"
+            value={host.operatorListingOptIn === false ? "Hidden" : "Shown"}
+          />
+        </dl>
+        {!recovery && manage}
+        {byEmail && (
           <form method="POST" data-submit-once="true">
-            <p class="text-body">
-              {recovery
-                ? "Another account has verified DNS control. Complete a fresh DNS verification for this account to supersede the pending recovery."
-                : "This claim currently uses the contact email published by the PDS. Verify DNS to strengthen its ownership proof."}
-            </p>
-            <button
-              type="submit"
-              name="action"
-              value="request_dns"
-              class="directory-register-button"
-              data-pending-label="Preparing DNS record…"
+            <ClaimButton
+              action="request_dns"
+              pending="Getting your record…"
+              silver={!recovery}
             >
-              <span data-submit-once-label>Strengthen ownership with DNS</span>
-            </button>
+              Verify with DNS
+            </ClaimButton>
+            {!recovery && (
+              <p class="list-note">
+                You claimed this host by email. Someone else who controls its
+                domain could still take over with DNS, so it’s safer to verify
+                that way too.
+              </p>
+            )}
           </form>
         )}
-        {linkContext && (
-          <form method="POST" data-submit-once="true">
-            <input type="hidden" name="action" value="connect_app" />
-            <button
-              type="submit"
-              class="directory-register-button"
-              data-pending-label="Connecting…"
-            >
-              <span data-submit-once-label>
-                Connect to {linkContext.app.name}
-              </span>
-            </button>
-          </form>
-        )}
-      </div>
+        {recovery && manage}
+      </>
     );
   }
   if (state === "claimed-by-other") {
     return (
-      <div class="host-claim-panel">
-        {error && (
-          <p
-            class="profile-form-status profile-form-status--error"
-            role="alert"
-          >
-            {error}
-          </p>
-        )}
-        <p class="host-claim-panel-title">Already claimed</p>
-        <p class="text-body">
-          This host is managed by{" "}
-          <AtmosphereHandle handle={claim?.claimantHandle} />.
+      <>
+        <dl class="list claim-facts">
+          <ClaimFact label="Managed By" value={`@${claim?.claimantHandle}`} />
+          <ClaimFact label="Logged in As" value={`@${activeHandle}`} />
+        </dl>
+        <a class="gel gel-block" href={switchHref()}>Use Another Account</a>
+        <p class="list-note">
+          Not your account? Whoever runs @{claim?.claimantHandle}{" "}
+          can hand the host over from their Manage Host page.
         </p>
-        {linkContext && (
-          <a
-            class="directory-register-button host-claim-secondary-action"
-            href={switchAccountHref(
-              host,
-              linkContext,
-              directoryListing,
-              detectedLookup,
-              linkError,
-            )}
-          >
-            <span>Use the verified host operator account</span>
-          </a>
-        )}
-      </div>
+      </>
     );
   }
   if (state === "ready") {
     return (
-      <form
-        method="POST"
-        class="host-claim-form"
-        data-submit-once="true"
-      >
+      <form method="POST" data-submit-once="true">
         <input
           type="hidden"
           name="action"
@@ -1750,639 +1518,350 @@ function ClaimBody(
             ? "claim_identity"
             : "claim"}
         />
-        {error && (
-          <p
-            class="profile-form-status profile-form-status--error"
-            role="alert"
-          >
-            {error}
-          </p>
-        )}
-        <div class="host-claim-panel host-claim-panel-ok">
-          <p class="host-claim-panel-title">
-            Signed in as <AtmosphereHandle handle={activeHandle} />
-          </p>
-          {claimProofMethod === "atproto_handle"
-            ? (
-              <p class="text-body">
-                Your verified handle exactly matches{" "}
-                <strong>{host.host}</strong>, so no additional verification is
-                needed.
-              </p>
-            )
-            : (
-              <p class="text-body">
-                This explicit local <code>.test</code>{" "}
-                fixture can be claimed without a public DNS lookup.
-              </p>
-            )}
-        </div>
-        <DirectoryListingChoice checked={directoryListing} />
-        <button
-          type="submit"
-          class="directory-register-button"
-          data-pending-label={linkContext
-            ? "Claiming and connecting…"
-            : "Claiming host…"}
-        >
-          <span class="directory-register-button-icon" aria-hidden="true">
-            +
-          </span>
-          <span data-submit-once-label>
-            {linkContext ? "Claim and connect host" : "Claim this host"}
-          </span>
-        </button>
+        <ClaimAccount
+          title="Once It’s Yours"
+          handle={activeHandle}
+          href={switchHref()}
+          listing={directoryListing}
+        />
+        <ClaimButton pending="Claiming…">Claim This Host</ClaimButton>
       </form>
     );
   }
   if (state === "email-token" && emailToken) {
     return (
-      <form method="POST" class="host-claim-form" data-submit-once="true">
+      <form method="POST" data-submit-once="true">
         <input type="hidden" name="action" value="confirm_contact_email" />
-        {error && (
-          <p
-            class="profile-form-status profile-form-status--error"
-            role="alert"
-          >
-            {error}
-          </p>
-        )}
-        <div class="host-claim-panel host-claim-panel-ok">
-          <p class="host-claim-panel-title">Confirm host claim</p>
-          <p class="text-body">
-            This verification link was sent to the contact address published by
-            {" "}
-            {host.host}. Confirm that <AtmosphereHandle handle={activeHandle} />
-            {" "}
-            should manage {host.displayName}.
-          </p>
-        </div>
-        <DirectoryListingChoice checked={directoryListing} />
-        <button
-          type="submit"
-          class="directory-register-button"
-          data-pending-label="Verifying email…"
-        >
-          <span data-submit-once-label>
-            {linkContext
-              ? "Verify, claim, and connect host"
-              : "Verify and claim host"}
-          </span>
-        </button>
-        <a
-          class="text-link-button"
-          href={switchAccountHref(
-            host,
-            linkContext,
-            directoryListing,
-            detectedLookup,
-            linkError,
-          )}
-        >
-          {emailTokenFailure === "account_mismatch"
-            ? "Return to the account that requested this email"
-            : "Choose another account"}
-        </a>
+        <ClaimAccount
+          title="Once It’s Yours"
+          handle={activeHandle}
+          href={switchHref()}
+          note={emailTokenFailure === "account_mismatch"
+            ? "Use the account that asked for this email."
+            : undefined}
+          listing={directoryListing}
+        />
+        <ClaimButton pending="Checking your link…">Claim This Host</ClaimButton>
       </form>
     );
   }
   if (state === "email-sent" && emailSent) {
     return (
-      <form method="POST" class="host-claim-form" data-submit-once="true">
-        {error && (
-          <p
-            class="profile-form-status profile-form-status--error"
-            role="alert"
-          >
-            {error}
-          </p>
-        )}
-        <div class="host-claim-panel host-claim-panel-ok" role="status">
-          <p class="host-claim-panel-title">
-            Check {emailSent.maskedEmail}
-          </p>
-          <p class="text-body">
-            Open the verification link in the email to continue. It expires at
-            {" "}
-            <strong>{formatClaimTime(emailSent.expiresAt)}</strong>.
-          </p>
-        </div>
-        <DirectoryListingChoice checked={directoryListing} />
-        <div class="host-claim-inline-actions">
-          <button
-            type="submit"
-            name="action"
-            value="request_dns"
-            class="text-link-button"
-            data-pending-label="Preparing DNS record…"
-          >
-            <span data-submit-once-label>Use DNS instead</span>
-          </button>
-        </div>
-        <p id="host-email-resend-help" class="host-claim-expiry">
-          The verification link is bound to this signed-in account. If it
-          doesn’t arrive, wait one minute before requesting another.
+      <>
+        <dl class="list claim-facts">
+          <ClaimFact label="Sent To" value={emailSent.maskedEmail} />
+          <ClaimFact
+            label="Works Until"
+            value={formatClaimTime(emailSent.expiresAt)}
+          />
+        </dl>
+        <p class="list-note">
+          The link only works for the account below. If nothing arrives, wait a
+          minute, then go back and send another.
         </p>
-        <a
-          class="text-link-button"
-          href={claimPathForContext(
-            host.host,
-            linkContext,
-            directoryListing,
-            detectedLookup,
-            linkError,
-          )}
-        >
-          Back to verification choices
-        </a>
         {emailSent.previewUrl && (
-          <a class="text-link-button" href={emailSent.previewUrl}>
-            Open local email preview
-          </a>
+          <div class="list claim-preview">
+            <a class="cell cell-go" href={emailSent.previewUrl}>
+              <span class="cell-main">Open Local Email Preview</span>
+            </a>
+          </div>
         )}
-        <a
-          class="text-link-button"
-          href={switchAccountHref(
-            host,
-            linkContext,
-            directoryListing,
-            detectedLookup,
-            linkError,
-          )}
-        >
-          Choose another account
-        </a>
-      </form>
+        <ClaimAccount
+          title="Who Will Manage It"
+          handle={activeHandle}
+          href={switchHref()}
+        />
+        <form method="POST" data-submit-once="true">
+          <ListingChoiceSoFar on={directoryListing} />
+          <ClaimButton
+            action="request_dns"
+            pending="Getting your record…"
+            silver
+          >
+            Use DNS Instead
+          </ClaimButton>
+        </form>
+      </>
     );
   }
   if (state === "dns" && dnsToken && dnsChallenge) {
     return (
-      <form method="POST" class="host-claim-form" data-submit-once="true">
+      <form method="POST" data-submit-once="true">
         <input type="hidden" name="action" value="verify_dns" />
         <input type="hidden" name="dns_token" value={dnsToken} />
-        {error && (
-          <p
-            class="profile-form-status profile-form-status--error"
-            role="alert"
-          >
-            {error}
-          </p>
-        )}
-        <DnsRecordPanel
-          challenge={dnsChallenge}
-          description="Add the exact record below with your DNS provider, then verify it once DNS updates."
+        <DnsRecord challenge={dnsChallenge} />
+        <ClaimAccount
+          title={firstClaim ? "Once It’s Yours" : "Who Will Manage It"}
+          handle={activeHandle}
+          href={switchHref(dnsToken, transferContext)}
+          note={dnsFailure === "account_mismatch"
+            ? "Use the account that started this."
+            : undefined}
+          listing={firstClaim ? directoryListing : undefined}
         />
-        {!transferContext && !claim && (
-          <DirectoryListingChoice checked={directoryListing} />
-        )}
-        <button
-          type="submit"
-          class="directory-register-button"
-          data-pending-label="Verifying DNS…"
-        >
-          <span data-submit-once-label>
-            {transferContext
-              ? "Verify DNS and change manager"
-              : repairingClaim
-              ? "Verify DNS and restore management"
-              : emailClaimDnsPurpose === "recover"
-              ? "Verify DNS and start recovery"
-              : emailClaimDnsPurpose === "strengthen"
-              ? "Verify DNS to strengthen ownership"
-              : "Verify DNS and claim host"}
-          </span>
-        </button>
-        <a
-          class="text-link-button"
-          href={switchAccountHref(
-            host,
-            linkContext,
-            directoryListing,
-            detectedLookup,
-            linkError,
-            transferContext,
-            dnsToken,
-          )}
-        >
-          {dnsFailure === "account_mismatch"
-            ? "Return to the account that started verification"
-            : "Choose another account"}
-        </a>
+        <ClaimButton pending="Checking DNS…">
+          {transferContext
+            ? "Verify and Change Manager"
+            : repairingClaim
+            ? "Verify and Restore Access"
+            : emailClaimDnsPurpose === "recover"
+            ? "Verify and Start Recovery"
+            : emailClaimDnsPurpose === "strengthen"
+            ? "Verify with DNS"
+            : "Verify and Claim"}
+        </ClaimButton>
       </form>
     );
   }
   if (state === "verification") {
+    const choosing = firstClaim && contactMethod.status !== "not-offered";
     return (
-      <form method="POST" class="host-claim-form" data-submit-once="true">
-        {error && (
-          <p
-            class="profile-form-status profile-form-status--error"
-            role="alert"
-          >
-            {error}
-          </p>
-        )}
-        <fieldset class="host-claim-methods">
-          <legend>
-            {transferContext
-              ? "Change the managing account"
-              : repairingClaim
-              ? "Restore verified management"
-              : recoveringEmailClaim
-              ? "Recover the managing account"
-              : "Verify host ownership"}
-          </legend>
-          <p class="text-body">
-            {transferContext
-              ? `The existing manager remains in control until this account proves control of ${host.host} with DNS.`
-              : repairingClaim
-              ? `Use DNS to restore verified management of ${host.host}.`
-              : recoveringEmailClaim
-              ? `Use DNS to prove current control of ${host.host}. The existing manager remains in control during a 48-hour review period.`
-              : `Choose how to verify that you operate ${host.host}.`}
-          </p>
-          <p class="text-body">
-            Managing account:{" "}
-            <strong>
-              <AtmosphereHandle handle={activeHandle} />
-            </strong>
-          </p>
-          <div class="host-claim-method-grid">
-            <section class="host-claim-method host-claim-method--recommended">
-              <div class="host-claim-method-heading">
-                <h2 class="host-claim-method-title">DNS record</h2>
-                <span class="host-claim-method-badge">Recommended</span>
+      <form method="POST" data-submit-once="true">
+        {firstClaim && <ListingChoiceSoFar on={directoryListing} />}
+        {choosing
+          ? (
+            <fieldset class="claim-ways">
+              <legend class="list-title">How Will You Prove It?</legend>
+              <div class="list">
+                <label class="cell">
+                  <span class="cell-main">
+                    DNS Record
+                    <small>
+                      Recommended. Add a short record to your domain.
+                    </small>
+                  </span>
+                  <input
+                    type="radio"
+                    name="action"
+                    value="request_dns"
+                    checked
+                  />
+                </label>
+                <ContactEmailWay
+                  contactMethod={contactMethod}
+                  retryHref={claimPathForContext(
+                    host.host,
+                    directoryListing,
+                    detectedLookup,
+                  )}
+                />
               </div>
-              <p class="text-body">
-                Add a temporary TXT record. DNS is always available and is
-                required for managing-account changes and recovery.
+              <p class="list-note">
+                You’ll still need DNS to change who manages this host, or to
+                recover it.
               </p>
-              <button
-                type="submit"
-                name="action"
-                value="request_dns"
-                class="directory-register-button"
-                data-pending-label="Preparing DNS record…"
-              >
-                <span data-submit-once-label>Show DNS record</span>
-              </button>
-            </section>
-            {!transferContext && !repairingClaim && !claim &&
-              contactMethod.status !== "not-offered" && (
-              <ContactEmailMethodCard
-                contactMethod={contactMethod}
-                retryHref={claimPathForContext(
-                  host.host,
-                  linkContext,
-                  directoryListing,
-                  detectedLookup,
-                  linkError,
-                )}
-              />
-            )}
-          </div>
-        </fieldset>
-        {!transferContext && !claim && (
-          <DirectoryListingChoice checked={directoryListing} />
-        )}
-        <a
-          class="text-link-button"
-          href={switchAccountHref(
-            host,
-            linkContext,
-            directoryListing,
-            detectedLookup,
-            linkError,
-            transferContext,
+            </fieldset>
+          )
+          : <input type="hidden" name="action" value="request_dns" />}
+        <ClaimAccount
+          title="Who Will Manage It"
+          handle={activeHandle}
+          href={switchHref(
             dnsFailure === "account_mismatch" ? dnsToken : null,
+            transferContext,
           )}
-        >
-          {emailTokenFailure === "account_mismatch"
-            ? "Return to the account that requested this email"
-            : "Choose another account"}
-        </a>
+          note={emailTokenFailure === "account_mismatch"
+            ? "Use the account that asked for this email."
+            : dnsFailure === "account_mismatch"
+            ? "Use the account that started this."
+            : undefined}
+        />
+        <ClaimButton pending="One moment…">
+          {choosing ? "Continue" : "Show DNS Record"}
+        </ClaimButton>
       </form>
     );
   }
   if (state === "not-authorized") {
-    if (!authority?.did) {
-      return (
-        <div class="host-claim-panel">
-          {error && (
-            <p
-              class="profile-form-status profile-form-status--error"
-              role="alert"
-            >
-              {error}
-            </p>
-          )}
-          <p class="host-claim-panel-title">
-            Operator verification unavailable
-          </p>
-          <p class="text-body">
-            This site could not verify the account currently recorded as this
-            host’s operator. Nothing has been changed; try again later.
-          </p>
-        </div>
-      );
-    }
+    if (!authority?.did) return null;
     return (
-      <div class="host-claim-panel">
-        {error && (
-          <p
-            class="profile-form-status profile-form-status--error"
-            role="alert"
-          >
-            {error}
-          </p>
-        )}
-        <p class="host-claim-panel-title">
-          Operator account required
+      <>
+        <dl class="list claim-facts">
+          <ClaimFact label="Belongs To" value={`@${authority.handle}`} />
+          <ClaimFact label="Logged in As" value={`@${activeHandle}`} />
+        </dl>
+        <p class="list-note">
+          If those are the same account, its ownership record needs a repair
+          before you can make changes.
         </p>
-        <p class="text-body">
-          You are currently signed in as{" "}
-          <AtmosphereHandle handle={activeHandle} />. This host is pinned to
-          {" "}
-          <AtmosphereHandle handle={authority.handle} />. If that is already
-          this account, its stored ownership record needs repair before changes
-          can be made.
-        </p>
-        <a
-          class="directory-register-button host-claim-secondary-action"
-          href={switchAccountHref(
-            host,
-            linkContext,
-            directoryListing,
-            detectedLookup,
-            linkError,
-          )}
-        >
-          <span class="directory-register-button-icon" aria-hidden="true">
-            +
-          </span>
-          <span>Use another account</span>
-        </a>
-      </div>
+        <a class="gel gel-block" href={switchHref()}>Use Another Account</a>
+      </>
     );
   }
-  return (
-    <div class="host-claim-panel">
-      {error && (
-        <p
-          class="profile-form-status profile-form-status--error"
-          role="alert"
-        >
-          {error}
-        </p>
-      )}
-      <p class="host-claim-panel-title">DNS verification required</p>
-      <p class="text-body">
-        Verify the host with a temporary DNS TXT record. This host cannot use
-        automatic identity or its PDS-published contact email for this claim.
-      </p>
-      {linkContext && (
-        <a
-          class="directory-register-button host-claim-secondary-action"
-          href={switchAccountHref(
-            host,
-            linkContext,
-            directoryListing,
-            detectedLookup,
-            linkError,
-          )}
-        >
-          <span>Use the host operator account</span>
-        </a>
-      )}
-    </div>
-  );
+  return null;
 }
 
-function DnsRecordPanel(
-  {
-    challenge,
-    description,
-  }: {
-    challenge: Extract<InspectedHostDnsChallengeResult, { ok: true }>;
-    description: string;
+/** Who ends up in charge, and whether people can find the host. */
+function ClaimAccount(
+  { title, handle, href, note, listing }: {
+    title: string;
+    handle: string | null;
+    href: string;
+    note?: string;
+    listing?: boolean;
   },
 ) {
   return (
-    <div class="host-claim-panel host-claim-panel-ok">
-      <p class="host-claim-panel-title">Add this DNS TXT record</p>
-      <p class="text-body">{description}</p>
-      <dl class="host-claim-detected-summary">
-        <div>
+    <>
+      <h2 class="list-title">{title}</h2>
+      <div class="list">
+        <a class="cell cell-go claim-account" href={href}>
+          <span class="cell-main">
+            @{handle}
+            {(note || listing !== undefined) && (
+              <small>{note ?? "Will manage this host."}</small>
+            )}
+          </span>
+          <span class="cell-value">Change</span>
+        </a>
+        {listing !== undefined && (
+          <label class="cell">
+            <span class="cell-main">
+              Show in the Directory
+              <small>
+                Anyone can find it under Hosts. You can change this later.
+              </small>
+            </span>
+            <input
+              type="checkbox"
+              name="directory_listing"
+              value="1"
+              checked={listing}
+            />
+            <Switch />
+          </label>
+        )}
+      </div>
+      {listing !== undefined && (
+        <input type="hidden" name="directory_listing_setting" value="1" />
+      )}
+    </>
+  );
+}
+
+/** Earlier screens carry the directory choice along. The last one, where the
+ * claim happens, shows the switch. */
+function ListingChoiceSoFar({ on }: { on: boolean }) {
+  return (
+    <>
+      <input type="hidden" name="directory_listing_setting" value="1" />
+      {on && <input type="hidden" name="directory_listing" value="1" />}
+    </>
+  );
+}
+
+function ClaimButton(
+  { action, pending, silver, children }: {
+    action?: string;
+    pending: string;
+    silver?: boolean;
+    children: ComponentChildren;
+  },
+) {
+  return (
+    <button
+      type="submit"
+      name={action && "action"}
+      value={action}
+      class={`gel gel-block${silver ? " gel-silver" : ""}`}
+      data-pending-label={pending}
+    >
+      <span data-submit-once-label>{children}</span>
+    </button>
+  );
+}
+
+function DnsRecord(
+  { challenge }: {
+    challenge: Extract<InspectedHostDnsChallengeResult, { ok: true }>;
+  },
+) {
+  return (
+    <>
+      <h2 class="list-title">Add This Record</h2>
+      <dl class="list claim-record notranslate">
+        <div class="cell">
           <dt>Type</dt>
           <dd>
             <code>TXT</code>
           </dd>
         </div>
-        <div>
+        <div class="cell">
           <dt>Name</dt>
-          <dd class="host-claim-dns-field">
+          <dd>
             <code>{challenge.recordName}</code>
             <CopyTextButton
               text={challenge.recordName}
               ariaLabel="Copy DNS record name"
               copiedAriaLabel="DNS record name copied"
-              className="host-claim-copy-button"
+              className="gel gel-silver gel-sm"
             />
           </dd>
         </div>
-        <div>
+        <div class="cell">
           <dt>Value</dt>
-          <dd class="host-claim-dns-field">
+          <dd>
             <code>{challenge.recordValue}</code>
             <CopyTextButton
               text={challenge.recordValue}
               ariaLabel="Copy DNS record value"
               copiedAriaLabel="DNS record value copied"
-              className="host-claim-copy-button"
+              className="gel gel-silver gel-sm"
             />
           </dd>
         </div>
       </dl>
-    </div>
+      <p class="list-note">
+        Add it where you manage your domain’s DNS, give it a few minutes, then
+        verify. It’s good until{" "}
+        {formatClaimTime(challenge.expiresAt)}, and you can remove it
+        afterwards.
+      </p>
+    </>
   );
 }
 
-export function hostClaimIntroCopy(
-  input: {
-    state: ClaimState;
-    linkAppName?: string | null;
-    transferring?: boolean;
-    claimProofMethod?: HostClaimProofMethod | null;
-    emailClaimDnsPurpose?: HostClaimDnsPurpose;
-    host?: string;
-  },
-): string {
-  if (input.state === "claimed-by-you") {
-    return input.linkAppName
-      ? `This account already manages this host. You can connect it to ${input.linkAppName} below.`
-      : "This account already manages this host. Open management to update its public profile and settings.";
-  }
-  if (input.state === "claimed-by-other") {
-    return "This host already has a verified managing account.";
-  }
-  if (input.state === "not-authorized") {
-    return "This host has an existing claim that this account cannot use.";
-  }
-  if (input.state === "recovery-pending") {
-    return "DNS control is verified. The current manager remains in control during a 48-hour review period.";
-  }
-  if (input.state === "recovery-ready") {
-    return "The DNS recovery review period has ended. Complete a fresh DNS check to finish changing the managing account.";
-  }
-  if (input.transferring) {
-    return "The new managing account must prove control of this host with DNS before anything changes.";
-  }
-  if (input.emailClaimDnsPurpose === "recover") {
-    return "Use DNS to prove current control. The existing manager stays in control during the 48-hour review period.";
-  }
-  if (input.emailClaimDnsPurpose === "strengthen") {
-    return "Strengthen this email-verified claim with DNS ownership proof.";
-  }
-  if (input.state === "ready") {
-    if (input.claimProofMethod === "atproto_handle") {
-      const domain = input.host ?? "this host domain";
-      return input.linkAppName
-        ? `Your verified handle exactly matches ${domain}. Claim it to connect it to ${input.linkAppName}.`
-        : `Your verified handle exactly matches ${domain}, so no additional verification is needed.`;
-    }
-    return input.linkAppName
-      ? `This local .test fixture uses the development claim path and then connects it to ${input.linkAppName}.`
-      : "This local .test fixture uses the development claim path. Once claimed, this Atmosphere account can manage its public profile and images.";
-  }
-  if (input.state === "email-token") {
-    return "The contact email link is valid. Confirm the managing account to complete the claim.";
-  }
-  if (input.state === "email-sent") {
-    return "A verification link was sent to the contact email published by this PDS.";
-  }
-  if (input.linkAppName) {
-    return `Verify control of this host, then connect it to ${input.linkAppName}.`;
-  }
-  return "Verify that you operate this host. Once claimed, this Atmosphere account can manage its public profile and images.";
-}
-
-function ContactEmailMethodCard(
-  {
-    contactMethod,
-    retryHref,
-  }: {
+/** The second way to prove it: a link to the address the server itself lists. */
+function ContactEmailWay(
+  { contactMethod, retryHref }: {
     contactMethod: HostContactMethodState;
     retryHref: string;
   },
 ) {
-  if (contactMethod.status === "available") {
-    const enabled = contactMethod.deliveryConfigured;
+  if (
+    contactMethod.status === "available" && contactMethod.deliveryConfigured
+  ) {
     return (
-      <section
-        class={`host-claim-method${
-          enabled ? "" : " host-claim-method--unavailable"
-        }`}
-        aria-labelledby="host-contact-email-method"
-      >
-        <div class="host-claim-method-heading">
-          <h2
-            id="host-contact-email-method"
-            class="host-claim-method-title"
-          >
-            Contact email
-          </h2>
-          {!enabled && <span class="host-claim-method-badge">Unavailable</span>}
-        </div>
-        <p class="text-body">
-          Send a verification link to{" "}
-          {contactMethod.maskedEmail}, as published by this PDS.
-        </p>
-        {enabled
-          ? (
-            <button
-              type="submit"
-              name="action"
-              value="request_contact_email"
-              class="directory-register-button"
-              data-pending-label="Sending email…"
-            >
-              <span data-submit-once-label>Send verification email</span>
-            </button>
-          )
-          : (
-            <p class="host-claim-method-unavailable-copy" role="status">
-              Email verification is temporarily unavailable. Use DNS, or try
-              again later.
-            </p>
-          )}
-      </section>
-    );
-  }
-  if (contactMethod.status === "lookup-error") {
-    return (
-      <section
-        class="host-claim-method host-claim-method--unavailable"
-        aria-labelledby="host-contact-email-method"
-      >
-        <div class="host-claim-method-heading">
-          <h2
-            id="host-contact-email-method"
-            class="host-claim-method-title"
-          >
-            Contact email
-          </h2>
-          <span class="host-claim-method-badge">Check failed</span>
-        </div>
-        <p class="host-claim-method-unavailable-copy" role="status">
-          We couldn’t check the PDS contact email. Try again, or use DNS.
-        </p>
-        <a class="text-link-button" href={retryHref}>
-          Check again
-        </a>
-      </section>
-    );
-  }
-  if (contactMethod.status === "retry") {
-    return (
-      <section
-        class="host-claim-method host-claim-method--unavailable"
-        aria-labelledby="host-contact-email-method"
-      >
-        <div class="host-claim-method-heading">
-          <h2 id="host-contact-email-method" class="host-claim-method-title">
-            Contact email
-          </h2>
-          <span class="host-claim-method-badge">Try later</span>
-        </div>
-        <p class="host-claim-method-unavailable-copy" role="status">
-          Email verification isn’t available for this attempt. Use DNS, or try
-          again later.
-        </p>
-        <a class="text-link-button" href={retryHref}>
-          Check again
-        </a>
-      </section>
+      <label class="cell">
+        <span class="cell-main">
+          Contact Email
+          <small>
+            We’ll send a link to{" "}
+            {contactMethod.maskedEmail}, the address this host lists.
+          </small>
+        </span>
+        <input type="radio" name="action" value="request_contact_email" />
+      </label>
     );
   }
   return (
-    <section
-      class="host-claim-method host-claim-method--unavailable"
-      aria-labelledby="host-contact-email-method"
-    >
-      <div class="host-claim-method-heading">
-        <h2 id="host-contact-email-method" class="host-claim-method-title">
-          Contact email
-        </h2>
-        <span class="host-claim-method-badge">Unavailable</span>
-      </div>
-      <p class="host-claim-method-unavailable-copy" role="status">
-        This PDS doesn’t publish a contact email. Add one in the PDS settings,
-        then check again. DNS remains available.
-      </p>
-      <a class="text-link-button" href={retryHref}>
-        Check again
-      </a>
-    </section>
+    <div class="cell claim-way-off" role="status">
+      <span class="cell-main">
+        Contact Email
+        <small>
+          {contactMethod.status === "available"
+            ? "We can’t send email right now. Use DNS, or try again later."
+            : contactMethod.status === "lookup-error"
+            ? "We couldn’t look up this host’s email address. Use DNS, or check again."
+            : contactMethod.status === "retry"
+            ? "Email isn’t available just now. Use DNS, or check again later."
+            : "This host doesn’t list an email address. Add one in its server settings, then check again."}
+        </small>
+      </span>
+      {contactMethod.status !== "available" && (
+        <a class="gel gel-silver gel-sm" href={retryHref}>Check Again</a>
+      )}
+    </div>
   );
 }
 
@@ -2474,10 +1953,8 @@ function normalizeClaimCookieHost(value: string): string | null {
 
 function claimPathForContext(
   host: string,
-  linkContext: HostClaimLinkContext | null,
   directoryListing = true,
   detectedLookup = false,
-  linkError = false,
   transferContext: ResolvedHostOwnerTransferContext | null = null,
   dnsToken: string | null = null,
 ): string {
@@ -2485,37 +1962,23 @@ function claimPathForContext(
   const search = new URLSearchParams({
     publish: directoryListing ? "1" : "0",
   });
-  if (linkContext) {
-    search.set("link_intent", linkContext.intentToken);
-  }
   if (transferContext) search.set("transfer_intent", transferContext.token);
   if (dnsToken) search.set("dns_token", dnsToken);
   if (detectedLookup) search.set("from", "detected");
-  if (linkError) search.set("linkError", "1");
   return `${path}?${search}`;
-}
-
-export function hostClaimExpiredLinkContinuationPathForTest(
-  host: string,
-): string {
-  return claimPathForContext(host, null, true, false, true);
 }
 
 function switchAccountHref(
   host: Pick<AccountHost, "host" | "displayName">,
-  linkContext: HostClaimLinkContext | null,
   directoryListing: boolean,
   detectedLookup: boolean,
-  linkError: boolean,
   transferContext: ResolvedHostOwnerTransferContext | null = null,
   dnsToken: string | null = null,
 ): string {
   const next = claimPathForContext(
     host.host,
-    linkContext,
     directoryListing,
     detectedLookup,
-    linkError,
     transferContext,
     dnsToken,
   );
@@ -2581,100 +2044,40 @@ function readDirectoryListingSelection(
   return form.get("directory_listing") === "1";
 }
 
-function DirectoryListingChoice({ checked }: { checked: boolean }) {
+function ClaimTechnicalDetails({ host }: { host: AccountHost }) {
   return (
-    <label class="profile-form-toggle host-claim-listing-choice">
-      <input type="hidden" name="directory_listing_setting" value="1" />
-      <input
-        type="checkbox"
-        name="directory_listing"
-        value="1"
-        checked={checked}
-      />
-      <span class="profile-form-toggle-body">
-        <span class="profile-form-toggle-label">
-          List this PDS in the public Hosts directory
-        </span>
-        <span class="profile-form-toggle-hint">
-          This explicit choice overrides automatic personal-PDS filtering after
-          ownership is verified. You can turn it off later.
-        </span>
-      </span>
-    </label>
-  );
-}
-
-function DetectedHostSummary({ host }: { host: AccountHost }) {
-  return (
-    <section class="host-claim-detected-summary" aria-label="Detected PDS data">
-      <p class="host-claim-panel-title">Detected from relay activity</p>
-      <dl>
-        <div>
-          <dt>PDS domain</dt>
-          <dd>{host.host}</dd>
-        </div>
+    <details class="list more">
+      <summary class="cell">Technical Details</summary>
+      <dl class="claim-facts">
+        <ClaimFact label="Domain" value={breakAtDots(host.host)} />
         {host.serviceEndpoint && (
-          <div>
-            <dt>Service endpoint</dt>
-            <dd>{host.serviceEndpoint}</dd>
-          </div>
+          <ClaimFact
+            label="Server"
+            value={breakAtDots(host.serviceEndpoint)}
+          />
         )}
-        <div>
-          <dt>Observed accounts</dt>
-          <dd>{host.observedAccountCount.toLocaleString()}</dd>
-        </div>
-        <div>
-          <dt>Automatic classification</dt>
-          <dd>
-            {host.publicIntentStatus === "detected"
-              ? "Public host signals detected"
-              : "No public-host signal detected"}
-          </dd>
-        </div>
+        <ClaimFact
+          label="Accounts Seen"
+          value={new Intl.NumberFormat("en").format(host.observedAccountCount)}
+        />
+        <ClaimFact
+          label="Relay Activity"
+          value={host.publicIntentStatus === "detected"
+            ? "Looks like a public host"
+            : "No sign of a public host"}
+        />
       </dl>
-    </section>
+    </details>
   );
 }
 
-async function loadLinkContext(
-  url: URL,
-  expectedHost: string,
-): Promise<HostClaimLinkContext | "expired" | null | Response> {
-  const token = url.searchParams.get("link_intent")?.trim();
-  if (!token) return null;
-  const resolved = await resolveBoundAppHostLinkIntent(token, expectedHost);
-  if (!resolved.ok) {
-    if (resolved.reason === "expired") {
-      const inspected = await inspectExpiredBoundAppHostLinkIntent(
-        token,
-        expectedHost,
-      );
-      if (inspected.ok) return "expired";
-      return new Response(appHostLinkIntentErrorMessage(inspected.reason), {
-        status: 400,
-        headers: { "cache-control": "no-store" },
-      });
-    }
-    return new Response(appHostLinkIntentErrorMessage(resolved.reason), {
-      status: 400,
-      headers: { "cache-control": "no-store" },
-    });
-  }
-  return linkContextFromResolvedIntent(resolved.value);
-}
-
-function linkContextFromResolvedIntent(
-  value: ResolvedAppHostLinkIntent<BoundAppHostLinkIntent>,
-): HostClaimLinkContext {
-  return {
-    app: value.app,
-    relationship: value.intent.relationship,
-    appOwnerDid: value.intent.appOwnerDid,
-    intentToken: value.token,
-    intent: value.intent,
-  };
-}
-
-function detectedClaimHref(linkContext: HostClaimLinkContext | null): string {
-  return linkContext ? "/account/apps-hosts" : "/hosts/claim";
+function ClaimFact(
+  { label, value }: { label: string; value: ComponentChildren },
+) {
+  return (
+    <div class="cell">
+      <dt class="cell-main">{label}</dt>
+      <dd class="cell-value">{value}</dd>
+    </div>
+  );
 }

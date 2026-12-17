@@ -2,22 +2,24 @@ import { assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
 import {
   hostClaimAuthorizationHref,
   hostClaimDnsRequestAllowed,
-  hostClaimExpiredLinkContinuationPathForTest,
   hostClaimFailureStatus,
   hostClaimIntroCopy,
   hostClaimManageLocation,
 } from "./[host]/claim.tsx";
-import { hostAuthorizationHref } from "./[host]/manage/apps.tsx";
 import {
+  foundSignupUrl,
   managedHostAuthorizationHref,
   managedHostSaveLocation,
   managedHostServiceEndpoint,
   managedHostTransferAuthorizationHref,
   managedHostTransferNextHref,
+  valuesFromForm,
 } from "./[host]/manage.tsx";
 import { detectedHostClaimAuthorizationHref } from "./claim.tsx";
 import { hostRegistrationAuthorizationHref } from "./register.tsx";
 import { hostProfileResumePath } from "../../lib/host-profile-resume.ts";
+import { HOST_CATALOG } from "../../lib/host-catalog.ts";
+import type { AccountHost } from "../../lib/account-hosts.ts";
 import {
   hostClaimActionAvailable,
   hostDnsRecoveryActionAvailable,
@@ -44,6 +46,29 @@ Deno.test("managed host endpoints come from the listed PDS, not its manager", ()
     }),
     "https://bsky.social",
   );
+});
+
+Deno.test("a sign-up page we found is offered, never saved by another form", () => {
+  const [name, entry] = Object.entries(HOST_CATALOG).find(([, entry]) =>
+    entry.signupUrl
+  )!;
+  const host = { host: name, displayName: "Example", signupUrl: null };
+  assertEquals(foundSignupUrl(host), entry.signupUrl);
+  assertEquals(
+    foundSignupUrl({ ...host, signupUrl: "https://example.com/join" }),
+    null,
+  );
+  assertEquals(
+    foundSignupUrl({ host: "unknown.example", signupUrl: null }),
+    null,
+  );
+
+  // Saving the name mustn't publish our guess along with it.
+  const form = new FormData();
+  form.set("displayName", "New Name");
+  const values = valuesFromForm(form, host as unknown as AccountHost);
+  assertEquals(values.displayName, "New Name");
+  assertEquals(values.signupUrl, "");
 });
 
 Deno.test("host management saves return to the same settings section", () => {
@@ -234,7 +259,7 @@ Deno.test("email-derived owners can strengthen or recover ownership with DNS", (
 Deno.test("host claim intro copy follows the current ownership state", () => {
   assertEquals(
     hostClaimIntroCopy({ state: "ready" }),
-    "This local .test fixture uses the development claim path. Once claimed, this Atmosphere account can manage its public profile and images.",
+    "This is a local .test host, so there’s nothing to prove.",
   );
   assertEquals(
     hostClaimIntroCopy({
@@ -242,36 +267,33 @@ Deno.test("host claim intro copy follows the current ownership state", () => {
       claimProofMethod: "atproto_handle",
       host: HOST.host,
     }),
-    "Your verified handle exactly matches pds.example.social, so no additional verification is needed.",
+    "Your handle is pds.example.social, so there’s nothing more to prove.",
   );
   assertEquals(
     hostClaimIntroCopy({ state: "claimed-by-other" }),
-    "This host already has a verified managing account.",
+    "Someone already manages this host.",
   );
   assertEquals(
-    hostClaimIntroCopy({
-      state: "claimed-by-you",
-      linkAppName: "Field Notes",
-    }),
-    "This account already manages this host. You can connect it to Field Notes below.",
+    hostClaimIntroCopy({ state: "claimed-by-you" }),
+    "You manage this host. You can change its details at any time.",
   );
   assertEquals(
     hostClaimIntroCopy({ state: "verification", transferring: true }),
-    "The new managing account must prove control of this host with DNS before anything changes.",
+    "Prove that you control this domain, and this account takes over. Until then, nothing changes.",
   );
   assertEquals(
     hostClaimIntroCopy({
       state: "dns",
       emailClaimDnsPurpose: "recover",
     }),
-    "Use DNS to prove current control. The existing manager stays in control during the 48-hour review period.",
+    "If you control this domain, you can take over with DNS. The current manager stays in charge during a 48-hour review, then you finish with one more record.",
   );
   assertEquals(
     hostClaimIntroCopy({
       state: "dns",
       emailClaimDnsPurpose: "strengthen",
     }),
-    "Strengthen this email-verified claim with DNS ownership proof.",
+    "You claimed this host by email. A DNS record is stronger proof that it’s yours.",
   );
 });
 
@@ -314,69 +336,27 @@ Deno.test("detected host claim preserves its lookup deep link", () => {
   });
 });
 
-Deno.test("an app-owned detected-host selector authenticates the app before account switching", () => {
-  const source = new URL(
-    "https://atmosphereaccount.com/hosts/claim?link_intent=signed-selector&domain=pds.example.social",
-  );
-  assertAuthorizationHref(
-    detectedHostClaimAuthorizationHref(source, {
-      app: { name: "Field Notes" },
-    }),
-    {
-      next:
-        "/hosts/claim?link_intent=signed-selector&domain=pds.example.social",
-      action: "relationship_confirm",
-      name: "Field Notes",
-      capabilities: ["identity"],
-    },
-  );
-
-  const boundHostStep = new URL(
-    "https://atmosphereaccount.com/hosts/pds.example.social/claim?link_intent=signed-bound-intent&from=detected",
-  );
-  assertAuthorizationHref(hostClaimAuthorizationHref(HOST, boundHostStep), {
-    next:
-      "/hosts/pds.example.social/claim?link_intent=signed-bound-intent&from=detected",
-    action: "host_claim",
-    name: "Example PDS",
-    capabilities: ["host", "media"],
-  });
-});
-
-Deno.test("an expired app link never outlives or blocks DNS host ownership", () => {
-  const continuation = hostClaimExpiredLinkContinuationPathForTest(HOST.host);
+Deno.test("DNS claims and manager changes show DNS completion copy", () => {
   assertEquals(
-    continuation,
-    "/hosts/pds.example.social/claim?publish=1&linkError=1",
-  );
-  assertAuthorizationHref(
-    hostClaimAuthorizationHref(
-      HOST,
-      new URL(continuation, "https://atmosphereaccount.com"),
-    ),
-    {
-      next: continuation,
-      action: "host_claim",
-      name: "Example PDS",
-      capabilities: ["host", "media"],
-    },
+    hostClaimManageLocation(HOST.host, false),
+    "/hosts/pds.example.social/manage?claimed=1&dns=1",
   );
   assertEquals(
-    hostClaimManageLocation(HOST.host, false, true),
-    "/hosts/pds.example.social/manage?claimed=1&dns=1&linkError=1",
+    hostClaimManageLocation(HOST.host, true),
+    "/hosts/pds.example.social/manage?transferred=1&dns=1",
   );
 });
 
 Deno.test("identity-proved claims do not show DNS completion copy", () => {
   assertEquals(
-    hostClaimManageLocation(HOST.host, false, false, false),
+    hostClaimManageLocation(HOST.host, false, false),
     "/hosts/pds.example.social/manage?claimed=1",
   );
 });
 
 Deno.test("email-derived claims get a DNS-strengthening completion state", () => {
   assertEquals(
-    hostClaimManageLocation(HOST.host, false, false, true, true),
+    hostClaimManageLocation(HOST.host, false, true, true),
     "/hosts/pds.example.social/manage?strengthened=1&dns=1",
   );
 });
@@ -385,30 +365,20 @@ Deno.test("host management authorization preserves deep links", () => {
   assertAuthorizationHref(
     managedHostAuthorizationHref(
       HOST,
-      "/hosts/pds.example.social/manage?linked=1&tab=routes",
+      "/hosts/pds.example.social/manage?claimed=1&tab=routes",
     ),
     {
-      next: "/hosts/pds.example.social/manage?linked=1&tab=routes",
+      next: "/hosts/pds.example.social/manage?claimed=1&tab=routes",
       action: "host_manage",
       name: "Example PDS",
       capabilities: ["host", "media"],
     },
   );
-
-  const appsUrl = new URL(
-    "https://atmosphereaccount.com/hosts/pds.example.social/manage/apps?saved=1",
-  );
-  assertAuthorizationHref(hostAuthorizationHref(HOST, appsUrl), {
-    next: "/hosts/pds.example.social/manage/apps?saved=1",
-    action: "host_manage",
-    name: "Example PDS",
-    capabilities: ["host", "media"],
-  });
 });
 
 Deno.test("host registration starts with the complete host and image job", () => {
   const source = new URL(
-    "https://atmosphereaccount.com/hosts/register?host=local-pds.test&link_intent=opaque",
+    "https://atmosphereaccount.com/hosts/register?host=local-pds.test",
   );
   assertAuthorizationHref(
     hostRegistrationAuthorizationHref(
@@ -417,7 +387,7 @@ Deno.test("host registration starts with the complete host and image job", () =>
       "Local PDS",
     ),
     {
-      next: "/hosts/register?host=local-pds.test&link_intent=opaque",
+      next: "/hosts/register?host=local-pds.test",
       action: "host_manage",
       name: "Local PDS",
       capabilities: ["host", "media"],

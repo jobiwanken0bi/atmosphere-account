@@ -32,7 +32,7 @@ Deno.test("registration guide explains how to create a login identity", () => {
   assertStringIncludes(entry.body, "Developer settings");
 });
 
-Deno.test("registration docs derive identity and allow verified host links", () => {
+Deno.test("registration docs derive identity and limit recommended hosts to the app's own", () => {
   const login = JSON.stringify(requiredPage("atmosphere-login"));
   const registration = JSON.stringify(requiredPage("register-app"));
 
@@ -40,9 +40,10 @@ Deno.test("registration docs derive identity and allow verified host links", () 
     login,
     "name, homepage, and logo from that identity",
   );
-  assertStringIncludes(login, "verified app-host relationship");
+  assertStringIncludes(login, "a joinable host managed by the same DID");
   assertStringIncludes(registration, "Edit this in Developer settings");
-  assertStringIncludes(registration, "verified app-host relationship");
+  assertStringIncludes(registration, "joinable and managed by the app DID");
+  assertEquals(`${login}${registration}`.includes("app-host"), false);
   assertEquals(
     registration.includes(
       "Create a development or production app registration with a name",

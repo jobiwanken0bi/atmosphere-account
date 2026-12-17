@@ -2,6 +2,7 @@ import Nav from "../../../components/Nav.tsx";
 import { asset } from "fresh/runtime";
 import Footer from "../../../components/Footer.tsx";
 import AtmosphereHandle from "../../../components/AtmosphereHandle.tsx";
+import CopyTextButton from "../../../islands/CopyTextButton.tsx";
 import { buildAccountMenuProps } from "../../../lib/account-menu-props.ts";
 import { loginPickerOriginForRequest } from "../../../lib/atmosphere-origins.ts";
 import {
@@ -144,148 +145,146 @@ return createAppSession(account);`;
     <div id="page-top">
       <div class="content-layer">
         <Nav account={account} />
-        <main
-          id="main-content"
-          class="signin-page-section login-example-section"
-        >
-          <div class="container signin-page-container">
-            <a href="/docs/atmosphere-login" class="text-link-button">
-              Back to docs
-            </a>
-
-            <div class="glass signin-page-card login-example-card login-example-app-card">
-              <div>
-                <p class="text-eyebrow">Example relying app</p>
-                <h1 class="host-claim-title">Login with Atmosphere</h1>
-                <p class="text-body host-claim-copy">
-                  This is the canonical copy-paste reference: the app asks Login
-                  with Atmosphere to choose an account, verifies the signed
-                  selection on callback, starts its own AT Protocol OAuth flow,
-                  then creates an app-owned signed-in session.
+        <main id="main-content" class="page page-screen">
+          <div class="screen acct-developer">
+            <div class="screen-bar">
+              <a href="/docs/atmosphere-login" class="back">Docs</a>
+              <span class="screen-title" aria-hidden="true">Example App</span>
+            </div>
+            <div class="screen-body">
+              <header class="screen-hero">
+                <span class="app-icon" aria-hidden="true">
+                  <img
+                    src="/app-icon.svg"
+                    alt=""
+                    width="80"
+                    height="80"
+                    decoding="async"
+                  />
+                </span>
+                <h1>Login with Atmosphere</h1>
+                <p>
+                  Reference app: pick an account, check the signed answer, then
+                  sign in with your own OAuth.
                 </p>
-              </div>
+              </header>
 
               {exampleSession && (
                 <div
-                  class={`login-example-result ${
-                    exampleSession.oauthMode === "dev_simulated"
-                      ? "login-example-result--dev"
-                      : "login-example-result--ok"
-                  }`}
+                  class={exampleSession.oauthMode === "dev_simulated"
+                    ? "notice"
+                    : "notice notice-good"}
+                  role="status"
+                  data-example-result
                 >
-                  <strong>
-                    {exampleSession.oauthMode === "dev_simulated"
-                      ? "Local dev account selected"
-                      : "Signed in to the example app as"}{" "}
-                    <AtmosphereHandle handle={exampleSession.handle} />
-                  </strong>
-                  {exampleSession.oauthMode === "dev_simulated"
-                    ? (
-                      <p>
-                        This fake `.test` account cannot complete real ATProto
-                        OAuth because its handle is not resolvable. The example
-                        app created a local simulated session so you can inspect
-                        the final UI state.
-                      </p>
-                    )
-                    : (
-                      <p>
-                        This is a separate demo app session. Atmosphere Account
-                        chose the account; the example app completed its own
-                        ATProto OAuth flow.
-                      </p>
-                    )}
+                  <div>
+                    <strong>
+                      {exampleSession.oauthMode === "dev_simulated"
+                        ? "Local dev account selected:"
+                        : "Signed in to the example app as"}{" "}
+                      <AtmosphereHandle handle={exampleSession.handle} />
+                    </strong>
+                    <p>
+                      {exampleSession.oauthMode === "dev_simulated"
+                        ? "This .test account isn’t real, so the app made a pretend session to show you the last step."
+                        : "The picker chose the account. This app then signed in by itself, with its own OAuth."}
+                    </p>
+                  </div>
                 </div>
               )}
 
-              <div class="login-example-app-grid">
-                <div class="login-example-demo-panel">
-                  <div class="login-example-demo-app">
-                    <img
-                      class="login-example-demo-app-avatar"
-                      src="/app-icon.svg"
-                      alt=""
-                      width="42"
-                      height="42"
-                      loading="lazy"
-                      decoding="async"
-                    />
-                    <div>
-                      <strong>Reference app</strong>
-                      <span>Local example using this deployment</span>
-                    </div>
-                  </div>
-                  <div class="login-example-button-stack">
-                    <button
-                      type="button"
-                      data-atmosphere-login
-                      data-atmosphere-origin={pickerOrigin}
-                      data-client-id={clientId}
-                      data-return-uri={returnUri}
-                      data-state={loginState}
-                      data-scope="atproto"
-                      data-app-name="Login with Atmosphere reference app"
-                      data-app-homepage={appHomepage}
-                    />
-                    <button
-                      type="button"
-                      data-atmosphere-login
-                      data-atmosphere-origin={pickerOrigin}
-                      data-client-id={clientId}
-                      data-return-uri={popupReturnUri}
-                      data-state={loginState}
-                      data-scope="atproto"
-                      data-app-name="Login with Atmosphere reference app"
-                      data-app-homepage={appHomepage}
-                      data-mode="popup"
-                      data-example-popup-button
-                    />
-                  </div>
-                  <p
-                    class="login-example-popup-status"
-                    data-example-popup-status
-                    aria-live="polite"
-                  >
-                    Popup mode keeps this page open and finishes through the
-                    same server-verified callback.
-                  </p>
-                  <p>
-                    The picker returns to the reference callback. When the token
-                    checks pass, the callback redirects into the app's ATProto
-                    OAuth start route.
-                  </p>
+              <h2 class="list-title">Try It</h2>
+              <div class="list">
+                <div class="cell acct-desk-row">
+                  <span class="cell-main">
+                    Redirect
+                    <small>Goes to the picker and back.</small>
+                  </span>
+                  <button
+                    type="button"
+                    data-atmosphere-login
+                    data-atmosphere-origin={pickerOrigin}
+                    data-client-id={clientId}
+                    data-return-uri={returnUri}
+                    data-state={loginState}
+                    data-scope="atproto"
+                    data-app-name="Login with Atmosphere reference app"
+                    data-app-homepage={appHomepage}
+                  />
                 </div>
+                <div class="cell acct-desk-row">
+                  <span class="cell-main">
+                    Popup
+                    <small>Keeps this page open.</small>
+                  </span>
+                  <button
+                    type="button"
+                    data-atmosphere-login
+                    data-atmosphere-origin={pickerOrigin}
+                    data-client-id={clientId}
+                    data-return-uri={popupReturnUri}
+                    data-state={loginState}
+                    data-scope="atproto"
+                    data-app-name="Login with Atmosphere reference app"
+                    data-app-homepage={appHomepage}
+                    data-mode="popup"
+                    data-example-popup-button
+                  />
+                </div>
+              </div>
+              <p class="list-note" data-example-popup-status aria-live="polite">
+                Both end at the same callback, where the answer is checked.
+              </p>
 
-                <div class="login-example-next-panel">
-                  <p class="text-eyebrow">After callback</p>
-                  <h2>Complete app-owned ATProto OAuth</h2>
-                  <p>
-                    The example uses the selected `handle` or `sub` DID as the
-                    login hint, exchanges the OAuth code on its own callback,
-                    and then shows the final signed-in app state.
-                  </p>
+              <h2 class="list-title">What Happens Next</h2>
+              <ol class="list">
+                <li class="cell">
+                  <span class="cell-main">
+                    The Answer Is Checked
+                    <small>
+                      The callback makes sure the token is signed, fresh and
+                      meant for this app.
+                    </small>
+                  </span>
+                </li>
+                <li class="cell">
+                  <span class="cell-main">
+                    The App Signs In
+                    <small>
+                      It starts its own OAuth, with the chosen account as the
+                      hint.
+                    </small>
+                  </span>
+                </li>
+                <li>
                   <a
-                    class="profile-form-button-secondary profile-form-button-secondary--lg"
+                    class="cell cell-go"
                     href="/examples/atmosphere-login/callback?inspect=1"
                   >
-                    View verifier page
+                    <span class="cell-main">See the Callback Page</span>
                   </a>
+                </li>
+                <li>
                   <a
-                    class="profile-form-button-secondary profile-form-button-secondary--lg"
+                    class="cell cell-out"
                     href="/examples/atmosphere-login/oauth/client-metadata.json"
                     target="_blank"
                     rel="noopener noreferrer"
                   >
-                    OAuth metadata
+                    <span class="cell-main">
+                      OAuth Metadata
+                      <span class="sr-only">(opens in a new tab)</span>
+                    </span>
                   </a>
-                </div>
-              </div>
+                </li>
+              </ol>
 
-              <div class="login-console-snippets">
-                <Snippet label="Redirect button" text={buttonSnippet} />
-                <Snippet label="Popup button" text={popupSnippet} />
-                <Snippet label="Selection callback" text={callbackSnippet} />
-                <Snippet label="ATProto OAuth handoff" text={oauthSnippet} />
+              <h2 class="list-title">The Code</h2>
+              <div class="list">
+                <Snippet label="Redirect Button" text={buttonSnippet} />
+                <Snippet label="Popup Button" text={popupSnippet} />
+                <Snippet label="Checking the Answer" text={callbackSnippet} />
+                <Snippet label="Starting Your OAuth" text={oauthSnippet} />
               </div>
             </div>
           </div>
@@ -304,11 +303,18 @@ return createAppSession(account);`;
 
 function Snippet({ label, text }: { label: string; text: string }) {
   return (
-    <div class="api-playground-snippet">
-      <div class="api-playground-snippet-header">
-        <span class="api-playground-label">{label}</span>
+    <details class="more acct-choice">
+      <summary class="cell">
+        <span class="cell-main">{label}</span>
+      </summary>
+      <div class="acct-sample">
+        <CopyTextButton
+          text={text}
+          ariaLabel={`Copy ${label}`}
+          className="gel gel-slate gel-sm"
+        />
+        <pre><code>{text}</code></pre>
       </div>
-      <pre class="api-playground-pre"><code>{text}</code></pre>
-    </div>
+    </details>
   );
 }

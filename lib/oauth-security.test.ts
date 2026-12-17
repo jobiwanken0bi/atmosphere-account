@@ -5,6 +5,7 @@ import {
 } from "jsr:@std/assert@1";
 import {
   flowMatchesBrowserBindingForTest,
+  flowMatchesCallbackClientForTest,
   isAuthedPdsTargetForSessionForTest,
   normalizeDpopHtu,
   readOAuthServerJsonForTest,
@@ -120,5 +121,60 @@ Deno.test("OAuth server JSON is media-type checked and stream bounded", async ()
       ),
     Error,
     "too large",
+  );
+});
+
+Deno.test("a callback matches the client that started it, hosted or local", () => {
+  const hosted = {
+    clientId: "https://atmosphereaccount.com/oauth/client-metadata.json",
+    redirectUri: "https://atmosphereaccount.com/oauth/callback",
+  };
+  const flow = { oauthClientId: hosted.clientId, scope: "atproto" };
+  assertEquals(
+    flowMatchesCallbackClientForTest({
+      ...flow,
+      redirectUri: hosted.redirectUri,
+    }, hosted),
+    true,
+  );
+  assertEquals(
+    flowMatchesCallbackClientForTest({
+      ...flow,
+      redirectUri: hosted.redirectUri,
+      oauthClientId: "https://elsewhere.example/oauth/client-metadata.json",
+    }, hosted),
+    false,
+  );
+
+  // Locally the client_id is built from the redirect and the scope.
+  const local = {
+    clientId: "http://127.0.0.1:5173/oauth/client-metadata.json",
+    redirectUri: "http://127.0.0.1:5173/oauth/callback",
+  };
+  const localFlow = (redirectUri: string, scope = "atproto") => ({
+    oauthClientId: `http://localhost/?${new URLSearchParams({
+      redirect_uri: redirectUri,
+      scope: "atproto",
+    })}`,
+    redirectUri,
+    scope,
+  });
+  assertEquals(
+    flowMatchesCallbackClientForTest(localFlow(local.redirectUri), local),
+    true,
+  );
+  assertEquals(
+    flowMatchesCallbackClientForTest(
+      localFlow(local.redirectUri, "atproto transition:generic"),
+      local,
+    ),
+    false,
+  );
+  assertEquals(
+    flowMatchesCallbackClientForTest(
+      localFlow("http://127.0.0.1:9999/oauth/callback"),
+      local,
+    ),
+    false,
   );
 });

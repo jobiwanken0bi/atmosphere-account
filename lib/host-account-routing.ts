@@ -56,6 +56,18 @@ export function buildHostAccountRoute(input: {
 }
 
 /**
+ * Where people change their password, devices and app access, if their host has
+ * told us. About half the hosts have nothing at the usual address, so we don't
+ * guess here.
+ */
+export function hostAccountSettingsUrl(
+  host: Pick<AccountHost, "accountManagementUrl" | "dashboardUrl"> | null,
+): string | null {
+  return safePublicHostUrl(host?.accountManagementUrl) ??
+    safePublicHostUrl(host?.dashboardUrl);
+}
+
+/**
  * The reference PDS serves its account-management UI from `/account` on the
  * PDS origin. Hosts can still publish an explicit override for custom setups.
  */

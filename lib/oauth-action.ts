@@ -17,7 +17,6 @@ export const OAUTH_ACTIONS = [
   "host_transfer",
   "app_host",
   "developer",
-  "relationship_confirm",
   "admin",
 ] as const;
 
@@ -83,7 +82,6 @@ const OAUTH_ACTION_CAPABILITY_BUNDLES = {
   host_transfer: [HOST_MANAGEMENT_CAPABILITIES],
   app_host: [APP_HOST_MANAGEMENT_CAPABILITIES],
   developer: [["identity"]],
-  relationship_confirm: [["identity"]],
   admin: [["identity"]],
 } as const satisfies Record<
   OAuthAction,
@@ -119,7 +117,7 @@ export function accountCreationErrorMessage(
 ): string | null {
   switch (error) {
     case "authorization_cancelled":
-      return "Account creation was cancelled. Nothing was changed; choose a host to try again.";
+      return "Sign-up canceled. No account was created.";
     case "host_unavailable":
       return "That host can no longer start account creation here. Choose another host to continue.";
     case "creation_unavailable":
@@ -155,7 +153,6 @@ export function isActiveOAuthActionCapabilityRequest(
   switch (action ?? "account") {
     case "account":
     case "developer":
-    case "relationship_confirm":
     case "admin":
     case "host_claim":
     case "host_manage":

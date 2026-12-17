@@ -18,9 +18,9 @@ Atmosphere Account is becoming a developer platform with three layers:
 
 ### Cycle 2: Host Routing And Conformance
 
-- Make `/account` a thin router to the host-published PDS account page.
-- Keep Atmosphere-specific sections limited to picker connections, remembered
-  browser accounts, developer apps, app listings, and reviews.
+- Make `/account` list the hosts and app that the logged-in account runs, and
+  nothing else. Nobody needs to log in here to use their account.
+- Link to a host's account page from its page here, when the host publishes one.
 - Publish a mock host implementation.
 - Expand host service and optional manifest validation into a conformance
   runner.
@@ -62,11 +62,10 @@ token verification → OAuth start.
 ## Security Invariants
 
 - Login with Atmosphere never brokers app OAuth tokens.
-- This site never holds plaintext private keys or backup material.
+- This site never holds people's account keys or backup material.
 - Selection tokens are short-lived, signed, audience-bound, state-bound, and
   replay-detectable by relying apps through `jti`.
 - Return URLs must be exact-match or trusted-origin validated.
-- Host-owned controls stay visibly separate from Atmosphere-owned picker
-  history.
+- Host-owned controls stay visibly separate from Atmosphere-owned controls.
 - This site never renders first-party controls for PDS grants, devices,
   passwords, keys, recovery, account deletion, backup/restore, or migration.

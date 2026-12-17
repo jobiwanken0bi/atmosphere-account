@@ -121,6 +121,11 @@ export function createDbLoginSelectionIntentStore(
             record.expiresAt,
           ],
         });
+        // They name an account and an app, so they go as soon as they lapse.
+        await client.execute({
+          sql: `DELETE FROM login_picker_intent WHERE expires_at < ?`,
+          args: [record.createdAt],
+        });
       });
     },
     async consume(codeHash, now) {
@@ -139,11 +144,10 @@ export function createDbLoginSelectionIntentStore(
         if (!row) return null;
         const consumed = await client.execute({
           sql: `
-            UPDATE login_picker_intent
-            SET consumed_at = ?
+            DELETE FROM login_picker_intent
             WHERE code_hash = ? AND consumed_at IS NULL AND expires_at >= ?
           `,
-          args: [now, codeHash, now],
+          args: [codeHash, now],
         });
         return rowsAffected(consumed) > 0 ? rowToRecord(row) : null;
       });

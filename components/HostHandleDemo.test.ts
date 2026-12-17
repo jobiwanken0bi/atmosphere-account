@@ -8,9 +8,8 @@ Deno.test("the handle preview offers five examples including Eurosky and a perso
   const demo = getMessages("en").providers.handleExplainer;
   const html = renderToString(h(HostHandleDemo, {}));
   assertStringIncludes(html, demo.preview);
-  assertEquals(html.match(/<label\b/g)?.length, 1);
-  assertEquals(html.match(/<select\b/g)?.length, 1);
-  assertEquals(html.match(/<option\b/g)?.length, 5);
+  assertEquals(html.match(/type="radio"/g)?.length, 5);
+  assertEquals(html.match(/\bchecked\b/g)?.length, 1);
   for (const { label, prefix, suffix } of demo.examples) {
     assertStringIncludes(html, label);
     assertStringIncludes(html, `@${prefix}${suffix}`);
@@ -20,5 +19,5 @@ Deno.test("the handle preview offers five examples including Eurosky and a perso
   assertStringIncludes(demo.body, "@you.eurosky.social");
   assertEquals((html + demo.body).includes("sprk.so"), false);
   assertStringIncludes(html, "@you.com");
-  assertEquals(/<(form|a|button|input)\b/.test(html), false);
+  assertEquals(/<(form|a)\b/.test(html), false);
 });

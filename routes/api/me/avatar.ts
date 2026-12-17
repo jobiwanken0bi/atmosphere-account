@@ -1,12 +1,12 @@
 /**
- * Avatar for the currently signed-in user, used by the explore-page
- * AccountMenu. Resolution order:
+ * Picture for whoever is logged in, beside their handle in the top bar and on
+ * Manage. Resolution order:
  *
  *   1. A project account's legacy Atmosphere app-profile avatar.
  *   2. Bluesky `app.bsky.actor.profile` avatar redirected to the same CDN —
  *      covers the case where the user has signed in but hasn't published a
  *      registry profile yet.
- *   3. 404 — the AccountMenu falls back to a handle-initial avatar.
+ *   3. 404 — their first letter shows instead.
  *
  * No request body, no params: identity comes from the session cookie via
  * `ctx.state.user`. Cached aggressively because avatars rarely change

@@ -16,21 +16,18 @@ export default function LegalPage(
   return (
     <div id="page-top">
       <div class="content-layer">
-        <Nav account={account} disableScrollEffects />
-        <main id="main-content" class="legal-page">
-          <div class="container legal-page-container">
-            <header class="legal-page-header">
-              <p class="text-eyebrow">Legal</p>
-              <h1 class="text-section">{title}</h1>
-              <p class="legal-page-summary">{summary}</p>
-              <p class="legal-page-effective">
+        <Nav account={account} />
+        <main id="main-content" class="page page-screen">
+          <article class="paper">
+            <header class="paper-top">
+              <h1>{title}</h1>
+              <p>{summary}</p>
+              <p class="paper-date">
                 Effective <time dateTime="2026-08-12">August 12, 2026</time>
               </p>
             </header>
-            <article class="legal-document">
-              {children}
-            </article>
-          </div>
+            {children}
+          </article>
         </main>
         <Footer variant="compact" />
       </div>

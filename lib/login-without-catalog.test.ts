@@ -4,9 +4,7 @@ import { saveDeveloperIdentity } from "./developer-app-access.ts";
 import {
   getLoginAppProfileForOwner,
   listLoginAppsForOwner,
-  listLoginConnectionsForAccount,
   LoginRequestError,
-  recordLoginSelection,
   registerLoginAppForOwner,
   resolveLoginAppForRequest,
 } from "./atmosphere-login.ts";
@@ -65,11 +63,6 @@ Deno.test("a new developer can set up login and update the picker with the catal
         }),
       LoginRequestError,
     );
-    await recordLoginSelection({
-      clientId,
-      did: "did:plc:user",
-      handle: "user.example",
-    });
     const edited = {
       ...fields,
       name: "Field Journal",
@@ -90,9 +83,6 @@ Deno.test("a new developer can set up login and update the picker with the catal
     assertEquals(app.appProfileUri, profile.profileUri);
     assertEquals(app.allowedReturnUris, registration.allowedReturnUris);
     assert(app.status !== "trusted");
-    const connections = await listLoginConnectionsForAccount("did:plc:user");
-    assertEquals(connections[0].appName, edited.name);
-    assertEquals(connections[0].clientId, clientId);
   } finally {
     if (previous === undefined) Deno.env.delete("ATMOSPHERE_DB_BACKEND");
     else Deno.env.set("ATMOSPHERE_DB_BACKEND", previous);

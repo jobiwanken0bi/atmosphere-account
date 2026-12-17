@@ -2,7 +2,6 @@ import type { JSX } from "preact";
 import { define, type State } from "../../utils.ts";
 import Nav from "../../components/Nav.tsx";
 import Footer from "../../components/Footer.tsx";
-import AtmosphereHandle from "../../components/AtmosphereHandle.tsx";
 import HostRegisterForm from "../../islands/HostRegisterForm.tsx";
 import { bskyCdnAvatarUrl } from "../../lib/avatar.ts";
 import { buildAccountMenuProps } from "../../lib/account-menu-props.ts";
@@ -44,18 +43,6 @@ import {
   hostSelfServiceClaimPolicy,
   isLocalDevHostClaim,
 } from "../../lib/host-claim-proof.ts";
-import { type AppListing } from "../../lib/legacy-app-bindings.ts";
-import {
-  establishDirectoryEntityLinkFromIntent,
-} from "../../lib/directory-entity-links.ts";
-import {
-  appHostLinkIntentErrorMessage,
-  bindAppHostLinkIntent,
-  type BoundAppHostLinkIntent,
-  resolveAppHostLinkSelectorIntent,
-  resolveBoundAppHostLinkIntent,
-  type ResolvedAppHostLinkIntent,
-} from "../../lib/app-host-link-intent.ts";
 
 interface RegisterValues {
   host: string;
@@ -83,15 +70,6 @@ interface RegisterPageProps {
   values: RegisterValues;
   hasOAuthSession: boolean;
   error: string | null;
-  linkContext: HostRegistrationLinkContext | null;
-}
-
-interface HostRegistrationLinkContext {
-  app: AppListing;
-  relationship: "same_product" | "same_operator";
-  appOwnerDid: string;
-  intentToken: string;
-  intent: BoundAppHostLinkIntent;
 }
 
 interface RegisterRenderContext {
@@ -119,21 +97,11 @@ export const handler = define.handlers({
 
     const hostHint = textValue(ctx.url.searchParams.get("host"));
     if (hostSelfServiceClaimPolicy(hostHint) !== "local-dev") {
-      return await redirectLegacyRegistrationToDetectedClaim(
-        ctx.url.searchParams.get("link_intent"),
-        hostHint,
-        ctx.state.user?.did ?? null,
-      );
+      return redirectToDetectedClaim(hostHint);
     }
     if (!ctx.state.user) {
       return redirectToSignin(ctx.url, hostHint || "an account host");
     }
-    const linkContext = await loadLinkContext(
-      ctx.url.searchParams.get("link_intent"),
-      hostHint,
-      ctx.state.user.did,
-    );
-    if (linkContext instanceof Response) return linkContext;
     if (
       !isLocalDevHostClaim(hostHint) &&
       !await getSessionForCapabilities(
@@ -145,21 +113,16 @@ export const handler = define.handlers({
       return redirectToAuthorization(
         ctx.url,
         HOST_MANAGEMENT_CAPABILITIES,
-        hostHint || linkContext?.app.name || "an account host",
+        hostHint || "an account host",
       );
     }
-    const prefill = await buildRegisterPrefill(
-      ctx.state.user,
-      ctx.url,
-      linkContext?.relationship === "same_product" ? linkContext.app : null,
-    );
+    const prefill = await buildRegisterPrefill(ctx.state.user, ctx.url);
     return ctx.render(
       <RegisterHostPage
         account={buildAccountMenuProps(ctx.state)}
         values={prefill.values}
         hasOAuthSession={prefill.hasOAuthSession}
         error={null}
-        linkContext={linkContext}
       />,
     );
   },
@@ -197,20 +160,9 @@ export const handler = define.handlers({
       form = null;
     }
     const values = valuesFromForm(form);
-    const requestedLinkIntent = textValue(form?.get("linkIntent"));
     if (hostSelfServiceClaimPolicy(values.host) !== "local-dev") {
-      return await redirectLegacyRegistrationToDetectedClaim(
-        requestedLinkIntent || null,
-        values.host,
-        ctx.state.user.did,
-      );
+      return redirectToDetectedClaim(values.host);
     }
-    const linkContext = await loadLinkContext(
-      requestedLinkIntent || null,
-      values.host,
-      ctx.state.user.did,
-    );
-    if (linkContext instanceof Response) return linkContext;
     const action = textValue(form?.get("action"));
     const requiredCapabilities = HOST_MANAGEMENT_CAPABILITIES;
     const session = await getSessionForCapabilities(
@@ -231,8 +183,6 @@ export const handler = define.handlers({
         ctx,
         values,
         "Local .test fixtures need a real OAuth-backed account before they can upload an avatar.",
-        {},
-        linkContext,
       );
     }
     if (action === "infer_location") {
@@ -252,7 +202,6 @@ export const handler = define.handlers({
         values,
         "",
         { status: 200 },
-        linkContext,
       );
     }
     await refreshSubmittedInference(values);
@@ -269,8 +218,6 @@ export const handler = define.handlers({
         ctx,
         values,
         validation.message,
-        {},
-        linkContext,
       );
     }
     const profilePublication = await publishHostProfileFromForm(
@@ -292,8 +239,6 @@ export const handler = define.handlers({
         ctx,
         values,
         profilePublication.message,
-        {},
-        linkContext,
       );
     }
     const result = await registerAccountHost(
@@ -306,34 +251,6 @@ export const handler = define.handlers({
       ctx.state.user,
     );
     if (result.ok) {
-      if (linkContext) {
-        const linked = await establishDirectoryEntityLinkFromIntent({
-          intent: linkContext.intent,
-          currentHostDid: ctx.state.user.did,
-        }).catch(() => ({ ok: false as const }));
-        if (!linked.ok) {
-          const retry = new URLSearchParams({
-            link_intent: linkContext.intentToken,
-            linkError: "1",
-          });
-          return new Response(null, {
-            status: 303,
-            headers: {
-              location: `/hosts/${
-                encodeURIComponent(result.host.host)
-              }/claim?${retry}`,
-            },
-          });
-        }
-        return new Response(null, {
-          status: 303,
-          headers: {
-            location: `/hosts/${
-              encodeURIComponent(result.host.host)
-            }/manage?linked=1`,
-          },
-        });
-      }
       return new Response(null, {
         status: 303,
         headers: {
@@ -341,7 +258,7 @@ export const handler = define.handlers({
         },
       });
     }
-    return await renderRegisterResultError(ctx, values, result, linkContext);
+    return await renderRegisterResultError(ctx, values, result);
   },
 });
 
@@ -394,29 +311,9 @@ export function hostRegistrationAuthorizationHref(
   });
 }
 
-async function redirectLegacyRegistrationToDetectedClaim(
-  token: string | null,
-  host: string,
-  currentDid: string | null,
-): Promise<Response> {
+function redirectToDetectedClaim(host: string): Response {
   const search = new URLSearchParams();
   if (host.trim()) search.set("domain", host.trim());
-  if (token?.trim()) {
-    if (!currentDid) {
-      return new Response(
-        "Return to the app owner account and start the host connection again.",
-        { status: 400, headers: { "cache-control": "no-store" } },
-      );
-    }
-    const selector = await resolveAppHostLinkSelectorIntent(token, currentDid);
-    if (!selector.ok) {
-      return new Response(appHostLinkIntentErrorMessage(selector.reason), {
-        status: 400,
-        headers: { "cache-control": "no-store" },
-      });
-    }
-    search.set("link_intent", selector.value.token);
-  }
   return new Response(null, {
     status: 303,
     headers: { location: `/hosts/claim${search.size ? `?${search}` : ""}` },
@@ -571,7 +468,6 @@ function formHasValue(
 async function buildRegisterPrefill(
   user: { did: string; handle: string },
   url: URL,
-  linkedApp: AppListing | null = null,
 ): Promise<{ values: RegisterValues; hasOAuthSession: boolean }> {
   const values = valuesFromUrl(url);
   const session = await getSessionForCapabilities(
@@ -582,23 +478,10 @@ async function buildRegisterPrefill(
   const bsky = session
     ? await getBskyProfile(session.pdsUrl, user.did).catch(() => null)
     : null;
-  if (!values.displayName) {
-    values.displayName = linkedApp?.name ||
-      bsky?.displayName || "";
-  }
-  if (!values.description) {
-    values.description = linkedApp?.description ||
-      bsky?.description || "";
-  }
-  if (!values.homepageUrl && linkedApp?.primaryUrl) {
-    values.homepageUrl = linkedApp.primaryUrl;
-  }
-  if (!values.avatarUrl) {
-    if (linkedApp?.iconUrl) {
-      values.avatarUrl = linkedApp.iconUrl;
-    } else if (bsky?.avatar?.ref?.$link) {
-      values.avatarUrl = bskyCdnAvatarUrl(user.did, bsky.avatar.ref.$link);
-    }
+  values.displayName ||= bsky?.displayName || "";
+  values.description ||= bsky?.description || "";
+  if (!values.avatarUrl && bsky?.avatar?.ref?.$link) {
+    values.avatarUrl = bskyCdnAvatarUrl(user.did, bsky.avatar.ref.$link);
   }
   return { values, hasOAuthSession: !!session };
 }
@@ -641,11 +524,10 @@ async function renderRegisterResultError(
   ctx: RegisterRenderContext,
   values: RegisterValues,
   result: Extract<AccountHostRegistrationResult, { ok: false }>,
-  linkContext: HostRegistrationLinkContext | null,
 ): Promise<Response> {
   return await renderRegisterError(ctx, values, result.message, {
     status: result.reason === "already_claimed" ? 409 : 422,
-  }, linkContext);
+  });
 }
 
 async function renderRegisterError(
@@ -653,7 +535,6 @@ async function renderRegisterError(
   values: RegisterValues,
   error: string,
   options: { status?: number } = {},
-  linkContext: HostRegistrationLinkContext | null = null,
 ): Promise<Response> {
   const session = ctx.state.user
     ? await getSessionForCapabilities(
@@ -668,7 +549,6 @@ async function renderRegisterError(
       values={values}
       hasOAuthSession={!!session}
       error={error}
-      linkContext={linkContext}
     />,
     { status: options.status ?? 422 },
   );
@@ -784,130 +664,48 @@ function fileFromForm(
 }
 
 function RegisterHostPage(
-  { account, values, hasOAuthSession, error, linkContext }: RegisterPageProps,
+  { account, values, hasOAuthSession, error }: RegisterPageProps,
 ) {
   const user = account.user;
   return (
     <div id="page-top">
       <div class="content-layer">
         <Nav account={account} active="hosts" />
-        <main
-          id="main-content"
-          class="signin-page-section host-register-section"
-        >
-          <div class="container signin-page-container">
-            <a
-              href={linkContext ? "/account/apps-hosts" : "/hosts"}
-              class="text-link-button"
-            >
-              {linkContext ? "Back to account settings" : "Back to hosts"}
-            </a>
-            <div class="glass signin-page-card host-register-card">
-              <p class="text-eyebrow">Local development fixture</p>
-              <h1 class="host-claim-title">
-                {linkContext
-                  ? `Register a .test host for ${linkContext.app.name}`
-                  : "Register a .test account host"}
-              </h1>
-              <p class="text-body host-claim-copy">
-                This form is only available for local <code>.test</code>{" "}
-                fixtures while development mode is enabled. Production hosts
-                must be detected from relay activity and verified with a
-                temporary DNS record.
-              </p>
-              <div class="host-claim-panel">
-                <p class="host-claim-panel-title">Running a production PDS?</p>
-                <p class="text-body">
-                  Find the exact PDS domain in the detected-host flow, then add
-                  the temporary TXT record shown there with your DNS provider.
+        <main class="page page-screen" id="main-content">
+          <article class="screen claim">
+            <div class="screen-bar">
+              <a href="/hosts" class="back">Hosts</a>
+              <span class="screen-title">New Host</span>
+            </div>
+            <div class="screen-body">
+              {error && <p class="notice notice-bad" role="alert">{error}</p>}
+              <header class="screen-hero">
+                <h1>Register a Test Host</h1>
+                <p>
+                  For local .test addresses only. Real hosts are found
+                  automatically, then claimed with a DNS record.
                 </p>
-                <a class="text-link-button" href="/hosts/claim">
-                  Find and claim a detected PDS
+              </header>
+              <div class="list claim-facts">
+                {user && (
+                  <div class="cell">
+                    <span class="cell-main">Managed By</span>
+                    <span class="cell-value">@{user.handle}</span>
+                  </div>
+                )}
+                <a class="cell cell-go" href="/hosts/claim">
+                  <span class="cell-main">Claim a Real Host</span>
                 </a>
               </div>
-              {user && (
-                <div class="host-claim-panel host-claim-panel-ok">
-                  <p class="host-claim-panel-title">
-                    Registering as <AtmosphereHandle handle={user.handle} />
-                  </p>
-                  <p class="text-body">
-                    This account will be shown as the host owner and can manage
-                    the listing after registration once the host proof checks
-                    pass.
-                  </p>
-                </div>
-              )}
-              {linkContext && (
-                <a
-                  class="text-link-button"
-                  href={`/oauth/add-account?next=${
-                    encodeURIComponent(
-                      `/hosts/register?link_intent=${
-                        encodeURIComponent(linkContext.intentToken)
-                      }&host=${encodeURIComponent(values.host)}`,
-                    )
-                  }`}
-                >
-                  Use another account to register this host
-                </a>
-              )}
-              {error && (
-                <p class="profile-form-status profile-form-status--error">
-                  {error}
-                </p>
-              )}
               <HostRegisterForm
                 values={values}
                 hasOAuthSession={hasOAuthSession}
-                linkingApp={linkContext
-                  ? {
-                    id: linkContext.app.id,
-                    name: linkContext.app.name,
-                    relationship: linkContext.relationship,
-                    intentToken: linkContext.intentToken,
-                  }
-                  : null}
               />
             </div>
-          </div>
+          </article>
         </main>
         <Footer variant="compact" />
       </div>
     </div>
   );
-}
-
-async function loadLinkContext(
-  token: string | null,
-  expectedHost: string,
-  currentDid: string,
-): Promise<HostRegistrationLinkContext | null | Response> {
-  if (!token?.trim()) return null;
-  let resolved = await resolveBoundAppHostLinkIntent(token, expectedHost);
-  if (!resolved.ok && resolved.reason === "wrong_stage") {
-    resolved = await bindAppHostLinkIntent(
-      token,
-      expectedHost,
-      currentDid,
-    );
-  }
-  if (!resolved.ok) {
-    return new Response(appHostLinkIntentErrorMessage(resolved.reason), {
-      status: 400,
-      headers: { "cache-control": "no-store" },
-    });
-  }
-  return contextFromResolvedIntent(resolved.value);
-}
-
-function contextFromResolvedIntent(
-  value: ResolvedAppHostLinkIntent<BoundAppHostLinkIntent>,
-): HostRegistrationLinkContext {
-  return {
-    app: value.app,
-    relationship: value.intent.relationship,
-    appOwnerDid: value.intent.appOwnerDid,
-    intentToken: value.token,
-    intent: value.intent,
-  };
 }

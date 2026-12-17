@@ -151,18 +151,6 @@ export interface LoginAppReadiness {
 
 export type LoginSelectionPayload = AtmosphereSelectionClaims;
 
-export interface LoginConnection {
-  clientId: string;
-  appName: string;
-  appUri: string | null;
-  logoUri: string | null;
-  status: LoginApp["status"];
-  handle: string;
-  selectedCount: number;
-  firstSelectedAt: number;
-  lastSelectedAt: number;
-}
-
 export interface LoginAppRegistrationInput {
   clientId: string;
   allowedReturnUris: string[];
@@ -172,11 +160,14 @@ export interface LoginAppRegistrationInput {
 
 export class LoginRequestError extends Error {
   status: number;
+  /** Only the app's developer can fix this one. */
+  forDeveloper: boolean;
 
-  constructor(message: string, status = 400) {
+  constructor(message: string, status = 400, forDeveloper = status === 400) {
     super(message);
     this.name = "LoginRequestError";
     this.status = status;
+    this.forDeveloper = forDeveloper;
   }
 }
 
@@ -1105,7 +1096,7 @@ export async function verifyPreferredAccountHostForOwner(
     )
   ) {
     throw new LoginRequestError(
-      "Choose a joinable account host owned by this app account or connected to this app by a verified relationship.",
+      "Choose a joinable account host owned by this app account.",
       400,
     );
   }
@@ -2567,6 +2558,7 @@ export async function resolveLoginAppForRequest(
         ? "return_uri must exactly match an allowed return URI for this registered app"
         : "return_uri is not allowed for this client_id",
       403,
+      true,
     );
   }
 
@@ -2692,133 +2684,6 @@ export async function verifyLoginSelectionTokenDetailed(
     }
   }
   return result;
-}
-
-export async function recordLoginSelection(input: {
-  clientId: string;
-  did: string;
-  handle: string;
-}): Promise<void> {
-  const now = Date.now();
-  await withDb(async (c) => {
-    await c.execute({
-      sql: `
-        INSERT INTO login_app_connection (
-          client_id, did, handle, selected_count, first_selected_at,
-          last_selected_at
-        ) VALUES (?, ?, ?, 1, ?, ?)
-        ON CONFLICT(client_id, did) DO UPDATE SET
-          handle = excluded.handle,
-          selected_count = login_app_connection.selected_count + 1,
-          last_selected_at = excluded.last_selected_at
-      `,
-      args: [input.clientId, input.did, input.handle, now, now],
-    });
-  });
-}
-
-export async function listLoginConnectionsForAccount(
-  did: string,
-): Promise<LoginConnection[]> {
-  return await withDb(async (c) => {
-    const result = await c.execute({
-      sql: `
-        SELECT
-          conn.client_id,
-          conn.handle,
-          conn.selected_count,
-          conn.first_selected_at,
-          conn.last_selected_at,
-          app.*,
-          profile.id AS live_profile_id,
-          profile.profile_uri AS live_profile_uri,
-          profile.id AS live_profile_slug,
-          profile.name AS live_profile_name,
-          profile.homepage AS live_profile_homepage,
-          profile.logo_uri AS live_profile_logo_uri,
-          profile.updated_at AS live_profile_updated_at
-        FROM login_app_connection conn
-        LEFT JOIN login_app app ON app.client_id = conn.client_id
-        LEFT JOIN login_profile profile
-          ON app.link_status = 'linked'
-          AND profile.profile_uri = app.app_profile_uri
-          AND profile.owner_did = app.app_did
-          AND profile.owner_did = app.contact_did
-          AND profile.availability = 'available'
-        WHERE conn.did = ?
-        ORDER BY conn.last_selected_at DESC
-        LIMIT 25
-      `,
-      args: [did],
-    });
-    return result.rows.map((row) => {
-      const r = row as Record<string, unknown>;
-      const fallback = appFromClientId(String(r.client_id));
-      const profile = typeof r.live_profile_id === "string" &&
-          typeof r.app_did === "string" &&
-          typeof r.live_profile_uri === "string" &&
-          typeof r.live_profile_slug === "string" &&
-          typeof r.live_profile_name === "string"
-        ? loginAppProfileIdentityFromListing(r.app_did, {
-          id: r.live_profile_id,
-          canonicalUri: r.live_profile_uri,
-          slug: r.live_profile_slug,
-          name: r.live_profile_name,
-          primaryUrl: typeof r.live_profile_homepage === "string"
-            ? r.live_profile_homepage
-            : null,
-          iconUrl: typeof r.live_profile_logo_uri === "string"
-            ? r.live_profile_logo_uri
-            : null,
-          updatedAt: Number(r.live_profile_updated_at) || 0,
-        })
-        : null;
-      const registered = typeof r.app_name === "string"
-        ? rowToLoginApp(
-          profile && rowIdentityChanged(r, profile)
-            ? {
-              ...r,
-              status: loginAppStatusAfterProfileIdentityChange(
-                readStatus(r.status),
-                String(r.client_id),
-                jsonArray(r.allowed_return_uris),
-              ),
-            }
-            : r,
-          profile,
-        )
-        : null;
-      return {
-        clientId: String(r.client_id),
-        appName: registered?.identityAvailable
-          ? registered.appName
-          : fallback.appName,
-        appUri: registered?.identityAvailable
-          ? registered.appUri
-          : fallback.appUri,
-        logoUri: registered?.identityAvailable ? registered.logoUri : null,
-        status: registered?.identityAvailable
-          ? registered.status
-          : fallback.status,
-        handle: String(r.handle),
-        selectedCount: Number(r.selected_count) || 1,
-        firstSelectedAt: Number(r.first_selected_at) || 0,
-        lastSelectedAt: Number(r.last_selected_at) || 0,
-      };
-    });
-  });
-}
-
-export async function deleteLoginConnectionForAccount(
-  did: string,
-  clientId: string,
-): Promise<void> {
-  await withDb(async (c) => {
-    await c.execute({
-      sql: `DELETE FROM login_app_connection WHERE did = ? AND client_id = ?`,
-      args: [did, clientId],
-    });
-  });
 }
 
 export function appendSelectionToReturnUri(input: {

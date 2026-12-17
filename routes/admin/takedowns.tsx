@@ -42,44 +42,45 @@ function AdminTakedownsPage({ account, rows, locale }: PageProps) {
     <div id="page-top">
       <div class="content-layer">
         <Nav account={account} />
-        <main id="main-content" class="admin-section">
-          <div class="container" style={{ maxWidth: "920px" }}>
-            <p>
-              <a href="/admin" class="text-link-button">
-                ← {t.backToOverview}
-              </a>
-            </p>
-            <header class="admin-header" style={{ marginTop: "0.75rem" }}>
-              <h1 class="text-section">{t.takedowns.headline}</h1>
-              <p class="text-body mt-2">{t.takedowns.subhead}</p>
-            </header>
-
-            {rows.length === 0
-              ? <p class="text-body admin-empty">{t.takedowns.empty}</p>
-              : (
-                <div class="admin-report-list">
-                  {rows.map((r) => (
-                    <AdminTakedownRow
-                      key={r.did}
-                      did={r.did}
-                      handle={r.handle}
-                      name={r.name}
-                      reason={r.takedownReason}
-                      by={r.takedownBy}
-                      at={r.takedownAt}
-                      copy={{
-                        reasonLabel: t.takedowns.reasonLabel,
-                        byLabel: t.takedowns.byLabel,
-                        atLabel: t.takedowns.atLabel,
-                        restore: t.takedowns.restore,
-                        confirmRestore: t.takedowns.confirmRestore,
-                        restored: t.takedowns.restored,
-                        error: t.errorPrefix,
-                      }}
-                    />
-                  ))}
-                </div>
-              )}
+        <main id="main-content" class="page page-screen">
+          <div class="screen screen-wide">
+            <div class="screen-bar">
+              <a href="/admin" class="back">Admin</a>
+              <h1>{t.takedowns.headline}</h1>
+            </div>
+            <div class="screen-body">
+              {rows.length === 0
+                ? (
+                  <div class="list">
+                    <p class="cell acct-empty">{t.takedowns.empty}</p>
+                  </div>
+                )
+                : (
+                  <div class="list">
+                    {rows.map((r) => (
+                      <AdminTakedownRow
+                        key={r.did}
+                        did={r.did}
+                        handle={r.handle}
+                        name={r.name}
+                        reason={r.takedownReason}
+                        by={r.takedownBy}
+                        at={r.takedownAt}
+                        copy={{
+                          reasonLabel: t.takedowns.reasonLabel,
+                          byLabel: t.takedowns.byLabel,
+                          atLabel: t.takedowns.atLabel,
+                          restore: t.takedowns.restore,
+                          confirmRestore: t.takedowns.confirmRestore,
+                          restored: t.takedowns.restored,
+                          error: t.errorPrefix,
+                        }}
+                      />
+                    ))}
+                  </div>
+                )}
+              <p class="list-note">{t.takedowns.subhead}</p>
+            </div>
           </div>
         </main>
         <Footer variant="compact" />

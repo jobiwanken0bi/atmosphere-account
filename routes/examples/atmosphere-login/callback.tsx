@@ -184,100 +184,101 @@ function CallbackPage(props: CallbackProps) {
     <div id="page-top">
       <div class="content-layer">
         <Nav account={account} disableScrollEffects />
-        <main
-          id="main-content"
-          class="signin-page-section login-example-section"
-        >
-          <div class="container signin-page-container">
-            <a href="/docs/atmosphere-login" class="text-link-button">
-              Back to Login with Atmosphere docs
-            </a>
-            <div class="glass signin-page-card login-example-card">
-              <p class="text-eyebrow">Reference callback</p>
-              <h1 class="host-claim-title">
-                {token ? "Selection received" : "No selection token yet"}
-              </h1>
-              <p class="text-body host-claim-copy">
-                A real app should run these checks server-side, reject replayed
-                token IDs, then immediately start its own AT Protocol OAuth flow
-                using the selected DID or handle as a login hint.
-              </p>
+        <main id="main-content" class="page page-screen">
+          <div class="screen acct-developer">
+            <div class="screen-bar">
+              <a href="/examples/atmosphere-login/app" class="back">
+                Example
+              </a>
+              <span class="screen-title" aria-hidden="true">Callback</span>
+            </div>
+            <div class="screen-body">
+              <header class="screen-hero">
+                <h1>{token ? "Selection Received" : "No Selection Yet"}</h1>
+                <p>
+                  {token
+                    ? "A real app runs these checks on its server, refuses a token it has seen before, then starts its own OAuth."
+                    : "Open the picker from the example app. It sends you back here with a selection_token, client_id and state."}
+                </p>
+              </header>
 
               {token
                 ? (
                   <>
-                    <div
-                      class={`login-example-result ${
-                        allPassed
-                          ? "login-example-result--ok"
-                          : "login-example-result--error"
-                      }`}
+                    <p
+                      class={allPassed
+                        ? "notice notice-good"
+                        : "notice notice-bad"}
+                      role={allPassed ? "status" : "alert"}
                     >
-                      <strong>
-                        {allPassed
-                          ? "Selection token checks passed"
-                          : "Selection token needs attention"}
-                      </strong>
-                      <p>
-                        {allPassed
-                          ? `Selected account: @${handle}`
-                          : "Use the checklist below to see which binding failed."}
-                      </p>
-                    </div>
-                    <div class="login-example-checks">
+                      {allPassed
+                        ? `Everything checks out. Selected account: @${handle}`
+                        : "This selection can’t be trusted. The list shows what didn’t match."}
+                    </p>
+                    <div class="list">
                       {checks.map((check) => (
-                        <article
-                          class={`login-example-check ${
-                            check.ok
-                              ? "login-example-check--ok"
-                              : "login-example-check--error"
-                          }`}
+                        <div
+                          class="cell acct-check"
+                          data-status={check.ok ? "pass" : "fail"}
                           key={check.label}
                         >
-                          <span>{check.ok ? "Pass" : "Fail"}</span>
-                          <strong>{check.label}</strong>
-                          <p>{check.detail}</p>
-                        </article>
+                          <span class="cell-main">
+                            <span class="sr-only">
+                              {check.ok ? "Pass: " : "Fail: "}
+                            </span>
+                            {check.label}
+                            <small>{check.detail}</small>
+                          </span>
+                        </div>
                       ))}
                     </div>
                     {allPassed && handle && (
                       <a
-                        class="explore-cta-primary login-example-oauth"
+                        class="gel gel-block"
                         href={continueHref ??
                           buildExampleOAuthStartPath({ handle, did })}
                       >
-                        Start app OAuth with{" "}
-                        <AtmosphereHandle handle={handle} />
+                        <span class="acct-handle-button">
+                          Continue as <AtmosphereHandle handle={handle} />
+                        </span>
                       </a>
                     )}
                   </>
                 )
                 : (
-                  <div class="login-example-result">
-                    <strong>Open the picker from the example app</strong>
-                    <p>
-                      The example app or docs console will send you back here
-                      with `selection_token`, `client_id`, and `state` query
-                      parameters.
-                    </p>
-                  </div>
+                  <a
+                    class="gel gel-block"
+                    href="/examples/atmosphere-login/app"
+                  >
+                    Open the Example App
+                  </a>
                 )}
 
-              <details class="account-home-details login-example-details">
-                <summary>Callback details</summary>
-                <dl>
-                  <Fact label="Expected return URI" value={expectedReturnUri} />
-                  <Fact label="Client ID" value={clientId ?? "Missing"} />
-                  <Fact label="State" value={state ?? "Missing"} />
-                </dl>
-              </details>
-
-              {decoded && (
-                <figure class="docs-code login-example-json">
-                  <figcaption>Decoded token payload</figcaption>
-                  <pre><code>{JSON.stringify(decoded, null, 2)}</code></pre>
-                </figure>
-              )}
+              <div class="list acct-apart">
+                <details class="more acct-choice">
+                  <summary class="cell">
+                    <span class="cell-main">Callback Details</span>
+                  </summary>
+                  <dl>
+                    <Fact
+                      label="Expected Return URL"
+                      value={expectedReturnUri}
+                    />
+                    <Fact label="Client ID" value={clientId ?? "Missing"} />
+                    <Fact label="State" value={state ?? "Missing"} />
+                  </dl>
+                </details>
+                {decoded != null && (
+                  <details class="more acct-choice">
+                    <summary class="cell">
+                      <span class="cell-main">What the Token Says</span>
+                    </summary>
+                    <div class="acct-sample">
+                      <pre><code>{JSON.stringify(decoded, null, 2)}</code></pre>
+                    </div>
+                  </details>
+                )}
+              </div>
             </div>
           </div>
         </main>
@@ -293,25 +294,25 @@ function PopupCompletionPage(
   return (
     <main
       id="main-content"
-      class="login-popup-callback-shell"
+      class="page page-screen"
       data-example-popup-callback
       data-client-id={clientId}
     >
-      <div class="login-popup-callback-card">
-        <img
-          src="/app-icon.svg"
-          alt=""
-          width="34"
-          height="34"
-          class="login-popup-callback-icon"
-        />
-        <p class="text-eyebrow">Login with Atmosphere</p>
-        <h1>Account selected</h1>
-        <p data-example-popup-callback-status>
-          Sending{" "}
-          {handle ? <AtmosphereHandle handle={handle} /> : "the account"}{" "}
-          back to the example app.
-        </p>
+      <div class="screen">
+        <div class="screen-body">
+          <header class="screen-hero">
+            <span class="app-icon" aria-hidden="true">
+              <img src="/app-icon.svg" alt="" width="80" height="80" />
+            </span>
+            <h1>Account Selected</h1>
+            <p data-example-popup-callback-status>
+              Sending{" "}
+              {handle ? <AtmosphereHandle handle={handle} /> : "the account"}
+              {" "}
+              back to the example app.
+            </p>
+          </header>
+        </div>
       </div>
       <script src="/atmosphere-login.js" defer></script>
       <script
@@ -336,7 +337,7 @@ function buildChecks(input: {
       label: "Signature and expiry",
       ok: false,
       detail:
-        "The token could not be verified with this deployment's Login with Atmosphere JWKS.",
+        "The token could not be verified with this deployment’s Login with Atmosphere JWKS.",
     }];
   }
   return [
@@ -403,9 +404,9 @@ function readString(value: unknown, key: string): string | null {
 
 function Fact({ label, value }: { label: string; value: string }) {
   return (
-    <div>
-      <dt>{label}</dt>
-      <dd>{value}</dd>
+    <div class="cell">
+      <dt class="cell-main">{label}</dt>
+      <dd class="cell-value acct-code">{value}</dd>
     </div>
   );
 }

@@ -82,21 +82,17 @@ export default function AdminIconAccessRow(p: Props) {
 
   if (status.value.kind === "granted") {
     return (
-      <div class="admin-icon-row admin-icon-row--done">
-        <strong>{p.name}</strong>{" "}
-        <span class="admin-status-badge admin-status-badge--approved">
-          {p.copy.grantedLabel}
-        </span>
+      <div class="cell">
+        <span class="cell-main">{p.name}</span>
+        <span class="cell-value" role="status">{p.copy.grantedLabel}</span>
       </div>
     );
   }
   if (status.value.kind === "denied") {
     return (
-      <div class="admin-icon-row admin-icon-row--done">
-        <strong>{p.name}</strong>{" "}
-        <span class="admin-status-badge admin-status-badge--rejected">
-          {p.copy.deniedLabel}
-        </span>
+      <div class="cell">
+        <span class="cell-main">{p.name}</span>
+        <span class="cell-value" role="status">{p.copy.deniedLabel}</span>
       </div>
     );
   }
@@ -105,53 +101,37 @@ export default function AdminIconAccessRow(p: Props) {
   const submitting = status.value.kind === "submitting";
 
   return (
-    <div class="admin-icon-row">
-      <div class="admin-icon-row-meta">
-        <p class="admin-icon-row-name">
-          <strong>{p.name}</strong>
-          <span class="admin-icon-row-handle">
-            @{p.handle}
-          </span>
+    <div class="cell acct-desk-row">
+      <span class="cell-main">
+        {p.name}
+        <small>@{p.handle}</small>
+        <small class="acct-code">{p.did}</small>
+        <small>
+          {p.copy.emailLabel}: <a href={`mailto:${p.email}`}>{p.email}</a>
+        </small>
+        <small>{p.copy.requestedAtLabel} {requested}</small>
+      </span>
+      <button
+        type="button"
+        class="gel gel-sm"
+        onClick={grant}
+        disabled={submitting}
+      >
+        {submitting ? "…" : p.copy.grant}
+      </button>
+      <button
+        type="button"
+        class="gel gel-silver gel-sm acct-remove"
+        onClick={deny}
+        disabled={submitting}
+      >
+        {p.copy.deny}
+      </button>
+      {status.value.kind === "error" && (
+        <p class="cell-error" role="alert">
+          {p.copy.error}: {status.value.text}
         </p>
-        <p class="admin-icon-row-did">
-          <code>{p.did}</code>
-        </p>
-        <p class="admin-icon-row-uploaded">
-          <strong>{p.copy.emailLabel}:</strong>{" "}
-          <a
-            href={`mailto:${p.email}`}
-            class="text-link-button text-link-button--inline"
-          >
-            {p.email}
-          </a>
-        </p>
-        <p class="admin-icon-row-uploaded">
-          {p.copy.requestedAtLabel} {requested}
-        </p>
-      </div>
-      <div class="admin-icon-row-actions">
-        <button
-          type="button"
-          class="profile-form-button-primary"
-          onClick={grant}
-          disabled={submitting}
-        >
-          {submitting ? "…" : p.copy.grant}
-        </button>
-        <button
-          type="button"
-          class="profile-form-button-secondary"
-          onClick={deny}
-          disabled={submitting}
-        >
-          {p.copy.deny}
-        </button>
-        {status.value.kind === "error" && (
-          <p class="admin-icon-row-error">
-            {p.copy.error}: {status.value.text}
-          </p>
-        )}
-      </div>
+      )}
     </div>
   );
 }

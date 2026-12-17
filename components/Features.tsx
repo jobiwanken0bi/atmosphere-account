@@ -1,6 +1,8 @@
+import type { JSX } from "preact";
 import { asset } from "fresh/runtime";
 import { useT } from "../i18n/mod.ts";
 import { Friends, Photo } from "./SocialMoments.tsx";
+import Trinket, { type TrinketName } from "./Trinket.tsx";
 import ContentVisualIcon from "./icons/ContentVisualIcon.tsx";
 
 function OneIdentity() {
@@ -11,15 +13,16 @@ function OneIdentity() {
         {["bluesky.jpg", "streamplace.svg", "leaflet.jpg", "tangled.jpg"].map((
           file,
         ) => (
-          <img
-            key={file}
-            width="58"
-            height="58"
-            alt=""
-            loading="lazy"
-            decoding="async"
-            src={`/atmosphere-app-icons/${file}`}
-          />
+          <span class="app-icon" key={file}>
+            <img
+              width="58"
+              height="58"
+              alt=""
+              loading="lazy"
+              decoding="async"
+              src={`/atmosphere-app-icons/${file}`}
+            />
+          </span>
         ))}
       </div>
       <Photo scene="portrait" />
@@ -32,12 +35,15 @@ function OneIdentity() {
 }
 
 function PortableAccount() {
+  const { selfie } = useT().social;
   return (
     <div class="carry-on" data-sticker="repeat">
       <Photo scene="surf" />
-      <Photo scene="dog" />
+      <span class="snapshot shot-selfie">
+        <span>{selfie}</span>
+      </span>
       <img
-        src={asset("/assets/feature-case.webp")}
+        src={asset("/assets/feature-case.avif")}
         width="432"
         height="288"
         alt=""
@@ -65,7 +71,7 @@ function NewApp() {
       </div>
       <div class="app-design">
         <img
-          src={asset("/assets/feature-star.webp")}
+          src={asset("/assets/feature-star.avif")}
           width="256"
           height="256"
           alt=""
@@ -114,24 +120,41 @@ function PersonalSite() {
 
 export default function Features() {
   const t = useT().features;
-  const examples = [
+  const examples: {
+    title: string;
+    description: string;
+    visual: JSX.Element;
+    beside?: TrinketName;
+  }[] = [
     { ...t.items.universalIdentity, visual: <OneIdentity /> },
     { ...t.items.ownAccount, visual: <PortableAccount /> },
-    { ...t.items.anyoneBuilds, visual: <NewApp /> },
-    { ...t.items.personalSites, visual: <PersonalSite /> },
+    {
+      ...t.items.anyoneBuilds,
+      visual: <NewApp />,
+      beside: "construction",
+    },
+    {
+      ...t.items.personalSites,
+      visual: <PersonalSite />,
+      beside: "puppy",
+    },
   ];
   return (
     <section class="section feature-section" id="built-different">
       <span class="text-face grin" aria-hidden="true">{"{ ^-^ }"}</span>
       <h2 class="text-section">{t.heading}</h2>
       <div class="post-wall">
-        {examples.map(({ title, description, visual }) => (
+        {examples.map(({ title, description, visual, beside }) => (
           <div key={title} class="feature-post">
             <div class="feature-visual" aria-hidden="true">{visual}</div>
-            <h3 class="text-subsection">{title}</h3>
+            <h3 class="text-subsection">
+              {title}
+              {beside && <Trinket name={beside} />}
+            </h3>
             <p class="text-body-sm">{description}</p>
           </div>
         ))}
+        <Trinket name="anime-power" />
       </div>
     </section>
   );

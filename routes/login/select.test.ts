@@ -57,66 +57,19 @@ Deno.test("login picker can use remembered accounts without an active session", 
   ]);
 });
 
-Deno.test("login picker merges active session with remembered PDS hint", () => {
-  const accounts = pickerAccountsForStateForTest(
-    state({
+Deno.test("the picker ignores who is logged in to this site", () => {
+  const remembered = [{
+    did: "did:plc:two",
+    handle: "two.example",
+    pdsUrl: "https://pds.two.example",
+  }];
+  assertEquals(
+    pickerAccountsForStateForTest(state({
       user: { did: "did:plc:one", handle: "one.example" },
-      rememberedAccounts: [
-        {
-          did: "did:plc:one",
-          handle: "one.example",
-          pdsUrl: "https://pds.one.example",
-        },
-        {
-          did: "did:plc:two",
-          handle: "two.example",
-          pdsUrl: "https://pds.two.example",
-        },
-      ],
-    }),
+      rememberedAccounts: remembered,
+    })),
+    remembered,
   );
-
-  assertEquals(accounts, [
-    {
-      did: "did:plc:one",
-      handle: "one.example",
-      pdsUrl: "https://pds.one.example",
-    },
-    {
-      did: "did:plc:two",
-      handle: "two.example",
-      pdsUrl: "https://pds.two.example",
-    },
-  ]);
-});
-
-Deno.test("login picker prefers hydrated account host endpoint for active session", () => {
-  const accounts = pickerAccountsForStateForTest(
-    state({
-      user: { did: "did:plc:one", handle: "one.example" },
-      accountHost: {
-        host: "one.example",
-        displayName: "One",
-        endpoint: "https://pds.hydrated.example",
-        verificationStatus: "observed",
-      },
-      rememberedAccounts: [
-        {
-          did: "did:plc:one",
-          handle: "one.example",
-          pdsUrl: "https://pds.remembered.example",
-        },
-      ],
-    }),
-  );
-
-  assertEquals(accounts, [
-    {
-      did: "did:plc:one",
-      handle: "one.example",
-      pdsUrl: "https://pds.hydrated.example",
-    },
-  ]);
 });
 
 Deno.test("login picker accepts a bodyless POST query handoff", () => {

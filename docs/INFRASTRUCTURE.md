@@ -7,8 +7,8 @@ deployment checks, monitoring and rollback to the Deno fallback.
 - The Fresh server serves the explainer, docs, host directory, account
   management, OAuth metadata, login picker, static SDK assets and APIs.
 - The AppView reads and writes Railway Postgres. It manages host profiles,
-  claims, developer identities, login environments, exact return URLs, picker
-  connections, OAuth sessions, replay protection, rate limits and trust reviews.
+  claims, developer identities, login environments, exact return URLs, OAuth
+  sessions, replay protection, rate limits and trust reviews.
 - The Railway worker holds a lease, consumes host profile and service events
   from Jetstream and reads the authoritative records from PDSes.
 - The relay inventory job tracks PDSes and host counts. App discovery lives on
@@ -111,7 +111,6 @@ Durable auth/control-plane state stays in Railway Postgres:
 - registered developer apps and app identity shown in the picker
 - exact allowed return URI policy
 - development, unverified, trusted, and blocked app states
-- saved Atmosphere picker connections
 - selection-token replay protection
 - durable rate-limit buckets for high-risk login flows
 - OAuth/session state, admin review state, and audit-friendly timestamps
@@ -491,9 +490,9 @@ deno task db:migrate
 ```
 
 Run cleanup for expired OAuth flow state, app sessions, Login with Atmosphere
-replay keys, and stale worker leases. Persisted OAuth refresh sessions are
-retained past their short-lived access-token expiry and are cleaned up by the
-OAuth lifecycle itself:
+replay keys, and stale worker leases. A host's permission is kept while its
+account is logged in somewhere, and deleted once no login is left. The daily
+inventory job runs the same cleanup:
 
 ```sh
 deno task db:maintain
@@ -501,8 +500,9 @@ deno task db:maintain
 
 New OAuth login attempts also prune up to 1,000 expired flow-state rows once per
 minute per runtime. This keeps abandoned attempts from accumulating between
-maintenance runs; active flows and refresh sessions are preserved. The expiry
-index already exists, so this change needs no schema migration.
+maintenance runs, along with expired logins and any permission they leave
+behind. Active flows and logins are preserved. The expiry index already exists,
+so this change needs no schema migration.
 
 For a large existing OAuth-state backlog on Postgres, run
 `scripts/prune-expired-oauth-state.sql` through `psql` with autocommit enabled.

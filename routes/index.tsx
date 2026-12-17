@@ -6,8 +6,11 @@ import OpenWeb from "../components/OpenWeb.tsx";
 import OnePlace from "../components/OnePlace.tsx";
 import Features from "../components/Features.tsx";
 import BlueskySection from "../components/BlueskySection.tsx";
-import CrossPollination from "../components/CrossPollination.tsx";
+import SamePost from "../components/SamePost.tsx";
+import Sharing from "../components/Sharing.tsx";
 import YourChoice from "../components/ModerationAndAlgorithms.tsx";
+import Faq from "../components/Faq.tsx";
+import Trinket from "../components/Trinket.tsx";
 import Footer from "../components/Footer.tsx";
 import JoinAtmosphere from "../islands/JoinAtmosphere.tsx";
 import { getJazAccountCount } from "../lib/jaz-account-count.ts";
@@ -26,9 +29,16 @@ export default define.page(async function Home(ctx) {
           <OnePlace />
           <Features />
           <BlueskySection />
-          <CrossPollination />
+          <SamePost />
+          <Sharing />
           <YourChoice />
-          <JoinAtmosphere initialSnapshot={accountCount} />
+          <Faq />
+          {/* Beside the island, so its updates can't reset the GIF. */}
+          <div class="join-frame">
+            <JoinAtmosphere initialSnapshot={accountCount} />
+            <Trinket name="disco" />
+            <Trinket name="omg" />
+          </div>
         </main>
         <Footer />
       </div>

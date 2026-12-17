@@ -1,5 +1,6 @@
 import { asset } from "fresh/runtime";
 import { useEffect, useRef, useState } from "preact/hooks";
+import FlapBoard from "../components/FlapBoard.tsx";
 import { useLocale, useT } from "../i18n/mod.ts";
 import {
   ACCOUNT_COUNT_REFRESH_MS,
@@ -115,25 +116,21 @@ export default function JoinAtmosphere(
                   title={t.countSource}
                   aria-label={`${count}. ${t.countSource}`}
                 >
-                  {count}
+                  <span class="sr-only">{count}</span>
+                  <FlapBoard value={count ?? ""} />
                 </a>
               )
               : <span class="landing-join-fallback">{t.fallback}</span>}
-            <label ref={dance} class="party-dance" data-loop>
+            <span ref={dance} class="party-dance" data-loop>
               <img
-                src={asset("/assets/party-dance.webp")}
+                src={asset("/assets/party-dance.avif")}
                 alt=""
                 width={224}
                 height={168}
                 loading="lazy"
                 decoding="async"
               />
-              <input
-                type="checkbox"
-                class="sr-only"
-                aria-label={t.pauseDance}
-              />
-            </label>
+            </span>
           </span>
           {snapshot && (
             <>
@@ -143,8 +140,8 @@ export default function JoinAtmosphere(
           )}
         </h2>
         <a
-          class="explore-cta-primary landing-join-button"
-          href="/signin?mode=create&next=%2Fapps"
+          class="gel landing-join-button"
+          href="/signin?mode=create"
         >
           {t.createAccount}
           <svg

@@ -23,7 +23,6 @@ const ACCOUNT_CREATION_BY_ACTION = {
   host_transfer: true,
   app_host: false,
   developer: false,
-  relationship_confirm: false,
   admin: false,
 } as const satisfies Record<OAuthAction, boolean>;
 
@@ -138,9 +137,9 @@ export function authActionCopy(
         eyebrow: "Claim an account host",
         title: `Login to claim ${name}`,
         signInBody:
-          `Choose the account that will claim and manage ${name}, including its public profile and images. Granting this access does not claim the host; ownership is verified separately after login.`,
+          `Choose the account that will manage ${name}, its public profile and images. Logging in doesn’t claim it. You’ll prove that you run it next.`,
         upgradeBody: (handle) =>
-          `Approve access for @${handle} to manage the host’s public profile and images. This does not claim the host; ownership is verified separately after login.`,
+          `Let @${handle} manage the host’s public profile and images. This doesn’t claim the host. You’ll prove that you run it next.`,
       };
     }
     case "host_manage": {
@@ -149,7 +148,7 @@ export function authActionCopy(
         eyebrow: "Host management",
         title: "Choose the host’s account",
         signInBody:
-          `Use the account that represents ${name}. You’ll approve access to manage its public host profile and images.`,
+          `Choose the account that manages ${name}. You’ll approve access to its public profile and images.`,
         upgradeBody: (handle) =>
           `You’re signed in as @${handle}. Approve access to manage its public host profile and images.`,
       };
@@ -160,9 +159,9 @@ export function authActionCopy(
         eyebrow: "Choose a new managing account",
         title: "Choose the new managing account",
         signInBody:
-          `Choose the new managing account for ${name}. It will manage the host’s public profile and images after DNS verification separately proves control of the domain. The current manager stays in control until then.`,
+          `Choose the account that will take over ${name}, its public profile and images. The current manager stays in control until you prove the domain is yours with a DNS record.`,
         upgradeBody: (handle) =>
-          `Approve access for @${handle} to manage the host’s public profile and images. Nothing changes until DNS verification separately proves control of the domain.`,
+          `Let @${handle} manage the host’s public profile and images. Nothing changes until you prove the domain is yours with a DNS record.`,
       };
     }
     case "app_host": {
@@ -184,15 +183,6 @@ export function authActionCopy(
           "Choose the account that represents the app. No repository access is required to manage its Login with Atmosphere registrations.",
         upgradeBody: (handle) => `Confirm @${handle} to continue.`,
       };
-    case "relationship_confirm": {
-      const name = targetName || "this app and account host";
-      return {
-        eyebrow: "App and host connection",
-        title: `Connect ${name}`,
-        signInBody: "Choose an account that controls the app or account host.",
-        upgradeBody: (handle) => `Confirm @${handle} to connect ${name}.`,
-      };
-    }
     case "admin":
       return {
         eyebrow: "Admin",
@@ -205,7 +195,8 @@ export function authActionCopy(
       return {
         eyebrow: "Atmosphere Account",
         title: "Manage your account",
-        signInBody: "Confirm your identity to manage your account settings.",
+        signInBody:
+          "For people who run a host or an app. To use an app, log in there instead.",
         upgradeBody: (handle) => `Confirm @${handle} to continue.`,
       };
   }

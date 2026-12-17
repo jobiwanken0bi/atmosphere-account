@@ -23,6 +23,16 @@ export function retiredAppRoute(
       headers: { location: "/account", "cache-control": "no-store" },
     });
   }
+  const replacement = retiredConnectionPage(pathname);
+  if (replacement) {
+    if (method !== "GET" && method !== "HEAD") {
+      return new Response(null, { status: 410 });
+    }
+    return new Response(null, {
+      status: 303,
+      headers: { location: replacement, "cache-control": "no-store" },
+    });
+  }
   if (!/^\/(?:apps|explore)(?:\/|$)/.test(pathname)) return null;
   if (method !== "GET" && method !== "HEAD") {
     return new Response(null, { status: 410 });
@@ -35,4 +45,15 @@ export function retiredAppRoute(
       "cache-control": "no-store",
     },
   });
+}
+
+/** Apps are no longer connected to account hosts here. Send each old page to
+ * the one that still manages what it showed. */
+function retiredConnectionPage(pathname: string): string | null {
+  const manage = pathname.match(/^(\/hosts\/[^/]+\/manage)\/apps\/?$/);
+  if (manage) return manage[1];
+  return /^\/(?:relationships\/confirm|account\/(?:apps-hosts|products))\/?$/
+      .test(pathname)
+    ? "/account"
+    : null;
 }

@@ -10,9 +10,9 @@ export default function AccountEntryDisclosure(
       data-signin-disclosure="true"
       open={open}
     >
-      <summary class="signin-account-entry-toggle">
+      <summary class="cell signin-account-entry-toggle">
         <span class="signin-account-entry-symbol" aria-hidden="true">+</span>
-        <span>Add another account</span>
+        <span>Add Another Account</span>
         <svg
           class="signin-account-entry-chevron"
           viewBox="0 0 24 24"

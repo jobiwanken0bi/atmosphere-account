@@ -6,7 +6,10 @@ import {
 import { h } from "preact";
 import { renderToString } from "preact-render-to-string";
 import type { CreateAccountHostOption } from "../lib/create-account-hosts.ts";
-import SignInForm, { createAccountHostHref } from "./SignInForm.tsx";
+import SignInForm, {
+  createAccountHostHref,
+  existingAccountHref,
+} from "./SignInForm.tsx";
 
 const directHost: CreateAccountHostOption = {
   name: "Example Host",
@@ -85,25 +88,26 @@ Deno.test("direct create mode is create-only and uses the requested account copy
     createAccountHostsEndpoint: "/api/login/account-hosts",
   }));
 
-  assertStringIncludes(html, "Your host is where your account lives");
-  assertEquals(
-    (html.match(/class="signin-create-explainer-heading"/g) ?? []).length,
-    2,
-  );
+  assertStringIncludes(html, "Choose a host to look after your account.");
+  assertStringIncludes(html, "You’ll sign up there");
   assertStringIncludes(html, 'href="https://atstore.fyi/"');
-  assertStringIncludes(html, "Your account is yours");
+  assertStringIncludes(html, "move it to another host later");
   assertStringIncludes(html, "<strong>you.com</strong>");
-  assertStringIncludes(html, "Choose an account host");
   assertEquals(html.includes('action="/oauth/login"'), false);
   assertEquals(html.includes('role="tab"'), false);
   assertEquals(html.includes("Atmosphere never receives"), false);
-  assertStringIncludes(html, "Open signup");
+  assertStringIncludes(html, 'data-signup="open">Open<');
+});
 
-  const existingAccountHref = html.match(
-    /class="signin-existing-account-link">[\s\S]*?<a href="([^"]+)"/,
-  )?.[1]?.replaceAll("&amp;", "&");
+Deno.test("login from the create screen keeps what the person came to do", () => {
   const existingAccountUrl = new URL(
-    existingAccountHref ?? "",
+    existingAccountHref({
+      returnTo:
+        "/hosts/dns-claim-preview.atmosphereaccount.com/claim?publish=1&from=detected",
+      action: "host_claim",
+      capabilities: ["host", "media"],
+      targetName: "DNS Claim Preview",
+    }),
     "https://atmosphereaccount.com",
   );
   assertEquals(existingAccountUrl.pathname, "/signin");
@@ -134,7 +138,7 @@ Deno.test("invite-required hosts are not described as direct signup", () => {
       statusLabel: "Direct",
     }],
   }));
-  assertStringIncludes(html, "Invite required");
+  assertStringIncludes(html, 'data-signup="invite_required">Invite Only<');
   assertEquals(html.includes(">Direct<"), false);
 });
 
@@ -180,7 +184,7 @@ Deno.test("management-only sign-in cannot offer account creation", () => {
     action: "host_manage",
     capabilities: ["host", "media"],
   }));
-  assertEquals(html.includes("Create an Atmosphere account"), false);
+  assertEquals(html.includes("Create an Atmosphere Account"), false);
 });
 
 Deno.test("create mode exposes recoverable errors as alerts", () => {
@@ -194,8 +198,8 @@ Deno.test("create mode exposes recoverable errors as alerts", () => {
   }));
   assertStringIncludes(html, 'role="alert"');
   assertStringIncludes(html, "That host is unavailable.");
-  assertStringIncludes(html, "host directory is temporarily unavailable");
-  assertStringIncludes(html, "Try loading hosts again");
+  assertStringIncludes(html, "host list is temporarily unavailable");
+  assertStringIncludes(html, "Try Again");
 });
 
 Deno.test("create mode remains inspectable but guards hosts when OAuth is unavailable", () => {
@@ -206,7 +210,7 @@ Deno.test("create mode remains inspectable but guards hosts when OAuth is unavai
     createAccountHosts: [directHost],
     createAccountStartUnavailable: true,
   }));
-  assertStringIncludes(html, "Your host is where your account lives");
+  assertStringIncludes(html, "Example Host");
   assertStringIncludes(html, 'aria-disabled="true"');
   assertEquals(html.includes('href="/oauth/create'), false);
 });
@@ -249,35 +253,47 @@ Deno.test("prefilled inline account entry is the only preferred dialog focus", (
   }
 });
 
-Deno.test("host information has a separate control from starting signup", () => {
+Deno.test("a host row starts signup, and its arrow opens the host's page", () => {
   const host = {
     ...directHost,
-    description:
-      "A detailed description shown only after opening host details.",
+    description: "Who this host is for.",
     location: "Europe",
   };
-  const html = renderToString(h(SignInForm, {
-    rich: true,
-    mode: "create",
-    createAccountHosts: [host],
-    returnTo: "/account",
-  }));
+  const render = (props: Record<string, unknown>) =>
+    renderToString(h(SignInForm, {
+      rich: true,
+      mode: "create",
+      createAccountHosts: [host],
+      ...props,
+    }));
+  const html = render({ returnTo: "/account" });
   const signupLink = html.match(
     /<a\b[^>]*\bclass="signin-host-row[^"]*"[^>]*>[\s\S]*?<\/a>/,
   )?.[0] ?? "";
 
   assertStringIncludes(signupLink, 'href="/oauth/create?host=host.example');
   assertStringIncludes(signupLink, "next=%2Faccount");
-  assertStringIncludes(signupLink, "Example Host");
   assertStringIncludes(signupLink, 'data-opening="Opening Example Host…"');
-  assertStringIncludes(html, "your host’s site");
-  assertEquals(signupLink.includes("<button"), false);
-  assertStringIncludes(html, 'aria-label="About Example Host"');
-  assertStringIncludes(html, 'aria-haspopup="dialog"');
-  assertStringIncludes(html, "Open signup");
-  assertStringIncludes(html, "Europe");
-  assertEquals(html.includes(host.description), false);
-  assertEquals(html.includes('role="dialog"'), false);
+  assertStringIncludes(signupLink, 'aria-label="Example Host, Open, Europe"');
+  assertStringIncludes(signupLink, host.description);
+  assertStringIncludes(signupLink, 'data-signup="open">Open<');
+  assertStringIncludes(html, "You’ll sign up there");
+
+  const arrow = (html: string) =>
+    html.match(/<a\b[^>]*\bclass="signin-host-info-button"[^>]*>/)?.[0] ?? "";
+  assertStringIncludes(arrow(html), 'aria-label="About Example Host"');
+  const page = new URL(
+    arrow(html).match(/href="([^"]+)"/)![1].replaceAll("&amp;", "&"),
+    "https://atmosphereaccount.com",
+  );
+  assertEquals(page.pathname, "/hosts/host.example");
+  assertStringIncludes(page.searchParams.get("from")!, "mode=create");
+  assertEquals(arrow(html).includes("_blank"), false);
+
+  // Another app is waiting on this one, so don't leave it.
+  const waiting = arrow(render({ returnTo: "/login/select?state=opaque" }));
+  assertStringIncludes(waiting, 'href="/hosts/host.example"');
+  assertStringIncludes(waiting, 'target="_blank"');
 });
 
 Deno.test("only same-tab signup has a pending host destination", () => {
@@ -286,7 +302,21 @@ Deno.test("only same-tab signup has a pending host destination", () => {
     createAccountHosts: [{ ...directHost, oauthAccountCreation: false }],
   }));
   assertStringIncludes(html, 'target="_blank"');
+  assertStringIncludes(html, "opens in a new tab");
   assertEquals(html.includes("data-opening="), false);
+});
+
+Deno.test("a long host list starts short and says how much is left", () => {
+  const html = renderToString(h(SignInForm, {
+    mode: "create",
+    createAccountHosts: Array.from({ length: 20 }, (_, i) => ({
+      ...directHost,
+      host: `host-${i}.example`,
+    })),
+  }));
+  assertStringIncludes(html, "20 hosts");
+  assertEquals(html.split("signin-host-info-button").length - 1, 12);
+  assertStringIncludes(html, "Show 8 More…");
 });
 
 Deno.test("only a registered app name personalizes the return message", () => {
@@ -308,7 +338,7 @@ Deno.test("only a registered app name personalizes the return message", () => {
   }
 });
 
-Deno.test("saved local switches keep their host context without promising another sign-in", () => {
+Deno.test("a saved account always goes through its host", () => {
   const html = renderToString(h(SignInForm, {
     rememberedAccounts: [
       {
@@ -319,7 +349,8 @@ Deno.test("saved local switches keep their host context without promising anothe
     ],
   }));
   const saved = html.slice(0, html.indexOf("<details"));
-  assertStringIncludes(saved, 'action="/oauth/switch"');
+  assertStringIncludes(saved, 'action="/oauth/login"');
+  assertStringIncludes(saved, 'name="handle" value="did:plc:test"');
   assertStringIncludes(saved, "Hosted by Bluesky");
   assertEquals(saved.includes("signin-return"), false);
 });
@@ -341,7 +372,38 @@ Deno.test("locked sign-in only shows a remembered host for the bound DID", () =>
       html.includes("Opening Bluesky…"),
       initialDid === "did:plc:test",
     );
-    assertEquals(html.includes("Saved accounts"), false);
+    assertEquals(html.includes("Saved Accounts"), false);
     assertEquals(html.includes('data-signin-preview="true"'), false);
   }
+});
+
+Deno.test("the full directory is a step away only when nothing would be lost", () => {
+  const link = (props: Record<string, unknown>) =>
+    renderToString(h(SignInForm, {
+      mode: "create",
+      createAccountHosts: [directHost],
+      ...props,
+    })).includes('<a href="/hosts">View All Hosts</a>');
+  assertEquals(link({ returnTo: "/welcome" }), true);
+  assertEquals(link({ returnTo: "/account" }), false);
+  assertEquals(link({ returnTo: "/login/select?state=opaque" }), false);
+  assertEquals(
+    link({
+      returnTo: "/hosts/host.example/claim",
+      action: "host_claim",
+      capabilities: ["host", "media"],
+    }),
+    false,
+  );
+});
+
+Deno.test("cancelling sign-up isn't shown as something going wrong", () => {
+  const html = renderToString(h(SignInForm, {
+    mode: "create",
+    createAccountError: "No account was created.",
+    createAccountCancelled: true,
+    createAccountHosts: [directHost],
+  }));
+  assertStringIncludes(html, '<p class="notice" role="status">');
+  assertEquals(html.includes("notice-bad"), false);
 });

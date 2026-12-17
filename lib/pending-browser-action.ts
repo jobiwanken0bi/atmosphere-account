@@ -34,7 +34,6 @@ const OWNER_BOUND_SESSION_DRAFT_PREFIXES = [
   "atmosphere:review-draft:",
   "atmosphere:review-response-draft:",
   "atmosphere:review-report-draft:",
-  "atmosphere:microblog-viewer:",
 ] as const;
 
 export function isPendingBrowserActionFresh(

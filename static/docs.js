@@ -143,7 +143,7 @@ function initTocDisclosure() {
 
 function initDocsNavPosition() {
   const nav = document.querySelector(".docs-nav");
-  const active = nav?.querySelector("a.is-active");
+  const active = nav?.querySelector('a[aria-current="page"]');
   if (!nav || !active) return;
 
   const controls = document.querySelector(".docs-rail-controls");

@@ -25,8 +25,8 @@ if (
 
 async function enhance(stage) {
   const wave = stage.querySelector(".app-wave");
-  const control = stage.querySelector(".app-pause");
-  const pause = control.querySelector("input");
+  const mark = stage.querySelector(".app-mark");
+  const still = document.querySelector(".still-switch input");
   const images = [...wave.querySelectorAll(".app-trail img")];
   if (images.length !== 24) return;
   const field = new Image();
@@ -55,6 +55,15 @@ async function enhance(stage) {
   let visible = false;
   let previous = null;
   let frame = 0;
+  let timer;
+
+  function next() {
+    frame = requestAnimationFrame(render);
+  }
+  function rest() {
+    clearTimeout(timer);
+    cancelAnimationFrame(frame);
+  }
 
   function render(now) {
     const dt = previous === null ? 0 : Math.min(85, now - previous);
@@ -63,12 +72,13 @@ async function enhance(stage) {
     offset = (offset + dt / 1000) % images.length;
     draw(width, height, size, yaw, offset);
     if (!canvas.isConnected) wave.append(canvas);
-    if (!pause.checked) frame = requestAnimationFrame(render);
+    // 60 frames a second is smooth. Fast screens would draw twice that.
+    if (!still?.checked) timer = setTimeout(next, 10);
   }
 
   // Keep the current pose across pauses and redraw it once on resize.
   function sync() {
-    cancelAnimationFrame(frame);
+    rest();
     previous = null;
     if (animated && visible && !document.hidden && size) {
       frame = requestAnimationFrame(render);
@@ -78,13 +88,12 @@ async function enhance(stage) {
   function measure() {
     width = stage.clientWidth;
     height = stage.clientHeight;
-    size = control.clientWidth;
+    size = mark.clientWidth;
     sync();
   }
 
   function syncMotion(event) {
     animated = event.matches;
-    control.hidden = !animated;
     if (!animated) canvas.remove();
     measure();
   }
@@ -98,15 +107,14 @@ async function enhance(stage) {
   const options = { signal: controller.signal };
   canvas.addEventListener("webglcontextlost", () => {
     controller.abort();
-    cancelAnimationFrame(frame);
+    rest();
     visibility.disconnect();
     resize.disconnect();
     canvas.remove();
-    control.hidden = true;
   }, options);
   motion.addEventListener("change", syncMotion, options);
   document.addEventListener("visibilitychange", sync, options);
-  pause.addEventListener("change", sync, options);
+  still?.addEventListener("change", sync, options);
   resize.observe(stage);
   syncMotion(motion);
   visibility.observe(stage);
@@ -164,7 +172,7 @@ function makeRenderer(canvas, images, field, base) {
     ctx.save();
     ctx.translate(i % 6 * 144 + 72, Math.floor(i / 6) * 144 + 72);
     ctx.beginPath();
-    ctx.roundRect(-51, -51, 102, 102, 25);
+    ctx.roundRect(-48, -48, 96, 96, 18);
     ctx.shadowColor = "#16295242";
     ctx.shadowBlur = 10;
     ctx.shadowOffsetY = 7;
@@ -172,9 +180,16 @@ function makeRenderer(canvas, images, field, base) {
     ctx.fill();
     ctx.shadowColor = "transparent";
     ctx.beginPath();
-    ctx.roundRect(-48, -48, 96, 96, 22);
+    ctx.roundRect(-48, -48, 96, 96, 18);
     ctx.clip();
     ctx.drawImage(img, -48, -48, 96, 96);
+    // The same shine the other app icons get from kit.css.
+    const shine = ctx.createRadialGradient(0, -161, 108, 0, -161, 158);
+    shine.addColorStop(0, "#ffffffa3");
+    shine.addColorStop(0.985, "#ffffff2e");
+    shine.addColorStop(1, "#ffffff00");
+    ctx.fillStyle = shine;
+    ctx.fillRect(-48, -48, 96, 96);
     ctx.restore();
   });
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);

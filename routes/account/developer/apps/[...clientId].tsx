@@ -1,5 +1,4 @@
-import Nav from "../../../../components/Nav.tsx";
-import Footer from "../../../../components/Footer.tsx";
+import CopyTextButton from "../../../../islands/CopyTextButton.tsx";
 import DeveloperAppTestConsole from "../../../../islands/DeveloperAppTestConsole.tsx";
 import LoginAppLogoReachability from "../../../../islands/LoginAppLogoReachability.tsx";
 import ConfirmedActionForm from "../../../../islands/ConfirmedActionForm.tsx";
@@ -31,11 +30,15 @@ import {
 import { enforceDurableRateLimit } from "../../../../lib/rate-limit.ts";
 import { type AccountHost } from "../../../../lib/account-hosts.ts";
 import { developerAuthorizationHref } from "../../../../lib/oauth-entry-context.ts";
+import { loginEnvironmentLabel } from "../../../../lib/login-environment-display.ts";
 import {
-  loginEnvironmentLabel,
-  loginEnvironmentStatusLabel,
-} from "../../../../lib/login-environment-display.ts";
-import { PreferredHostField } from "../apps.tsx";
+  AppProfileMark,
+  DeveloperScreen,
+  EnvironmentMark,
+  EnvironmentStatus,
+  PreferredHostField,
+  ReturnUrlsField,
+} from "../apps.tsx";
 
 type LoginAppProfile = NonNullable<
   Awaited<ReturnType<typeof getLoginAppProfileForOwner>>
@@ -304,401 +307,310 @@ export function DeveloperAppDetailPage(
     message,
   }: DeveloperAppDetailProps,
 ) {
+  const label = app ? loginEnvironmentLabel(app.clientId) : "Environment";
   return (
-    <div id="page-top">
-      <div class="content-layer">
-        <Nav account={account} />
-        <main
-          id="main-content"
-          class="account-home-section account-dashboard-section"
-        >
-          <div class="container account-dashboard-container">
-            <a
-              href="/account/developer/apps#login-environments"
-              class="account-dashboard-text-link"
-            >
-              <span aria-hidden="true">←</span> Back
-            </a>
-
-            {!app
-              ? (
-                <div class="glass account-dashboard-empty mt-4">
-                  <h1 class="text-section">Login environment not found</h1>
-                  <p>
-                    {error ?? "This login environment could not be found."}
-                  </p>
-                </div>
-              )
-              : (
-                <>
-                  <header class="glass account-dashboard-hero account-developer-hero">
-                    <div
-                      class="login-picker-app-mark account-developer-hero-app-mark"
-                      aria-hidden="true"
-                    >
-                      {profile.logoUri
-                        ? (
-                          <img
-                            src={profile.logoUri}
-                            alt=""
-                            loading="lazy"
-                            decoding="async"
-                          />
-                        )
-                        : <span>{profile.name.slice(0, 1).toUpperCase()}</span>}
-                    </div>
-                    <div>
-                      <p class="text-eyebrow">Login environment</p>
-                      <h1 class="text-section">
-                        {loginEnvironmentLabel(app.clientId)}
-                      </h1>
-                      <p class="text-body mt-2">
-                        Manage the client ID and exact return URLs for{" "}
-                        {profile.name}. Its name, homepage, and logo come from
-                        the login identity.
-                      </p>
-                    </div>
-                    <span class={`login-picker-status is-${app.status}`}>
-                      {loginEnvironmentStatusLabel(app.status)}
+    <DeveloperScreen
+      account={account}
+      back="/account/developer/apps#login-environments"
+      backLabel="Back"
+      title="Environment"
+    >
+      {!app
+        ? (
+          <header class="screen-hero">
+            <EnvironmentMark />
+            <h1>Login Environment Not Found</h1>
+            <p>It may have been deleted, or it belongs to another account.</p>
+          </header>
+        )
+        : (
+          <>
+            {message && (
+              <p role="status" class="notice notice-good">{message}</p>
+            )}
+            {error && <p role="alert" class="notice notice-bad">{error}</p>}
+            <header class="product">
+              <EnvironmentMark size="5.2rem" />
+              <div>
+                <h1>
+                  {label.split(/(?<=\.)/).map((part, index) => (
+                    <span key={index}>
+                      {part}
+                      <wbr />
                     </span>
-                  </header>
+                  ))}
+                </h1>
+                <p class="product-domain">For {profile.name}</p>
+                <EnvironmentStatus status={app.status} />
+              </div>
+            </header>
 
-                  {message && (
-                    <p class="profile-form-status profile-form-status--ok">
-                      {message}
-                    </p>
-                  )}
-                  {error && (
-                    <p class="profile-form-status profile-form-status--error">
-                      {error}
-                    </p>
-                  )}
+            <h2 class="list-title">Addresses</h2>
+            <ul class="list">
+              <AddressRow label="Client ID" value={app.clientId} />
+              {app.allowedReturnUris.map((uri) => (
+                <AddressRow key={uri} label="Return URL" value={uri} />
+              ))}
+            </ul>
 
-                  {readiness && (
-                    <RunChecksPanel
-                      app={app}
-                      checks={checks}
-                      readiness={readiness}
-                    />
-                  )}
+            <form method="post" data-submit-once="true">
+              <input type="hidden" name="action" value="save" />
+              <input
+                type="hidden"
+                name="expected_environment_revision"
+                value={app.environmentRevision ?? ""}
+              />
+              <h2 class="list-title">
+                Edit Login Environment
+              </h2>
+              <div class="list">
+                <ReturnUrlsField value={values.allowedReturnUris} />
+                <PreferredHostField
+                  hosts={claimedHosts}
+                  value={values.preferredAccountHost}
+                />
+              </div>
+              <p class="list-note">
+                Changing the URLs of a trusted environment sends it back to
+                review. For a different client ID, add another environment.
+              </p>
+              <button
+                type="submit"
+                class="gel gel-block"
+                data-pending-label="Saving changes…"
+              >
+                <span data-submit-once-label>Save Changes</span>
+              </button>
+            </form>
 
-                  <div class="account-developer-detail-grid">
-                    <form
-                      method="post"
-                      class="glass account-developer-form"
-                      data-submit-once="true"
-                    >
-                      <input type="hidden" name="action" value="save" />
-                      <input
-                        type="hidden"
-                        name="expected_environment_revision"
-                        value={app.environmentRevision ?? ""}
-                      />
-                      <div class="account-dashboard-section-head account-developer-form-head">
-                        <div>
-                          <p class="text-eyebrow">Environment settings</p>
-                          <h2>Edit login environment</h2>
-                          <p>
-                            Security changes to a trusted environment will
-                            return it to review.
-                          </p>
-                        </div>
-                      </div>
+            <WhatPeopleSee app={app} />
 
-                      <label class="profile-form-field">
-                        <span class="profile-form-label">Client ID</span>
-                        <input
-                          class="profile-form-input"
-                          type="url"
-                          value={app.clientId}
-                          disabled
-                        />
-                        <span class="profile-form-hint">
-                          Add another environment if you need a different client
-                          ID.
-                        </span>
-                      </label>
+            {readiness && (
+              <ProductionChecks
+                app={app}
+                checks={checks}
+                readiness={readiness}
+              />
+            )}
 
-                      <label class="profile-form-field">
-                        <span class="profile-form-label">
-                          Exact return URLs
-                        </span>
-                        <textarea
-                          class="profile-form-input account-developer-textarea"
-                          name="allowed_return_uris"
-                          rows={6}
-                          required
-                        >
-                          {values.allowedReturnUris}
-                        </textarea>
-                        <span class="profile-form-hint">
-                          One per line. Scheme, host, port, path, and query must
-                          match exactly.
-                        </span>
-                      </label>
+            <TrustReview
+              app={app}
+              ready={readiness?.state === "ready"}
+              reviewNotes={reviewNotes}
+            />
 
-                      <PreferredHostField
-                        hosts={claimedHosts}
-                        value={values.preferredAccountHost}
-                      />
+            <DeveloperAppTestConsole
+              app={{
+                clientId: app.clientId,
+                appName: app.appName,
+                appUri: app.appUri,
+                logoUri: app.logoUri,
+                allowedReturnUris: app.allowedReturnUris,
+                status: app.status,
+              }}
+              defaultOrigin={defaultOrigin}
+            />
 
-                      <div class="account-developer-form-actions">
-                        <button
-                          type="submit"
-                          class="profile-form-button-primary"
-                          data-pending-label="Saving changes…"
-                        >
-                          <span data-submit-once-label>Save changes</span>
-                        </button>
-                      </div>
-                    </form>
-
-                    <aside class="account-developer-side">
-                      <section class="glass account-developer-state-card">
-                        <p class="text-eyebrow">App identity</p>
-                        <div class="account-developer-profile-link-row">
-                          <strong>{profile.name}</strong>
-                          <a
-                            href="/account/developer/apps?identity=edit"
-                            class="account-dashboard-text-link"
-                          >
-                            Edit login identity
-                          </a>
-                        </div>
-                        <PickerPreview app={app} />
-                      </section>
-
-                      <section class="glass account-developer-state-card">
-                        <p class="text-eyebrow">Review</p>
-                        <h2>{reviewHeading(app)}</h2>
-                        <p class="account-developer-review-copy">
-                          {reviewCopy(app)}
-                        </p>
-                        {app.reviewDecisionReason && (
-                          <p class="account-developer-review-note">
-                            {app.reviewDecisionReason}
-                          </p>
-                        )}
-                        {app.status !== "trusted" && app.status !== "blocked" &&
-                          (
-                            <form
-                              method="post"
-                              class="account-developer-review-form"
-                              data-submit-once="true"
-                            >
-                              <input
-                                type="hidden"
-                                name="action"
-                                value="request-review"
-                              />
-                              <label class="profile-form-field">
-                                <span class="profile-form-label">
-                                  Review notes
-                                </span>
-                                <textarea
-                                  class="profile-form-input account-developer-textarea account-developer-textarea--small"
-                                  name="review_notes"
-                                  rows={4}
-                                  placeholder="Tell us what the app does, who maintains it, and which domains should be trusted."
-                                  required
-                                >
-                                  {reviewNotes}
-                                </textarea>
-                              </label>
-                              <button
-                                type="submit"
-                                disabled={readiness?.state !== "ready"}
-                                class="profile-form-button-secondary profile-form-button-secondary--lg"
-                                data-pending-label="Requesting review…"
-                              >
-                                <span data-submit-once-label>
-                                  {app.reviewStatus === "requested"
-                                    ? "Update review request"
-                                    : "Request trusted review"}
-                                </span>
-                              </button>
-                              {readiness?.state !== "ready" && (
-                                <p class="profile-form-hint">
-                                  Run checks must be ready before trusted review
-                                  can be requested.
-                                </p>
-                              )}
-                            </form>
-                          )}
-                      </section>
-                    </aside>
-                  </div>
-
-                  <section class="account-developer-list">
-                    <div class="account-dashboard-section-head">
-                      <div>
-                        <p class="text-eyebrow">Run checks</p>
-                        <h2 id="production-checks">Production checks</h2>
-                        <p>
-                          These checks cover the client ID, exact callbacks,
-                          derived app identity, HTTPS, domain alignment, and
-                          review status.
-                        </p>
-                      </div>
-                    </div>
-                    <div class="account-developer-check-grid">
-                      {checks.map((check) => (
-                        <IdentityCheckCard key={check.key} check={check} />
-                      ))}
-                      <LoginAppLogoReachability url={app.logoUri} />
-                    </div>
-                  </section>
-
-                  <DeveloperAppTestConsole
-                    app={{
-                      clientId: app.clientId,
-                      appName: app.appName,
-                      appUri: app.appUri,
-                      logoUri: app.logoUri,
-                      allowedReturnUris: app.allowedReturnUris,
-                      status: app.status,
-                    }}
-                    defaultOrigin={defaultOrigin}
-                  />
-
-                  <section class="account-developer-list">
-                    <div class="account-dashboard-section-head">
-                      <div>
-                        <p class="text-eyebrow">Return URI allow-list</p>
-                        <h2>Exact callbacks</h2>
-                        <p>
-                          Registered production apps can only receive selection
-                          tokens at these exact destinations.
-                        </p>
-                      </div>
-                    </div>
-                    <div class="glass account-developer-uri-list">
-                      {app.allowedReturnUris.map((uri) => (
-                        <code key={uri}>{uri}</code>
-                      ))}
-                    </div>
-                  </section>
-
-                  <section class="glass account-developer-danger-card">
-                    <div>
-                      <p class="text-eyebrow">Danger zone</p>
-                      <h2>Delete environment</h2>
-                      <p>
-                        Remove this client ID and its return URLs. Apps using it
-                        will no longer be able to start Login with Atmosphere.
-                      </p>
-                    </div>
-                    <ConfirmedActionForm
-                      action={loginAppDetailPath(app.clientId)}
-                      fields={{
-                        action: "delete",
-                        confirm_client_id: app.clientId,
-                      }}
-                      label="Delete environment"
-                      confirmation={`Delete ${
-                        loginEnvironmentLabel(app.clientId)
-                      }? Apps using this client ID will stop working with the Login with Atmosphere picker.`}
-                      buttonClass="profile-form-button-danger"
-                    />
-                  </section>
-                </>
-              )}
-          </div>
-        </main>
-        <Footer variant="compact" />
-      </div>
-    </div>
+            <section class="acct-apart">
+              <ConfirmedActionForm
+                action={loginAppDetailPath(app.clientId)}
+                fields={{
+                  action: "delete",
+                  confirm_client_id: app.clientId,
+                }}
+                label="Delete Environment"
+                confirmation={`Delete ${
+                  loginEnvironmentLabel(app.clientId)
+                }? Apps using this client ID will stop working with the Login with Atmosphere picker.`}
+                buttonClass="gel gel-red gel-block"
+              />
+              <p class="list-note">
+                Removes this client ID and its return URLs. Apps using it won’t
+                be able to start Login with Atmosphere.
+              </p>
+            </section>
+          </>
+        )}
+    </DeveloperScreen>
   );
 }
 
-function PickerPreview({ app }: { app: LoginApp }) {
+function AddressRow({ label, value }: { label: string; value: string }) {
   return (
-    <div class="login-picker-card account-developer-picker-preview">
-      <header class="login-picker-app">
-        <span class="login-picker-app-mark" aria-hidden="true">
-          {app.logoUri
-            ? <img src={app.logoUri} alt="" loading="lazy" decoding="async" />
-            : <span>{app.appName.slice(0, 1).toUpperCase()}</span>}
-        </span>
-        <div class="login-picker-app-copy">
-          <p class="login-picker-label">Continue to</p>
-          <h2>{app.appName}</h2>
-          <p>{displayUrl(app.appUri)}</p>
-        </div>
-        <span class={`login-picker-status is-${app.status}`}>
-          {loginAppStatusLabel(app.status)}
-        </span>
-      </header>
-      <div
-        class={`login-picker-notice login-picker-notice--${noticeTone(app)}`}
-      >
-        <strong>{loginAppStatusLabel(app.status)}</strong>
-        <span>{noticeCopy(app)}</span>
-      </div>
-    </div>
-  );
-}
-
-function IdentityCheckCard({ check }: { check: LoginAppIdentityCheck }) {
-  return (
-    <article class={`glass account-developer-check is-${check.status}`}>
-      <span>
-        {check.status === "pass"
-          ? "Pass"
-          : check.status === "warn"
-          ? "Check"
-          : "Fix"}
+    <li class="cell">
+      <span class="cell-main">
+        {label}
+        <small class="acct-code">{value}</small>
       </span>
-      <h3>{check.label}</h3>
-      <p>{check.body}</p>
-      {check.href && (
-        <a
-          href={check.href}
-          target="_blank"
-          rel="noopener noreferrer"
-          class="account-dashboard-text-link"
-        >
-          {check.hrefLabel ?? "Open"}
-        </a>
-      )}
-    </article>
+      <CopyTextButton text={value} ariaLabel={`Copy ${label} ${value}`} />
+    </li>
   );
 }
 
-function RunChecksPanel(
+function WhatPeopleSee({ app }: { app: LoginApp }) {
+  return (
+    <section>
+      <h2 class="list-title">What People See</h2>
+      <div class="list">
+        <div class="cell">
+          <AppProfileMark
+            profile={{ name: app.appName, logoUri: app.logoUri }}
+            size="2.9rem"
+          />
+          <span class="cell-main">
+            {app.appName}
+            <small>{displayUrl(app.appUri)}</small>
+          </span>
+          <span class="cell-value">{loginAppStatusLabel(app.status)}</span>
+        </div>
+        <a class="cell cell-go" href="/account/developer/apps?identity=edit">
+          <span class="cell-main">Edit Login Identity</span>
+        </a>
+      </div>
+      <p class="list-note">
+        The name, homepage and logo come from {app.appName}’s login identity.
+      </p>
+    </section>
+  );
+}
+
+function TrustReview(
+  { app, ready, reviewNotes }: {
+    app: LoginApp;
+    ready: boolean;
+    reviewNotes: string;
+  },
+) {
+  const state = (
+    <>
+      <p class="cell acct-empty">{reviewCopy(app)}</p>
+      {app.reviewDecisionReason && (
+        <div class="cell">
+          <span class="cell-main">
+            Note from the Reviewer
+            <small>{app.reviewDecisionReason}</small>
+          </span>
+        </div>
+      )}
+    </>
+  );
+  return (
+    <section>
+      <h2 class="list-title">{reviewHeading(app)}</h2>
+      {app.status === "trusted" || app.status === "blocked"
+        ? <div class="list">{state}</div>
+        : (
+          <form method="post" data-submit-once="true">
+            <input type="hidden" name="action" value="request-review" />
+            <div class="list">
+              {state}
+              <div class="cell cell-stack">
+                <label for="review-notes">Notes for the Reviewer</label>
+                <textarea
+                  id="review-notes"
+                  name="review_notes"
+                  rows={4}
+                  placeholder="What the app does, who looks after it and which domains should be trusted."
+                  required
+                >
+                  {reviewNotes}
+                </textarea>
+              </div>
+            </div>
+            <button
+              type="submit"
+              disabled={!ready}
+              class="gel gel-silver gel-block"
+              data-pending-label="Requesting review…"
+              aria-describedby={ready ? undefined : "review-wait"}
+            >
+              <span data-submit-once-label>
+                {app.reviewStatus === "requested"
+                  ? "Update Review Request"
+                  : "Request Trusted Review"}
+              </span>
+            </button>
+            {!ready && (
+              <p id="review-wait" class="list-note">
+                You can ask for a review once the checks above are ready.
+              </p>
+            )}
+          </form>
+        )}
+    </section>
+  );
+}
+
+/** What needs doing shows first. What already passes folds away. */
+function ProductionChecks(
   { app, checks, readiness }: {
     app: LoginApp;
     checks: LoginAppIdentityCheck[];
     readiness: LoginAppReadiness;
   },
 ) {
-  const passCount = checks.filter((check) => check.status === "pass").length;
-  const warnCount = checks.filter((check) => check.status === "warn").length;
-  const failCount = checks.filter((check) => check.status === "fail").length;
+  const passed = checks.filter((check) => check.status === "pass");
+  const open = checks.filter((check) => check.status !== "pass");
+  const tone = readiness.tone === "pass"
+    ? "notice notice-good"
+    : readiness.tone === "fail"
+    ? "notice notice-bad"
+    : "notice";
   return (
-    <section class={`glass account-developer-run-checks is-${readiness.tone}`}>
-      <div class="account-developer-run-checks-copy">
-        <p class="text-eyebrow">Run checks</p>
-        <h2>{readiness.label}</h2>
-        <p>{readiness.body}</p>
-        <div class="account-developer-check-counts" aria-label="Check summary">
-          <span>{passCount} pass</span>
-          <span>{warnCount} check</span>
-          <span>{failCount} fix</span>
-        </div>
-      </div>
-      <div class="account-developer-run-checks-actions">
-        <span class={`account-developer-readiness-pill is-${readiness.state}`}>
-          {readiness.label}
+    <section>
+      <h2 id="production-checks" class="list-title">Production Checks</h2>
+      <p class={`${tone} acct-readiness`}>
+        <span>
+          <strong>{readiness.label}.</strong> {readiness.body}
         </span>
-        <a
-          class="profile-form-button-secondary profile-form-button-secondary--lg"
-          href={`${loginAppDetailPath(app.clientId)}#production-checks`}
-        >
-          Run checks
-        </a>
+      </p>
+      <div class="list">
+        {open.map((check) => <CheckRow key={check.key} check={check} />)}
+        <LoginAppLogoReachability url={app.logoUri} />
+        {passed.length > 0 && (
+          <details class="more acct-choice">
+            <summary class="cell">
+              <span class="cell-main">
+                {passed.length === 1
+                  ? "1 Check Passed"
+                  : `${passed.length} Checks Passed`}
+              </span>
+            </summary>
+            {passed.map((check) => <CheckRow key={check.key} check={check} />)}
+          </details>
+        )}
       </div>
+      <a
+        class="gel gel-silver gel-block acct-again"
+        href={loginAppDetailPath(app.clientId)}
+      >
+        Run Checks Again
+      </a>
     </section>
+  );
+}
+
+function CheckRow({ check }: { check: LoginAppIdentityCheck }) {
+  return (
+    <div class="cell acct-check" data-status={check.status}>
+      <span class="cell-main">
+        <span class="sr-only">
+          {check.status === "pass"
+            ? "Passed: "
+            : check.status === "warn"
+            ? "Worth a look: "
+            : "Needs fixing: "}
+        </span>
+        {check.label}
+        <small>{check.body}</small>
+        {check.href && (
+          <a href={check.href} target="_blank" rel="noopener noreferrer">
+            {check.hrefLabel ?? "Open"}
+            <span class="sr-only">(opens in a new tab)</span>
+          </a>
+        )}
+      </span>
+    </div>
   );
 }
 
@@ -798,9 +710,9 @@ function messageFor(value: string | null): string | null {
 function reviewHeading(app: LoginApp): string {
   if (app.status === "trusted") return "Trusted";
   if (app.status === "blocked") return "Blocked";
-  if (app.reviewStatus === "requested") return "Review requested";
-  if (app.reviewStatus === "rejected") return "Review needed";
-  return "Request trusted review";
+  if (app.reviewStatus === "requested") return "Review Requested";
+  if (app.reviewStatus === "rejected") return "Review Needed";
+  return "Trusted Review";
 }
 
 function reviewCopy(app: LoginApp): string {
@@ -817,23 +729,4 @@ function reviewCopy(app: LoginApp): string {
     return "The last trusted review request was not approved. Update details and request review again.";
   }
   return "Request review when the login identity and exact return URLs are ready.";
-}
-
-function noticeTone(app: LoginApp): "trusted" | "development" | "unverified" {
-  if (app.status === "trusted") return "trusted";
-  if (app.status === "development") return "development";
-  return "unverified";
-}
-
-function noticeCopy(app: LoginApp): string {
-  if (app.status === "trusted") {
-    return "This app identity and its allowed return URLs have been reviewed.";
-  }
-  if (app.status === "development") {
-    return "This looks like a local development app. Only continue if you opened this flow yourself.";
-  }
-  if (app.status === "blocked") {
-    return "This app is unavailable for Login with Atmosphere.";
-  }
-  return "This login environment has not been reviewed yet. Check the login identity and exact return URLs before continuing.";
 }

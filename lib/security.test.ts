@@ -21,6 +21,25 @@ function assertEquals(actual: unknown, expected: unknown): void {
   }
 }
 
+Deno.test("a page that hides its address can still post to its own site", () => {
+  const post = (site?: string) =>
+    isSameOriginUnsafeRequest(
+      new Request("https://login.atmosphereaccount.com/oauth/forget", {
+        method: "POST",
+        headers: {
+          origin: "null",
+          cookie: "atmo_accounts=saved",
+          ...(site ? { "sec-fetch-site": site } : {}),
+        },
+      }),
+      "https://login.atmosphereaccount.com",
+    );
+  assertEquals(post("same-origin"), true);
+  for (const site of ["same-site", "cross-site", "none", undefined]) {
+    assertEquals(post(site), false);
+  }
+});
+
 Deno.test("CSRF rejects cross-site unsafe requests by default", () => {
   const req = new Request(
     "https://atmosphereaccount.com/api/account/microblog-viewer",
@@ -178,13 +197,6 @@ Deno.test("marked login fallback requires the exact enhanced form shape", () => 
   );
   assertEquals(
     isCsrfSafeMarkedLoginStartRequest(
-      request("/oauth/switch"),
-      "/oauth/switch",
-    ),
-    false,
-  );
-  assertEquals(
-    isCsrfSafeMarkedLoginStartRequest(
       request("/oauth/login", {}, "GET"),
       "/oauth/login",
     ),
@@ -198,6 +210,18 @@ Deno.test("safe relative paths reject ambiguous redirects", () => {
   assertEquals(isSafeRelativePath("/\\evil.example"), false);
   assertEquals(isSafeRelativePath("/account\nx"), false);
   assertEquals(isSafeRelativePath("https://evil.example"), false);
+  // These start with one slash, but tidy up into another site's address.
+  for (
+    const path of [
+      "/.//evil.example",
+      "/./\\evil.example",
+      "/x/..//evil.example",
+      "/x/%2e%2e//evil.example",
+    ]
+  ) {
+    assertEquals(isSafeRelativePath(path), false);
+  }
+  assertEquals(isSafeRelativePath("/apps/a?next=//b#c"), true);
 });
 
 Deno.test("private network URL detection covers common IP literal forms", () => {
@@ -324,7 +348,6 @@ Deno.test("token-bearing Atmosphere Login pages force private browser headers", 
       "/login/select",
       "/signin",
       "/oauth/add-account",
-      "/oauth/switch",
       "/oauth/login",
       "/oauth/create",
       "/api/login/selection",
@@ -407,7 +430,7 @@ Deno.test("outer response headers expose canonical artifact provenance only", ()
 });
 
 Deno.test("rendered account pages are always private and non-cacheable", () => {
-  for (const pathname of ["/account", "/account/apps-hosts"]) {
+  for (const pathname of ["/account", "/account/developer/apps"]) {
     const headers = applySecurityHeadersForTest(
       pathname,
       new Headers({
@@ -435,9 +458,7 @@ Deno.test("all stateful application HTML is private at the outer boundary", () =
       "/hosts/claim",
       "/hosts/example.com/claim",
       "/hosts/example.com/manage",
-      "/hosts/example.com/manage/apps",
       "/oauth/add-account",
-      "/relationships/confirm",
     ]
   ) {
     const headers = applySecurityHeadersForTest(
@@ -485,17 +506,17 @@ Deno.test("account-state detection is exact and fail-closed", () => {
   );
 });
 
-Deno.test("the legacy account redirect remains cacheable", () => {
+Deno.test("account redirects keep their own cache policy", () => {
   const headers = applySecurityHeadersForTest(
-    "/account/products",
-    new Headers({ location: "/account/apps-hosts" }),
+    "/account/type",
+    new Headers({ location: "/account" }),
   );
   assertEquals(headers.has("cache-control"), false);
 });
 
 Deno.test("account cache policy does not override non-HTML responses", () => {
   const headers = applySecurityHeadersForTest(
-    "/account/apps-hosts",
+    "/account",
     new Headers({
       "content-type": "application/json; charset=utf-8",
       "cache-control": "max-age=60",

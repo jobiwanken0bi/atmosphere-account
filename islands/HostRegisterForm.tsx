@@ -1,9 +1,6 @@
-import { useSignal } from "@preact/signals";
+import { type Signal, useSignal } from "@preact/signals";
+import Switch from "../components/Switch.tsx";
 import type { HostSignupStatus } from "../lib/account-hosts.ts";
-import {
-  appHostRelationshipDescription,
-  appHostRelationshipLabel,
-} from "../lib/app-host-relationship-copy.ts";
 
 type LocationInferenceState = "idle" | "ok" | "error";
 
@@ -31,26 +28,20 @@ interface RegisterValues {
 interface Props {
   values: RegisterValues;
   hasOAuthSession: boolean;
-  linkingApp?: {
-    id: string;
-    name: string;
-    relationship: "same_product" | "same_operator";
-    intentToken: string;
-  } | null;
 }
 
 const SIGNUP_STATUSES: Array<{
   value: HostSignupStatus;
   label: string;
 }> = [
-  { value: "open", label: "Open signup" },
-  { value: "invite_required", label: "Invite required" },
+  { value: "open", label: "Open to everyone" },
+  { value: "invite_required", label: "Invite only" },
   { value: "closed", label: "Closed" },
   { value: "unknown", label: "Not sure yet" },
 ];
 
 export default function HostRegisterForm(
-  { values, hasOAuthSession, linkingApp = null }: Props,
+  { values, hasOAuthSession }: Props,
 ) {
   const avatarPreview = useSignal<string | null>(values.avatarUrl);
   const host = useSignal(values.host);
@@ -94,378 +85,279 @@ export default function HostRegisterForm(
   }
 
   return (
-    <form method="POST" encType="multipart/form-data" class="host-manage-form">
-      {linkingApp && (
-        <section class="host-register-form-section host-register-link-section">
-          <header class="host-register-section-head">
-            <p class="text-eyebrow">Connected app</p>
-            <h2>{linkingApp.name}</h2>
-            <p class="text-body">
-              The new host will be linked as soon as registration succeeds.
-            </p>
-          </header>
-          <input
-            type="hidden"
-            name="linkIntent"
-            value={linkingApp.intentToken}
-          />
-          <p class="profile-form-hint">
-            {appHostRelationshipLabel(linkingApp.relationship)} —{" "}
-            {appHostRelationshipDescription(
-              linkingApp.relationship,
-            )}
-          </p>
-        </section>
-      )}
-      <section class="host-register-form-section host-register-profile-section">
-        <header class="host-register-section-head">
-          <p class="text-eyebrow">Atmosphere profile</p>
-          <h2>Start with the public profile</h2>
-          <p class="text-body">
-            This is the friendly host identity people see on Atmosphere Account.
-          </p>
-        </header>
-        <div class="profile-form-row host-register-profile-row">
-          <div class="profile-form-avatar">
+    <form method="POST" encType="multipart/form-data">
+      <h2 class="list-title">Public Profile</h2>
+      <div class="list">
+        <label class="cell cell-go claim-picture">
+          <span class="cell-main">
+            Picture
+            <small>
+              {values.avatarUrl
+                ? "From your Bluesky profile. Choose another to replace it."
+                : "PNG, JPEG or WebP, up to 1 MB."}
+            </small>
+          </span>
+          <span class="app-icon" aria-hidden="true">
             {avatarPreview.value
               ? (
                 <img
                   src={avatarPreview.value}
-                  alt="Host avatar preview"
-                  class="profile-form-avatar-img"
+                  alt=""
+                  width="64"
+                  height="64"
                 />
               )
               : (
-                <div
-                  class="profile-form-avatar-placeholder"
-                  aria-hidden="true"
-                >
+                <b>
                   {displayName.value.trim().slice(0, 1).toUpperCase() || "A"}
-                </div>
+                </b>
               )}
-            <label class="profile-form-button-secondary">
-              {avatarPreview.value ? "Replace avatar" : "Upload avatar"}
-              <input
-                type="file"
-                name="avatarUpload"
-                accept="image/png,image/jpeg,image/webp"
-                class="sr-only"
-                onChange={onAvatarChange}
-              />
-            </label>
-            <p class="profile-form-hint host-register-avatar-hint">
-              {linkingApp
-                ? "Prefilled from the connected app profile."
-                : values.avatarUrl
-                ? "Prefilled from the signed-in account's Bluesky profile."
-                : "Use the host logo, icon, or account avatar."}
-            </p>
-            {!hasOAuthSession && (
-              <p class="profile-form-hint host-register-avatar-hint">
-                Uploaded images publish after signing in with a real OAuth
-                session.
-              </p>
-            )}
-          </div>
-
-          <div class="profile-form-fields">
-            <label class="profile-form-field">
-              <span class="profile-form-label">Profile name</span>
-              <input
-                class="profile-form-input"
-                name="displayName"
-                type="text"
-                value={displayName.value}
-                onInput={(event) =>
-                  displayName.value =
-                    (event.currentTarget as HTMLInputElement).value}
-                placeholder="Pckt"
-                required
-                maxLength={80}
-                autoComplete="organization"
-              />
-            </label>
-            <label class="profile-form-field">
-              <span class="profile-form-label">Bio</span>
-              <textarea
-                class="profile-form-input"
-                name="description"
-                rows={4}
-                maxLength={600}
-                placeholder="A short, non-technical description of who this host is for."
-                value={description.value}
-                onInput={(event) =>
-                  description.value =
-                    (event.currentTarget as HTMLTextAreaElement).value}
-              >
-                {description.value}
-              </textarea>
-            </label>
-            <label class="profile-form-field">
-              <span class="profile-form-label">Website</span>
-              <input
-                class="profile-form-input"
-                name="homepageUrl"
-                type="url"
-                value={homepageUrl.value}
-                onInput={(event) => {
-                  const value = (event.currentTarget as HTMLInputElement).value;
-                  homepageUrl.value = value;
-                  if (!serviceEndpoint.value) {
-                    const origin = originFromUrl(value);
-                    serviceEndpoint.value = origin;
-                    clearInference();
-                  }
-                }}
-                placeholder="https://pckt.cafe"
-                autoComplete="url"
-              />
-            </label>
-            <input type="hidden" name="bskyProfileVisible" value="0" />
-            <div
-              class={`atmosphere-row host-profile-toggle ${
-                bskyProfileVisible.value ? "is-on" : ""
-              }`}
-            >
-              <label class="atmosphere-row-toggle">
-                <input
-                  type="checkbox"
-                  name="bskyProfileVisible"
-                  value="1"
-                  checked={bskyProfileVisible.value}
-                  onChange={(event) =>
-                    bskyProfileVisible.value =
-                      (event.currentTarget as HTMLInputElement).checked}
-                />
-                <span class="atmosphere-toggle-track" aria-hidden="true">
-                  <span class="atmosphere-toggle-thumb" />
-                </span>
-              </label>
-              <span class="atmosphere-row-body">
-                <span class="atmosphere-row-copy">
-                  <span class="atmosphere-row-title">
-                    Show microblog profile button
-                  </span>
-                  <span class="atmosphere-row-subtitle">
-                    Adds a small profile link to the public host page.
-                  </span>
-                </span>
-              </span>
-            </div>
-          </div>
+          </span>
+          <input
+            type="file"
+            name="avatarUpload"
+            accept="image/png,image/jpeg,image/webp"
+            onChange={onAvatarChange}
+          />
+        </label>
+        <TextRow
+          label="Name"
+          name="displayName"
+          value={displayName}
+          placeholder="My Host"
+          required
+          maxLength={80}
+          autoComplete="organization"
+        />
+        <TextRow
+          label="Website"
+          name="homepageUrl"
+          type="url"
+          value={homepageUrl}
+          onValue={(value) => {
+            if (!serviceEndpoint.value) {
+              serviceEndpoint.value = originFromUrl(value);
+              clearInference();
+            }
+          }}
+          placeholder="https://example.com"
+          autoComplete="url"
+        />
+        <div class="cell cell-stack">
+          <label for="register-description">About</label>
+          <textarea
+            id="register-description"
+            name="description"
+            rows={4}
+            maxLength={600}
+            placeholder="Who it’s for, in a sentence or two"
+            value={description.value}
+            onInput={(event) => description.value = event.currentTarget.value}
+          >
+            {description.value}
+          </textarea>
         </div>
-      </section>
+        <label class="cell">
+          <span class="cell-main">
+            Show Bluesky Profile
+            <small>Adds a link to the host’s page.</small>
+          </span>
+          <input
+            type="checkbox"
+            name="bskyProfileVisible"
+            value="1"
+            checked={bskyProfileVisible.value}
+            onChange={(event) =>
+              bskyProfileVisible.value = event.currentTarget.checked}
+          />
+          <Switch />
+        </label>
+      </div>
+      <input type="hidden" name="bskyProfileVisible" value="0" />
+      <p class="list-note">
+        Only the name is required. Web addresses have to be public, and start
+        with https://.{!hasOAuthSession &&
+          " A picture needs a real login, not a local test account."}
+      </p>
 
-      <section class="host-register-form-section">
-        <header class="host-register-section-head">
-          <p class="text-eyebrow">Account host</p>
-          <h2>Where accounts live</h2>
-          <p class="text-body">
-            These fields publish the host service record that lets Atmosphere
-            route people to the right PDS-owned account controls.
-          </p>
-        </header>
-        <div class="host-register-fields-grid">
-          <label class="profile-form-field">
-            <span class="profile-form-label">Host domain</span>
-            <input
-              class="profile-form-input"
-              name="host"
-              type="text"
-              value={host.value}
-              onInput={(event) => {
-                host.value = (event.currentTarget as HTMLInputElement).value;
-                clearInference();
-              }}
-              placeholder="pckt.cafe"
-              required
-              autoComplete="off"
-              spellcheck={false}
-            />
-            <span class="profile-form-hint">
-              Enter the account-host domain you operate. Do not use an app or
-              social website unless it is also the host domain.
-            </span>
-          </label>
-          <label class="profile-form-field">
-            <span class="profile-form-label">PDS service endpoint</span>
-            <input
-              class="profile-form-input"
-              name="serviceEndpoint"
-              type="url"
-              value={serviceEndpoint.value}
-              onInput={(event) => {
-                const value = (event.currentTarget as HTMLInputElement).value;
-                serviceEndpoint.value = value;
-                clearInference();
-              }}
-              placeholder="https://pds.example"
-              required
-            />
-            <span class="profile-form-hint">
-              The PDS origin operated by this host. This is not necessarily the
-              PDS where your signed-in operator account happens to live.
-            </span>
-          </label>
-          <label class="profile-form-field">
-            <span class="profile-form-label">Account management URL</span>
-            <input
-              class="profile-form-input"
-              name="accountManagementUrl"
-              type="url"
-              value={accountManagementUrl.value}
-              onInput={(event) =>
-                accountManagementUrl.value =
-                  (event.currentTarget as HTMLInputElement).value}
-              placeholder="https://pds.example/account"
-            />
-            <span class="profile-form-hint">
-              Optional. Add this when the host has a working account page for
-              passwords, sessions, connected apps, and recovery.
-            </span>
-          </label>
-          <label class="profile-form-field">
-            <span class="profile-form-label">Data location</span>
-            <input
-              class="profile-form-input"
-              name="dataLocation"
-              type="text"
-              value={dataLocation.value}
-              onInput={(event) =>
-                dataLocation.value =
-                  (event.currentTarget as HTMLInputElement).value}
-              placeholder="Europe"
-              maxLength={120}
-            />
-            <span class="profile-form-hint">
-              Optional. Where account data is primarily hosted, if you share
-              that information.
-            </span>
-          </label>
-          <div class="profile-form-field host-location-infer-field">
-            <div class="host-location-infer-row">
-              <button
-                type="submit"
-                name="action"
-                value="infer_location"
-                formNoValidate
-                class="profile-form-button-secondary"
+      <h2 class="list-title">Server</h2>
+      <div class="list">
+        <TextRow
+          label="Domain"
+          name="host"
+          value={host}
+          onValue={clearInference}
+          placeholder="my-host.test"
+          note="register-server-note"
+          required
+          autoComplete="off"
+          spellcheck={false}
+        />
+        <TextRow
+          label="Address"
+          name="serviceEndpoint"
+          type="url"
+          value={serviceEndpoint}
+          onValue={clearInference}
+          placeholder="https://pds.example.com"
+          note="register-server-note"
+          required
+        />
+        <TextRow
+          label="Account Page"
+          name="accountManagementUrl"
+          type="url"
+          value={accountManagementUrl}
+          placeholder="https://pds.example.com/account"
+          note="register-server-note"
+        />
+      </div>
+      <p class="list-note" id="register-server-note">
+        The address is this host’s own server, even if your account lives
+        somewhere else. The account page is optional: it’s where people change
+        passwords, sessions, and connected apps.
+      </p>
+
+      <h2 class="list-title">Joining</h2>
+      <div class="list">
+        <div class="cell">
+          <label for="register-signupStatus">Sign-Up</label>
+          <select
+            id="register-signupStatus"
+            name="signupStatus"
+            value={signupStatus.value}
+            onChange={(event) =>
+              signupStatus.value = event.currentTarget
+                .value as HostSignupStatus}
+          >
+            {SIGNUP_STATUSES.map((status) => (
+              <option
+                key={status.value}
+                value={status.value}
+                selected={signupStatus.value === status.value}
               >
-                Infer from PDS endpoint
-              </button>
-              <span class="profile-form-hint">
-                Uses DNS and IP geolocation as a weak signal. It does not prove
-                where account data is stored.
-              </span>
-            </div>
-            {inferenceMessage.value && (
-              <p
-                class={`host-location-infer-status is-${inferenceState.value}`}
-                aria-live="polite"
-              >
-                {inferenceMessage.value}
-              </p>
-            )}
-            <input
-              type="hidden"
-              name="inferredLocation"
-              value={inferredLocation.value}
-            />
-            <input
-              type="hidden"
-              name="inferredLocationSource"
-              value={inferredLocationSource.value}
-            />
-            <input
-              type="hidden"
-              name="inferredLocationCheckedAt"
-              value={inferredLocationCheckedAt.value?.toString() ?? ""}
-            />
-            <input
-              type="hidden"
-              name="inferredLocationEvidenceJson"
-              value={inferredLocationEvidenceJson.value}
-            />
-          </div>
-          <label class="profile-form-field">
-            <span class="profile-form-label">Signup status</span>
-            <select
-              class="profile-form-input"
-              name="signupStatus"
-              value={signupStatus.value}
-              onChange={(event) =>
-                signupStatus.value = (event.currentTarget as HTMLSelectElement)
-                  .value as HostSignupStatus}
-            >
-              {SIGNUP_STATUSES.map((status) => (
-                <option
-                  value={status.value}
-                  selected={signupStatus.value === status.value}
-                >
-                  {status.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label class="profile-form-field">
-            <span class="profile-form-label">Signup URL</span>
-            <input
-              class="profile-form-input"
-              name="signupUrl"
-              type="url"
-              value={signupUrl.value}
-              onInput={(event) =>
-                signupUrl.value =
-                  (event.currentTarget as HTMLInputElement).value}
-              placeholder="https://pckt.cafe/signup"
-              autoComplete="url"
-            />
-            <span class="profile-form-hint">
-              The direct create-account or invite-request flow. This can be
-              different from the public website.
-            </span>
-          </label>
-          <label class="profile-form-field">
-            <span class="profile-form-label">Support URL</span>
-            <input
-              class="profile-form-input"
-              name="supportUrl"
-              type="url"
-              value={supportUrl.value}
-              onInput={(event) =>
-                supportUrl.value =
-                  (event.currentTarget as HTMLInputElement).value}
-              placeholder="https://pds.example/support"
-            />
-          </label>
+                {status.label}
+              </option>
+            ))}
+          </select>
         </div>
-      </section>
+        <TextRow
+          label="Sign-Up Page"
+          name="signupUrl"
+          type="url"
+          value={signupUrl}
+          placeholder="https://example.com/join"
+          note="register-joining-note"
+          autoComplete="url"
+        />
+        <TextRow
+          label="Help Page"
+          name="supportUrl"
+          type="url"
+          value={supportUrl}
+          placeholder="https://example.com/help"
+          note="register-joining-note"
+        />
+      </div>
+      <p class="list-note" id="register-joining-note">
+        Both pages are optional. Link straight to where people create an account
+        or ask for an invite.
+      </p>
 
-      {!linkingApp && (
-        <section class="host-register-form-section host-register-app-section">
-          <div>
-            <p class="text-eyebrow">Apps and hosts</p>
-            <h2>Connect apps to this host</h2>
-            <p class="text-body">
-              You can manage existing app connections from the host dashboard.
-            </p>
-          </div>
-        </section>
-      )}
-
-      <div class="host-manage-actions">
+      <h2 class="list-title">Data Location</h2>
+      <div class="list">
+        <TextRow
+          label="Location"
+          name="dataLocation"
+          value={dataLocation}
+          placeholder="Europe"
+          note="register-location-note"
+          maxLength={120}
+        />
         <button
           type="submit"
-          class="directory-register-button host-manage-save"
+          name="action"
+          value="infer_location"
+          formNoValidate
+          class="cell cell-go"
         >
-          <span class="directory-register-button-icon">+</span>
-          <span>Create host profile</span>
+          <span class="cell-main">Guess from the Server</span>
         </button>
-        <p class="profile-form-hint host-register-submit-hint">
-          Creates a claimed host listing and saves the public profile details.
-        </p>
       </div>
+      {inferenceMessage.value && (
+        <p
+          class={`list-note${
+            inferenceState.value === "error" ? " cell-error" : ""
+          }`}
+          aria-live="polite"
+        >
+          {inferenceMessage.value}
+        </p>
+      )}
+      <p class="list-note" id="register-location-note">
+        Optional. Say where account data is kept, if you share that. A guess
+        uses the server’s network address, so it doesn’t prove where the data
+        is.
+      </p>
+      <input
+        type="hidden"
+        name="inferredLocation"
+        value={inferredLocation.value}
+      />
+      <input
+        type="hidden"
+        name="inferredLocationSource"
+        value={inferredLocationSource.value}
+      />
+      <input
+        type="hidden"
+        name="inferredLocationCheckedAt"
+        value={inferredLocationCheckedAt.value?.toString() ?? ""}
+      />
+      <input
+        type="hidden"
+        name="inferredLocationEvidenceJson"
+        value={inferredLocationEvidenceJson.value}
+      />
+
+      <button type="submit" class="gel gel-block">Create Host</button>
     </form>
+  );
+}
+
+/** One line of the form: the label on the left, the answer beside it. */
+function TextRow(
+  { label, name, value, onValue, note, type = "text", ...rest }: {
+    label: string;
+    name: string;
+    value: Signal<string>;
+    onValue?: (value: string) => void;
+    note?: string;
+    type?: "text" | "url";
+    placeholder: string;
+    required?: boolean;
+    maxLength?: number;
+    autoComplete?: "organization" | "url" | "off";
+    spellcheck?: boolean;
+  },
+) {
+  const id = `register-${name}`;
+  return (
+    <div class="cell">
+      <label for={id}>{label}</label>
+      <input
+        id={id}
+        name={name}
+        type={type}
+        value={value.value}
+        onInput={(event) => {
+          value.value = event.currentTarget.value;
+          onValue?.(value.value);
+        }}
+        aria-describedby={note}
+        {...rest}
+      />
+    </div>
   );
 }
 

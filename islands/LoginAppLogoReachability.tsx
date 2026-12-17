@@ -27,11 +27,13 @@ export default function LoginAppLogoReachability(
 
   const copy = copyFor(status.value);
   return (
-    <article class={`glass account-developer-check is-${copy.tone}`}>
-      <span>{copy.badge}</span>
-      <h3>Logo reachable</h3>
-      <p>{copy.body}</p>
-    </article>
+    <div class="cell acct-check" data-status={copy.tone}>
+      <span class="cell-main">
+        <span class="sr-only">{`${copy.badge}: `}</span>
+        Logo Loads
+        <small>{copy.body}</small>
+      </span>
+    </div>
   );
 }
 
@@ -43,27 +45,27 @@ function copyFor(status: Status): {
   if (status === "pass") {
     return {
       tone: "pass",
-      badge: "Pass",
-      body: "The logo loaded in the browser preview.",
+      badge: "Passed",
+      body: "The logo loaded in this browser.",
     };
   }
   if (status === "fail") {
     return {
       tone: "fail",
-      badge: "Fix",
-      body: "The browser could not load the logo URL.",
+      badge: "Needs fixing",
+      body: "This browser couldn’t load the logo URL.",
     };
   }
   if (status === "missing") {
     return {
       tone: "warn",
-      badge: "Check",
+      badge: "Worth a look",
       body: "Add a logo URL so people can recognize the app in the picker.",
     };
   }
   return {
     tone: "warn",
-    badge: "Check",
-    body: "Checking whether the logo can load in the browser.",
+    badge: "Worth a look",
+    body: "Checking whether the logo loads…",
   };
 }

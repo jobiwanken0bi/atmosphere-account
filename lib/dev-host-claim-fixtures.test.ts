@@ -13,7 +13,6 @@ Deno.test("host claim lab has stable, distinct accounts and hosts", () => {
   assertEquals(new Set(hosts.map((host) => host.host)).size, hosts.length);
   assert(DEV_HOST_CLAIM_HOSTS.localUnclaimed.host.endsWith(".test"));
   assert(DEV_HOST_CLAIM_HOSTS.appUnclaimed.host.endsWith(".test"));
-  assert(DEV_HOST_CLAIM_HOSTS.appLinked.host.endsWith(".test"));
   assert(!DEV_HOST_CLAIM_HOSTS.detectedDns.host.endsWith(".test"));
   assert(!DEV_HOST_CLAIM_HOSTS.emailAvailable.host.endsWith(".test"));
   assert(!DEV_HOST_CLAIM_HOSTS.emailUnavailable.host.endsWith(".test"));

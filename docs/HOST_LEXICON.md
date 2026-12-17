@@ -154,10 +154,24 @@ contact-email proof are limited to initial claims.
 The Hosts page read model merges:
 
 - Seeded host records for known hosts.
+- The host catalog (`lib/host-catalog.ts`), for hosts nobody has claimed.
 - Observed PDS endpoints from account sign-ins.
 - Indexed `account.atmosphere.host.profile` records.
 - Indexed `account.atmosphere.host.service` records.
 - Local verification, moderation, and conformance state.
+
+The catalog holds what each host says about itself on its own pages: a name, a
+sentence, where data is kept, useful links, and the ATStore apps made by or for
+it. The release and maintenance jobs copy it into unclaimed rows. It never
+touches a claimed host, and a host that published its own record only gets its
+gaps filled. The catalog has no say in who may claim a host. Sign-up pages stay
+in the catalog and are only shown, because storing one would stop the indexer
+checking whether the host still takes new people.
+
+`kind` decides the picture a host without a logo gets. It also puts hosts that
+say who they are for ahead of bare servers in the Popular order, whatever their
+size, because anyone can fill a server with accounts. `hidden` keeps test copies
+and abandoned servers out of the list until an operator claims them.
 
 Display precedence:
 
@@ -186,24 +200,18 @@ Implementation notes:
 - Host detail pages expose indexed source records in the technical disclosure so
   operators can see which AT records shaped the listing.
 
-## Host and App Relationships
+## Hosts and Apps
 
-ATStore handles public discovery. The host directory no longer displays inferred
-app badges. The host dashboard still supports historical connections with these
-relationship types.
+Apps are listed in ATStore, so this site has no app profiles and does not
+connect apps to account hosts. An ATStore listing confers no permissions. An app
+can recommend a host at login when the DID behind its login identity also owns
+the verified host claim.
 
-- `same_product`: the host is part of the app product.
-- `same_operator`: the host and app are separate services run by the same
-  organization.
-- `host_only` keeps the host separate from an older listing.
-
-When the host and app use different DIDs, `same_product` and `same_operator`
-remain pending until both authenticated accounts approve them. Approval is tied
-to the host claim and the recorded app owner DID. The relationship remains in
-`directory_entity_link`. Login checks both approvals, the exact local identity
-and current verified host ownership before recommending a separately managed
-host. An ATStore listing confers no permissions. Existing owners can revoke the
-link. Host login recommendations also support a host owned by the same DID.
+Approvals that both owners gave before connections were retired remain in
+`directory_entity_link`, and nothing writes new ones. Login still honors a
+stored approval only while both approvals, the exact local identity and current
+verified host ownership check out. Changing a host's managing account clears the
+host's approval.
 
 ## Account Management Boundary
 
@@ -218,10 +226,10 @@ for:
 - account deactivation and deletion
 - backup, export, restore, and migration workflows when supported
 
-This site's UI should stay limited to Login with Atmosphere picker connections,
-host discovery, host claims, and compatibility metadata. If a host publishes
-extended compatibility metadata, treat it as optional enhancement data; do not
-use it as a substitute for an explicit host account page URL.
+This site's UI should stay limited to the Login with Atmosphere picker, host
+discovery, host claims, and compatibility metadata. If a host publishes extended
+compatibility metadata, treat it as optional enhancement data; do not use it as
+a substitute for an explicit host account page URL.
 
 ## OAuth Scopes
 

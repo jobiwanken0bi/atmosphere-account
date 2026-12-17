@@ -30,16 +30,13 @@ Deno.test("the app ribbon has a complete still version before the 3D renderer lo
     html.match(/\/atmosphere-app-icons\//g)?.length,
     atmosphereApps.length,
   );
-  assertStringIncludes(html, 'src="/assets/cloud-crystal.webp');
+  assertStringIncludes(html, 'src="/assets/cloud-crystal.avif');
   assertStringIncludes(html, 'data-field="/assets/union-field.png');
   assert(!html.includes("<canvas"));
-  const control = html.match(/<label\b[^>]*>[^]*?<\/label>/)?.[0] ?? "";
-  assertStringIncludes(control, "hidden");
-  assertStringIncludes(control, 'type="checkbox"');
-  assertStringIncludes(control, lottie.pause);
+  assert(!html.includes('type="checkbox"'), "the footer switch pauses it");
 
   const base = new URL("../static/assets/", import.meta.url);
-  const poster = await Deno.stat(new URL("cloud-crystal.webp", base));
+  const poster = await Deno.stat(new URL("cloud-crystal.avif", base));
   const field = await Deno.readFile(new URL("union-field.png", base));
   assert(poster.isFile && poster.size > 0);
   const header = new DataView(field.buffer, field.byteOffset);

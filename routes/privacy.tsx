@@ -52,9 +52,19 @@ export function PrivacyPage(
         <p>
           We process session identifiers, OAuth grants issued to this service,
           the permissions attached to those grants, and signed account-selection
-          state. A remembered-account cookie can store your DID, handle, and
-          host hint so this browser can offer that account again. We do not
-          receive your account password; you enter it with your account host.
+          state. A saved-accounts cookie can store your DID, handle, account
+          host, and which profile picture to show, so this browser can offer
+          that account again. We do not receive your account password; you enter
+          it with your account host.
+        </p>
+        <p>
+          When you choose an account in Login with Atmosphere, we tell the app
+          which account you chose and do not keep a record of it. To pass your
+          choice along, we hold your saved accounts, the app, and its return
+          address while the picker is open. We delete your choice as soon as it
+          is used, and anything left over within about a day. Choosing an
+          account for an app, or creating one to use in apps, does not log you
+          in to this site.
         </p>
 
         <h3>Content and activity</h3>
@@ -128,6 +138,11 @@ export function PrivacyPage(
             that app your password or this service’s OAuth refresh token.
           </li>
           <li>
+            <strong>Bluesky.</strong>{" "}
+            Profile pictures load from Bluesky’s servers, and we use its search
+            to suggest accounts as you type a handle.
+          </li>
+          <li>
             <strong>Infrastructure providers.</strong>{" "}
             Hosting, database, content-delivery, transactional-email, and
             security providers process information on our behalf to operate the
@@ -145,17 +160,18 @@ export function PrivacyPage(
       <section>
         <h2>5. Cookies and browser storage</h2>
         <p>
-          Essential cookies keep you signed in, remember your locale, protect
-          OAuth flows, and—if you have used an account on this device—offer that
-          account again. The signed remembered-account cookie contains account
-          identifiers and can last for up to one year. It is not an account
-          password or an OAuth token.
+          Essential cookies keep you logged in, remember your locale, protect
+          OAuth flows, and—if you have used an account in this browser—offer
+          that account again. The signed saved-accounts cookie contains account
+          identifiers and lasts for up to one year after you last log in or open
+          Login here. It is not an account password or an OAuth token.
         </p>
         <p>
           Short-lived browser storage can preserve an unfinished form across an
-          authorization redirect. You can remove a saved account from the
-          account menu, clear site data in your browser, or use the account page
-          to manage site-specific connections.
+          authorization redirect. To remove a saved account, log out if you are
+          logged in, then open <a href="/signin">Login</a>{" "}
+          and choose Edit. You can also choose Edit in the account picker, or
+          clear this site’s data in your browser.
         </p>
       </section>
 
@@ -164,10 +180,9 @@ export function PrivacyPage(
         <p>
           We retain information for as long as needed to operate the feature,
           keep the service secure, resolve disputes, and meet legal obligations.
-          Session and authorization records expire or are removed when they are
-          no longer needed. You can disconnect site-specific connections and
-          revoke OAuth grants through the controls provided by this site or your
-          account host.
+          A login here lasts up to 30 days. When you log out of your last one,
+          or soon after it expires, we delete the permission your account host
+          gave us. You can also revoke that permission at your account host.
         </p>
         <p>
           Public AT Protocol and ATStore records can be independently indexed,
@@ -186,7 +201,7 @@ export function PrivacyPage(
             here. Use ATStore for current app listings, reviews, and favorites;
           </li>
           <li>
-            remove remembered accounts and clear cookies or browser storage;
+            remove saved accounts and clear cookies or browser storage;
           </li>
           <li>
             revoke this service’s OAuth grant through your account host; and

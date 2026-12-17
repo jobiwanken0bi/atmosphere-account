@@ -66,7 +66,7 @@ Deno.test("add-account location rejects a mismatched action bundle", () => {
 
 Deno.test("GET add-account is a side-effect-free contextual confirmation", async () => {
   const url = new URL(
-    "https://atmosphereaccount.com/oauth/add-account?next=%2Frelationships%2Fconfirm%3Fhost%3Dpds.example%26app%3Done&action=relationship_confirm&name=Example+and+pds.example&capability=identity",
+    "https://atmosphereaccount.com/oauth/add-account?next=%2Fhosts%2Fpds.example%2Fclaim%3Fpublish%3D1&action=host_claim&name=Example+PDS&capability=host&capability=media",
   );
   const response = await handleAddAccountRequest({
     req: new Request(url),
@@ -81,9 +81,9 @@ Deno.test("GET add-account is a side-effect-free contextual confirmation", async
   assertEquals(location.pathname, "/signin");
   assertEquals(location.searchParams.get("permission"), "required");
   assertEquals(location.searchParams.get("choose"), "another");
-  assertEquals(location.searchParams.get("action"), "relationship_confirm");
-  assertEquals(location.searchParams.get("name"), "Example and pds.example");
-  assertEquals(location.searchParams.getAll("capability"), ["identity"]);
+  assertEquals(location.searchParams.get("action"), "host_claim");
+  assertEquals(location.searchParams.get("name"), "Example PDS");
+  assertEquals(location.searchParams.getAll("capability"), ["host", "media"]);
   assertEquals(response.headers.get("set-cookie"), null);
 });
 

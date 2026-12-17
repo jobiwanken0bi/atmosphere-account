@@ -7,8 +7,8 @@ export default function DocsLayout(
   { page, origin }: { page: DocsPage; origin: string },
 ) {
   return (
-    <section class="docs-shell-section">
-      <div class="container docs-shell">
+    <section class="page page-screen">
+      <div class="docs-shell">
         <aside class="docs-sidebar" aria-label="Docs navigation">
           <div class="docs-sidebar-top">
             <a href="/docs" class="docs-sidebar-home">Docs</a>
@@ -41,20 +41,22 @@ export default function DocsLayout(
           <nav id="docs-nav" class="docs-nav" aria-label="Documentation">
             {groupedDocsPages().map((group) => (
               <div class="docs-nav-group" key={group.group}>
-                <p>{group.group}</p>
-                {group.pages.map((item) => {
-                  const active = item.slug === page.slug;
-                  return (
-                    <a
-                      key={item.slug}
-                      href={docsHref(item.slug)}
-                      class={active ? "is-active" : ""}
-                      aria-current={active ? "page" : undefined}
-                    >
-                      {item.navTitle}
-                    </a>
-                  );
-                })}
+                <p class="list-title">{group.group}</p>
+                <div class="list">
+                  {group.pages.map((item) => {
+                    const active = item.slug === page.slug;
+                    return (
+                      <a
+                        key={item.slug}
+                        href={docsHref(item.slug)}
+                        class="cell"
+                        aria-current={active ? "page" : undefined}
+                      >
+                        {item.navTitle}
+                      </a>
+                    );
+                  })}
+                </div>
               </div>
             ))}
           </nav>
@@ -62,27 +64,26 @@ export default function DocsLayout(
 
         <main id="main-content" class="docs-main">
           <header class="docs-hero">
-            <div class="docs-kicker-row">
-              <p class="text-eyebrow">Docs / {page.group}</p>
-              {page.status && (
-                <span class="docs-status-badge">{page.status}</span>
-              )}
-            </div>
             <h1>{page.title}</h1>
             <p>{page.description}</p>
-            <div class={docsSummaryGridClass(page.summary.length)}>
+            {page.status && page.status !== "Stable" && (
+              <p class="docs-status">{page.status}</p>
+            )}
+            <ul class="list docs-summary">
               {page.summary.map((item) => (
-                <span key={item}>
-                  <InlineText text={item} />
-                </span>
+                <li class="cell" key={item}>
+                  <span class="cell-main">
+                    <InlineText text={item} />
+                  </span>
+                </li>
               ))}
-            </div>
+            </ul>
             {(page.primaryCta || page.secondaryCta) && (
               <div class="docs-hero-actions">
                 {page.primaryCta && (
                   <a
                     href={page.primaryCta.href}
-                    class="docs-hero-cta docs-hero-cta--primary"
+                    class="gel"
                   >
                     {page.primaryCta.label}
                   </a>
@@ -90,7 +91,7 @@ export default function DocsLayout(
                 {page.secondaryCta && (
                   <a
                     href={page.secondaryCta.href}
-                    class="docs-hero-cta docs-hero-cta--secondary"
+                    class="gel gel-silver"
                   >
                     {page.secondaryCta.label}
                   </a>
@@ -103,9 +104,6 @@ export default function DocsLayout(
             <article class="docs-content">
               {page.sections.map((section) => (
                 <section id={section.id} class="docs-section" key={section.id}>
-                  {section.eyebrow && (
-                    <p class="text-eyebrow">{section.eyebrow}</p>
-                  )}
                   <h2>{section.title}</h2>
                   {section.intro && (
                     <p class="docs-section-intro">{section.intro}</p>
@@ -137,17 +135,8 @@ export default function DocsLayout(
 
           {page.nextSteps && page.nextSteps.length > 0 && (
             <section class="docs-next-steps" aria-labelledby="docs-next-title">
-              <p class="text-eyebrow">Next steps</p>
-              <h2 id="docs-next-title">Keep building</h2>
-              <div class={docsCardGridClass(page.nextSteps.length)}>
-                {page.nextSteps.map((item) => (
-                  <a href={item.href} class="docs-card-link" key={item.href}>
-                    <strong>{item.title}</strong>
-                    <span>{item.body}</span>
-                    {item.label && <em>{item.label}</em>}
-                  </a>
-                ))}
-              </div>
+              <h2 id="docs-next-title">Next Steps</h2>
+              <DocsLinks items={page.nextSteps} />
             </section>
           )}
 
@@ -201,7 +190,7 @@ function DocsBlockView(
       );
     case "callout":
       return (
-        <div class={`docs-callout docs-callout--${block.tone ?? "blue"}`}>
+        <div class="notepad docs-note">
           <strong>{block.title}</strong>
           <p>
             <InlineText text={block.body} />
@@ -215,7 +204,7 @@ function DocsBlockView(
             <span>{block.caption ?? block.language.toUpperCase()}</span>
             <button
               type="button"
-              class="docs-code-copy"
+              class="gel gel-slate gel-sm"
               data-docs-copy
               aria-label={`Copy ${block.caption ?? block.language} code`}
             >
@@ -245,62 +234,28 @@ function DocsBlockView(
         <ul class="docs-checklist">
           {block.items.map((item) => (
             <li key={item}>
-              <InlineText text={item} />
+              <span>
+                <InlineText text={item} />
+              </span>
             </li>
           ))}
         </ul>
       );
     case "cards":
-      return (
-        <div class={docsCardGridClass(block.items.length)}>
-          {block.items.map((item) => (
-            <a href={item.href} class="docs-card-link" key={item.href}>
-              <strong>{item.title}</strong>
-              <span>
-                <InlineText text={item.body} />
-              </span>
-              {item.label && <em>{item.label}</em>}
-            </a>
-          ))}
-        </div>
-      );
+      return <DocsLinks items={block.items} />;
     case "diagram":
       return (
-        <div class={`docs-diagram docs-diagram--${block.variant ?? "neutral"}`}>
+        <>
           {block.title && <h3>{block.title}</h3>}
-          <div
-            class={`docs-diagram-track docs-diagram-track--count-${block.items.length}`}
-          >
-            {block.items.map((item, index) => (
-              <article class="docs-diagram-node" key={item.title}>
-                <span>{String(index + 1).padStart(2, "0")}</span>
-                <strong>{item.title}</strong>
-                <p>
-                  <InlineText text={item.body} />
-                </p>
-              </article>
-            ))}
-          </div>
-        </div>
+          <DocsSteps items={block.items} />
+        </>
       );
     case "steps":
-      return (
-        <div class="docs-steps">
-          {block.items.map((item, index) => (
-            <article class="glass" key={item.title}>
-              <span>{String(index + 1).padStart(2, "0")}</span>
-              <h3>{item.title}</h3>
-              <p>
-                <InlineText text={item.body} />
-              </p>
-            </article>
-          ))}
-        </div>
-      );
+      return <DocsSteps items={block.items} />;
     case "table":
       return (
         <div
-          class="docs-table-wrap"
+          class="list docs-table-wrap"
           tabIndex={0}
           role="region"
           aria-label={`Table: ${block.columns.join(", ")}`}
@@ -330,7 +285,7 @@ function DocsBlockView(
       );
     case "endpoint":
       return (
-        <div class="docs-endpoint glass">
+        <div class="list docs-endpoint">
           <div>
             <span>{block.method}</span>
             <code>{block.path}</code>
@@ -342,7 +297,7 @@ function DocsBlockView(
       );
     case "iconDownloads":
       return (
-        <div class="docs-icon-downloads glass">
+        <div class="docs-icon-downloads">
           <SvgIconDownloads />
         </div>
       );
@@ -368,12 +323,42 @@ function InlineText({ text }: { text: string }) {
   );
 }
 
-function docsCardGridClass(count: number): string {
-  return `docs-card-grid docs-card-grid--count-${count}`;
+function DocsLinks(
+  { items }: {
+    items: { href: string; title: string; body: string }[];
+  },
+) {
+  return (
+    <div class="list">
+      {items.map((item) => (
+        <a href={item.href} class="cell cell-go" key={item.href}>
+          <span class="cell-main">
+            {item.title}
+            <small>
+              <InlineText text={item.body} />
+            </small>
+          </span>
+        </a>
+      ))}
+    </div>
+  );
 }
 
-function docsSummaryGridClass(count: number): string {
-  return `docs-summary-grid docs-summary-grid--count-${count}`;
+function DocsSteps({ items }: { items: { title: string; body: string }[] }) {
+  return (
+    <ol class="list docs-steps">
+      {items.map((item) => (
+        <li class="cell" key={item.title}>
+          <span class="cell-main">
+            {item.title}
+            <small>
+              <InlineText text={item.body} />
+            </small>
+          </span>
+        </li>
+      ))}
+    </ol>
+  );
 }
 
 function docsHref(slug: string): string {

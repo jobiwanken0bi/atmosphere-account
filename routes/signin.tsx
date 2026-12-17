@@ -1,9 +1,13 @@
 import { define } from "../utils.ts";
 import { normalizeSignInHandleHint } from "../lib/signin-handle.ts";
+import { WELCOME_PATH } from "../lib/welcome.ts";
 import Nav from "../components/Nav.tsx";
+import { EditSavedAccounts } from "../components/SavedAccounts.tsx";
+import Sky from "../components/Sky.tsx";
 import Footer from "../components/Footer.tsx";
 import SignInForm, {
   type CreateAccountHostOption,
+  existingAccountHref,
 } from "../islands/SignInForm.tsx";
 import { buildAccountMenuProps } from "../lib/account-menu-props.ts";
 import { getAppUser } from "../lib/account-types.ts";
@@ -153,7 +157,7 @@ export const handler = define.handlers({
           account={account}
           currentAccountIdentity={currentAccountIdentity}
           mode={mode}
-          next={next ?? "/account"}
+          next={next ?? (mode === "create" ? WELCOME_PATH : "/account")}
           intent={intent}
           capabilities={capabilities}
           action={action}
@@ -164,11 +168,13 @@ export const handler = define.handlers({
           continuation={continuation ?? undefined}
           allowAccountCreation={allowAccountCreation}
           initialHandle={initialHandle}
+          editing={ctx.url.searchParams.get("edit") === "1"}
           returnAppName={createAccountApp?.appName}
           createAccountHosts={createAccountHosts.hosts}
           createAccountHostsUnavailable={createAccountHosts.unavailable}
           createAccountHostsEndpoint={createAccountHostsEndpoint}
           createAccountError={createAccountError}
+          createAccountCancelled={createError === "authorization_cancelled"}
           oauthConfigured={isOAuthConfigured()}
         />
       ),
@@ -337,11 +343,13 @@ export function SignInPageContent(
     continuation,
     allowAccountCreation,
     initialHandle,
+    editing = false,
     returnAppName,
     createAccountHosts,
     createAccountHostsUnavailable,
     createAccountHostsEndpoint,
     createAccountError,
+    createAccountCancelled = false,
     oauthConfigured,
   }: {
     account: ReturnType<typeof buildAccountMenuProps>;
@@ -361,15 +369,19 @@ export function SignInPageContent(
     continuation?: "login_selection";
     allowAccountCreation: boolean;
     initialHandle?: string;
+    editing?: boolean;
     returnAppName?: string;
     createAccountHosts: CreateAccountHostOption[];
     createAccountHostsUnavailable: boolean;
     createAccountHostsEndpoint: string;
     createAccountError: string | null;
+    createAccountCancelled?: boolean;
     oauthConfigured: boolean;
   },
 ) {
   const copy = authActionCopy(action, targetName);
+  // Claiming a host we've never seen starts with someone who lives on it.
+  const addsHost = /^\/hosts\/claim(\?|$)/.test(next);
   const signedInUser = shouldUseExistingAccount(
       mode,
       choosingAnotherAccount,
@@ -385,48 +397,77 @@ export function SignInPageContent(
   const chooserAccounts = choosingAnotherAccount && account.user
     ? account.rememberedAccounts.filter(({ did }) => did !== account.user?.did)
     : account.rememberedAccounts;
+  const showsSavedAccounts = !createMode && !signedInUser && oauthConfigured &&
+    chooserAccounts.length > 0;
   return (
     <div id="page-top">
       <div class="content-layer">
-        <Nav account={account} disableScrollEffects />
-        <main id="main-content" class="signin-page-section">
+        <Nav account={account} sky />
+        <main id="main-content" class="page page-screen page-wallpaper">
+          <Sky />
           <div
-            class="container signin-page-container"
+            class={createMode ? "screen screen-wide" : "screen"}
             data-signin-page-copy="true"
+            data-initial-mode={mode}
           >
-            {backNavigation && (
-              <a href={backNavigation.href} class="text-link-button">
-                ← {backNavigation.label}
-              </a>
-            )}
-            {!createMode && <p class="text-eyebrow">{copy.eyebrow}</p>}
-            <h1
-              class="text-section signin-page-brand-title"
-              data-initial-mode={mode}
-            >
-              {!signedInUser || createMode
-                ? <img src="/union.svg" alt="" width="40" height="40" />
-                : null}
-              <span>
-                {createMode
-                  ? "Create an Atmosphere account"
-                  : signedInUser
-                  ? "Additional permission required"
-                  : "Login with Atmosphere"}
-              </span>
-            </h1>
-            {!createMode && (
-              <p class="text-body mt-2">
-                {signedInUser
-                  ? copy.upgradeBody(signedInUser.handle)
-                  : copy.signInBody}
-              </p>
-            )}
-            <div class="glass signin-page-card">
+            <div class="screen-bar">
+              {backNavigation && (
+                <a
+                  href={backNavigation.href}
+                  class="back"
+                  aria-label={backNavigation.label}
+                >
+                  {SHORT_BACK_LABELS[backNavigation.label] ?? "Back"}
+                </a>
+              )}
+              {signedInUser
+                ? (
+                  <span class="screen-title" aria-hidden="true">
+                    Permission
+                  </span>
+                )
+                : <h1>{createMode ? "Create Account" : "Login"}</h1>}
+              {showsSavedAccounts && <EditSavedAccounts editing={editing} />}
+              {createMode && next !== WELCOME_PATH && (
+                <a
+                  class="gel gel-slate gel-sm"
+                  href={existingAccountHref({
+                    returnTo: next,
+                    intent,
+                    capabilities,
+                    action,
+                    targetName: targetName ?? undefined,
+                    continuation,
+                  })}
+                  aria-label="Login to an account you already have"
+                >
+                  Login
+                </a>
+              )}
+            </div>
+            <div class="screen-body">
+              {signedInUser
+                ? (
+                  <header class="screen-hero">
+                    <h1>Additional Permission Required</h1>
+                    <p>{copy.upgradeBody(signedInUser.handle)}</p>
+                  </header>
+                )
+                : !createMode && (
+                  <p class="screen-intro">
+                    {addsHost
+                      ? `Use an account that lives on ${
+                        targetName ?? "that host"
+                      }.`
+                      : copy.signInBody}
+                  </p>
+                )}
               {!createMode && permissionStatusCopy(permissionState) && (
                 <p
-                  class="profile-form-status profile-form-status--error"
-                  role="alert"
+                  class={permissionState === "denied"
+                    ? "notice"
+                    : "notice notice-bad"}
+                  role={permissionState === "denied" ? "status" : "alert"}
                 >
                   {permissionStatusCopy(permissionState)}
                 </p>
@@ -448,6 +489,7 @@ export function SignInPageContent(
                       (!oauthConfigured
                         ? "Account creation is temporarily unavailable on this deployment. You can still review the available hosts and try again shortly."
                         : null)}
+                    createAccountCancelled={createAccountCancelled}
                     createAccountHostsUnavailable={createAccountHostsUnavailable}
                     createAccountStartUnavailable={!oauthConfigured}
                     rich
@@ -455,9 +497,8 @@ export function SignInPageContent(
                 )
                 : !oauthConfigured
                 ? (
-                  <p class="text-body">
-                    OAuth is not configured on this deployment yet. Try again
-                    shortly.
+                  <p class="notice" role="status">
+                    Login isn’t available here yet. Try again shortly.
                   </p>
                 )
                 : signedInUser
@@ -492,7 +533,8 @@ export function SignInPageContent(
                     continuation={continuation}
                     chooseAnotherAccount={choosingAnotherAccount}
                     manualAccountEntry={manualAccountEntry}
-                    allowAccountCreation={allowAccountCreation}
+                    allowAccountCreation={allowAccountCreation && !addsHost}
+                    editable
                     rich
                   />
                 )}
@@ -500,6 +542,8 @@ export function SignInPageContent(
                 permissionState={permissionState}
                 returnTo={next}
                 action={action}
+                loggedIn={Boolean(account.user)}
+                choosing={choosingAnotherAccount}
               />
             </div>
           </div>
@@ -510,26 +554,45 @@ export function SignInPageContent(
   );
 }
 
+/** The button already points back, and there isn't room to say so twice. */
+const SHORT_BACK_LABELS: Record<string, string> = {
+  "Back to host": "Host",
+  "Back to host management": "Host",
+  "Back to claim": "Claim",
+  "Back to transfer": "Transfer",
+  "Back to search": "Back",
+};
+
 export function contextualAuthorizationBackNavigation(
   returnTo: string,
   action: OAuthAction,
   returnToClaim = false,
 ): { href: string; label: string } | null {
-  if (action !== "host_claim" && action !== "host_transfer") return null;
+  if (
+    action !== "host_claim" && action !== "host_transfer" &&
+    action !== "host_manage"
+  ) return null;
   if (!isSafeRelativePath(returnTo)) return null;
   try {
     const url = new URL(returnTo, "https://atmosphere.invalid");
-    const match = /^\/hosts\/([^/]+)\/claim$/.exec(url.pathname);
+    if (url.pathname === "/hosts/claim") {
+      return { href: returnTo, label: "Back to search" };
+    }
+    const match = /^\/hosts\/([^/]+)\/(?:claim|manage)$/.exec(url.pathname);
     if (!match) return null;
     const hostNavigation = appDetailBackNavigation(`/hosts/${match[1]}`);
     if (hostNavigation.label !== "Back to host") return null;
-    if (returnToClaim) {
+    if (returnToClaim && action !== "host_manage") {
       return {
         href: `${url.pathname}${url.search}${url.hash}`,
         label: action === "host_transfer"
           ? "Back to transfer"
           : "Back to claim",
       };
+    }
+    // One that was looked up may not have a page to go back to.
+    if (url.searchParams.get("from") === "detected") {
+      return { href: "/hosts/claim", label: "Back to search" };
     }
     return action === "host_transfer"
       ? {
@@ -572,10 +635,14 @@ export function PermissionUpgradeForm(
   );
   return (
     <div class="signin-upgrade-panel">
-      <div class="signin-account-list signin-upgrade-account-list">
-        <p class="signin-account-list-label">Currently signed in</p>
-        <div class="signin-account-row signin-account-row--current">
-          <span class="signin-account-avatar" aria-hidden="true">
+      <h2 class="list-title">Currently Signed In</h2>
+      <div class="list">
+        <div class="cell signin-account-row">
+          <span
+            class="signin-account-avatar"
+            data-initial={user.handle.slice(0, 1)}
+            aria-hidden="true"
+          >
             <span class="signin-account-avatar-fallback">
               {user.handle.slice(0, 1).toUpperCase()}
             </span>
@@ -596,7 +663,6 @@ export function PermissionUpgradeForm(
               <AtmosphereHandle handle={user.handle} />
             </span>
           </span>
-          <span class="signin-account-status">Current</span>
         </div>
       </div>
       <form
@@ -623,15 +689,15 @@ export function PermissionUpgradeForm(
         ))}
         <button
           type="submit"
-          class="signin-form-submit"
+          class="gel gel-block"
           data-pending-label={host
             ? `Opening ${host.displayName}…`
             : "Opening sign-in…"}
         >
           <span data-submit-once-label>
             {addsRepositoryPermission
-              ? "Approve and continue"
-              : "Confirm and continue"}
+              ? "Approve and Continue"
+              : "Confirm and Continue"}
           </span>
         </button>
         <SignInReturn host={host} approval />
@@ -639,7 +705,7 @@ export function PermissionUpgradeForm(
       <form
         method="GET"
         action="/oauth/add-account"
-        class="signin-account-list signin-account-switch-form signin-upgrade-other-account"
+        class="list signin-upgrade-other-account"
         data-submit-once="true"
       >
         <input type="hidden" name="next" value={returnTo} />
@@ -658,7 +724,7 @@ export function PermissionUpgradeForm(
         ))}
         <button
           type="submit"
-          class="signin-account-row"
+          class="cell cell-go signin-account-row"
           data-pending-label="Opening…"
         >
           <span
@@ -668,11 +734,10 @@ export function PermissionUpgradeForm(
             +
           </span>
           <span class="signin-account-copy">
-            <strong>Use another account</strong>
-            <span>Choose a saved account or enter another handle</span>
-          </span>
-          <span class="signin-account-status" data-submit-once-label>
-            Continue
+            <strong>Use Another Account</strong>
+            <span data-submit-once-label>
+              Choose a saved account or enter another handle
+            </span>
           </span>
         </button>
       </form>
@@ -692,26 +757,30 @@ export function AuthorizationExitLink(
     permissionState,
     returnTo,
     action,
+    loggedIn = false,
+    choosing = false,
   }: {
     permissionState: string | null;
     returnTo: string;
     action: OAuthAction;
+    loggedIn?: boolean;
+    /** They asked for another account, and may prefer the one they have. */
+    choosing?: boolean;
   },
 ) {
   if (
-    permissionState !== "denied" && permissionState !== "partial" &&
+    !(loggedIn && choosing) && permissionState !== "denied" &&
+    permissionState !== "partial" &&
     permissionState !== "concurrent" && permissionState !== "required" &&
     permissionState !== "failed"
   ) return null;
   return (
-    <p class="text-body mt-2">
-      <a
-        href={oauthAuthorizationExitHref(returnTo, action)}
-        class="profile-form-button-link"
-      >
-        Not now
-      </a>
-    </p>
+    <a
+      href={oauthAuthorizationExitHref(returnTo, action, loggedIn)}
+      class="gel gel-silver gel-block"
+    >
+      Not Now
+    </a>
   );
 }
 
@@ -735,7 +804,7 @@ export function authMediaContext(
 export function permissionStatusCopy(state: string | null): string | null {
   if (state === "denied") return "You canceled sign-in. Nothing changed.";
   if (state === "failed") {
-    return "Sign-in could not be completed. Nothing changed. Try again.";
+    return "Sign-in could not be completed. Check the handle and try again.";
   }
   if (state === "concurrent") {
     return "Your account changed while this was open. Continue once more to finish safely.";

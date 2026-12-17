@@ -1,3 +1,4 @@
+import type { ComponentChildren } from "preact";
 import Nav from "../../../components/Nav.tsx";
 import Footer from "../../../components/Footer.tsx";
 import AtmosphereHandle from "../../../components/AtmosphereHandle.tsx";
@@ -301,6 +302,37 @@ function appviewUnavailable(): Response {
   });
 }
 
+/** Every developer page is one screen with the way back on its left. */
+export function DeveloperScreen(
+  { account, back, backLabel, title, action, children }: {
+    account: ReturnType<typeof buildAccountMenuProps>;
+    back: string;
+    backLabel: string;
+    title: string;
+    action?: ComponentChildren;
+    children: ComponentChildren;
+  },
+) {
+  return (
+    <div id="page-top">
+      <div class="content-layer">
+        <Nav account={account} />
+        <main id="main-content" class="page page-screen">
+          <div class="screen acct-developer">
+            <div class="screen-bar">
+              <a href={back} class="back">{backLabel}</a>
+              <span class="screen-title" aria-hidden="true">{title}</span>
+              {action}
+            </div>
+            <div class="screen-body">{children}</div>
+          </div>
+        </main>
+        <Footer variant="compact" />
+      </div>
+    </div>
+  );
+}
+
 export function DeveloperAppsPage(
   {
     account,
@@ -315,181 +347,155 @@ export function DeveloperAppsPage(
     deleted = false,
   }: DeveloperAppsPageProps,
 ) {
+  const form = (
+    <AddEnvironmentForm
+      profile={profile}
+      preferredHosts={preferredHosts}
+      values={values}
+    />
+  );
   return (
-    <div id="page-top">
-      <div class="content-layer">
-        <Nav account={account} />
-        <main
-          id="main-content"
-          class="account-home-section account-dashboard-section"
+    <DeveloperScreen
+      account={account}
+      back="/account"
+      backLabel="Manage"
+      title="Your App"
+      action={
+        <a
+          href="/account/developer/apps?identity=edit"
+          class="gel gel-slate gel-sm"
+          aria-label="Edit Login Identity"
         >
-          <div class="container account-dashboard-container">
-            <a
-              href="/account"
-              class="account-dashboard-text-link"
-            >
-              <span aria-hidden="true">←</span> Back
-            </a>
+          Edit
+        </a>
+      }
+    >
+      {identitySaved && (
+        <p role="status" class="notice notice-good">Login identity saved.</p>
+      )}
+      {saved && (
+        <p role="status" class="notice notice-good">
+          Login environment added.
+        </p>
+      )}
+      {deleted && (
+        <p role="status" class="notice notice-good">
+          Login environment deleted.
+        </p>
+      )}
+      {error && <p role="alert" class="notice notice-bad">{error}</p>}
 
-            <header class="glass account-dashboard-hero account-developer-hero">
-              <AppProfileMark profile={profile} large />
-              <div>
-                <p class="text-eyebrow">Developer settings</p>
-                <h1 class="text-section">Login with Atmosphere</h1>
-                <p class="text-body mt-2">
-                  Configure client IDs and exact return URLs for{" "}
-                  {profile.name}. All environments share one login identity.
-                </p>
-              </div>
-            </header>
+      <header class="product">
+        <AppProfileMark profile={profile} size="5.2rem" />
+        <div>
+          <h1>{profile.name}</h1>
+          <p class="product-domain">{displayUrl(profile.homepage)}</p>
+          <p class="product-count">
+            Managed by <AtmosphereHandle handle={handle} />
+          </p>
+        </div>
+      </header>
+      <p class="list-note">
+        People see this name, website and logo when they log in to your app. All
+        environments share one login identity.
+      </p>
 
-            <div class="account-developer-grid">
-              <form
-                method="post"
-                class="glass account-developer-form"
-                data-submit-once="true"
-              >
-                <input type="hidden" name="owner" value={profile.did} />
-                <input
-                  type="hidden"
-                  name="identity_version"
-                  value={profile.updatedAt}
-                />
-                <div class="account-dashboard-section-head account-developer-form-head">
-                  <div>
-                    <p class="text-eyebrow">Add environment</p>
-                    <h2>New login environment</h2>
-                    <p>
-                      Add a client ID for web, staging, or a native app using
-                      verified HTTPS app links.
-                    </p>
-                  </div>
-                </div>
+      {/* Something went wrong with the form, so it comes first. */}
+      {error && form}
+      <section id="login-environments">
+        <h2 class="list-title">Login Environments</h2>
+        <div class="list">
+          {apps.length === 0
+            ? (
+              <p class="cell acct-empty">
+                Nothing here yet. Add one when your app is ready to use the
+                login picker.
+              </p>
+            )
+            : apps.map((app) => (
+              <EnvironmentRow
+                key={app.clientId}
+                app={app}
+              />
+            ))}
+        </div>
+      </section>
+      {!error && form}
 
-                {identitySaved && (
-                  <p
-                    role="status"
-                    class="profile-form-status profile-form-status--ok"
-                  >
-                    Login identity saved.
-                  </p>
-                )}
-                {saved && (
-                  <p class="profile-form-status profile-form-status--ok">
-                    Login environment added.
-                  </p>
-                )}
-                {error && (
-                  <p
-                    role="alert"
-                    class="profile-form-status profile-form-status--error"
-                  >
-                    {error}
-                  </p>
-                )}
-
-                <label class="profile-form-field">
-                  <span class="profile-form-label">Client ID</span>
-                  <input
-                    class="profile-form-input"
-                    type="url"
-                    name="client_id"
-                    value={values.clientId}
-                    placeholder="https://app.example.com/oauth/client-metadata.json"
-                    autocomplete="off"
-                    required
-                  />
-                  <span class="profile-form-hint">
-                    Use HTTPS in production. Loopback HTTP is accepted only for
-                    local development; custom app schemes are not accepted.
-                  </span>
-                </label>
-
-                <label class="profile-form-field">
-                  <span class="profile-form-label">Exact return URLs</span>
-                  <textarea
-                    class="profile-form-input account-developer-textarea"
-                    name="allowed_return_uris"
-                    rows={5}
-                    placeholder={`https://app.example.com/auth/atmosphere/selected\nhttps://app.example.com/oauth/callback`}
-                    required
-                  >
-                    {values.allowedReturnUris}
-                  </textarea>
-                  <span class="profile-form-hint">
-                    One per line. Scheme, host, port, path, and query must match
-                    exactly.
-                  </span>
-                </label>
-
-                <PreferredHostField
-                  hosts={preferredHosts}
-                  value={values.preferredAccountHost}
-                />
-
-                <div class="account-developer-form-actions">
-                  <button
-                    type="submit"
-                    class="profile-form-button-primary"
-                    data-pending-label="Adding environment…"
-                  >
-                    <span data-submit-once-label>Add environment</span>
-                  </button>
-                  <a
-                    href="/docs/atmosphere-login#register-app"
-                    class="profile-form-button-secondary profile-form-button-secondary--lg"
-                  >
-                    Read the rules
-                  </a>
-                </div>
-              </form>
-
-              <aside class="account-developer-side">
-                <AppProfileIdentity profile={profile} handle={handle} />
-              </aside>
-            </div>
-
-            <section id="login-environments" class="account-developer-list">
-              <div class="account-dashboard-section-head">
-                <div>
-                  <p class="text-eyebrow">{profile.name}</p>
-                  <h2>Login environments</h2>
-                  <p>
-                    Each client ID has its own exact return URL allow-list and
-                    review status.
-                  </p>
-                </div>
-                <span class="account-home-pill">
-                  {countLabel(apps.length, "environment")}
-                </span>
-              </div>
-              {deleted && (
-                <p class="profile-form-status profile-form-status--ok">
-                  Login environment deleted.
-                </p>
-              )}
-              {apps.length === 0
-                ? (
-                  <div class="glass account-dashboard-empty">
-                    <h3>No login environments yet</h3>
-                    <p>
-                      Add one when this app is ready to use the shared login
-                      picker.
-                    </p>
-                  </div>
-                )
-                : (
-                  <div class="account-developer-app-grid">
-                    {apps.map((app) => (
-                      <LoginEnvironmentCard key={app.clientId} app={app} />
-                    ))}
-                  </div>
-                )}
-            </section>
-          </div>
-        </main>
-        <Footer variant="compact" />
+      <div class="list acct-apart">
+        <a class="cell cell-go" href="/docs/atmosphere-login#register-app">
+          <span class="cell-main">Read the Integration Guide</span>
+        </a>
       </div>
+    </DeveloperScreen>
+  );
+}
+
+function AddEnvironmentForm(
+  { profile, preferredHosts, values }: Pick<
+    DeveloperAppsPageProps,
+    "profile" | "preferredHosts" | "values"
+  >,
+) {
+  return (
+    <form method="post" data-submit-once="true">
+      <input type="hidden" name="owner" value={profile.did} />
+      <input type="hidden" name="identity_version" value={profile.updatedAt} />
+      <h2 class="list-title">Add an Environment</h2>
+      <div class="list">
+        <div class="cell cell-stack">
+          <label for="client-id">Client ID</label>
+          <input
+            id="client-id"
+            type="url"
+            name="client_id"
+            value={values.clientId}
+            placeholder="https://app.example.com/oauth/client-metadata.json"
+            autocomplete="off"
+            spellcheck={false}
+            aria-describedby="client-id-hint"
+            required
+          />
+          <small id="client-id-hint" class="cell-note">
+            Use HTTPS. Plain HTTP only works for local development, and custom
+            app schemes aren’t accepted.
+          </small>
+        </div>
+        <ReturnUrlsField value={values.allowedReturnUris} />
+        <PreferredHostField
+          hosts={preferredHosts}
+          value={values.preferredAccountHost}
+        />
+      </div>
+      <button
+        type="submit"
+        class="gel gel-block"
+        data-pending-label="Adding environment…"
+      >
+        <span data-submit-once-label>Add Environment</span>
+      </button>
+    </form>
+  );
+}
+
+export function ReturnUrlsField({ value }: { value: string }) {
+  return (
+    <div class="cell cell-stack">
+      <label for="return-urls">Exact Return URLs</label>
+      <textarea
+        id="return-urls"
+        name="allowed_return_uris"
+        rows={5}
+        placeholder={`https://app.example.com/auth/atmosphere/selected\nhttps://app.example.com/oauth/callback`}
+        spellcheck={false}
+        aria-describedby="return-urls-hint"
+        required
+      >
+        {value}
+      </textarea>
+      <small id="return-urls-hint" class="cell-note">
+        One per line. Scheme, host, port, path and query must match exactly.
+      </small>
     </div>
   );
 }
@@ -503,186 +509,127 @@ export function DeveloperAccessRecovery(
     deleted = false,
   }: DeveloperAccessRecoveryProps,
 ) {
-  const heading = "These login environments are unlinked";
-  const message =
-    "We could not verify the original identity for these client IDs. Contact support to restore access, or remove unused environments before setting up a new identity.";
   return (
-    <div id="page-top">
-      <div class="content-layer">
-        <Nav account={account} />
-        <main
-          id="main-content"
-          class="account-home-section account-dashboard-section"
-        >
-          <div class="container account-dashboard-container">
-            <a
-              href="/account"
-              class="account-dashboard-text-link"
-            >
-              <span aria-hidden="true">←</span> Back
-            </a>
-            <div class="glass account-dashboard-empty account-dashboard-empty--visual account-developer-recovery">
-              <div class="account-dashboard-hero-mark" aria-hidden="true">
-                <img src="/union.svg" alt="" width="36" height="36" />
-              </div>
-              <div>
-                <p class="text-eyebrow">Developer settings</p>
-                <h1 class="text-section">{heading}</h1>
-                <p>{message}</p>
-                <p class="profile-form-hint">
-                  Signed in as <AtmosphereHandle handle={handle} />
-                </p>
-              </div>
-              <div class="account-dashboard-empty-actions">
-                <a
-                  href="/account"
-                  class="profile-form-button-primary"
-                >
-                  Back to account
-                </a>
-                <form method="post" action="/oauth/add-account">
-                  <input
-                    type="hidden"
-                    name="next"
-                    value="/account/developer/apps"
-                  />
-                  <input type="hidden" name="action" value="developer" />
-                  <input type="hidden" name="capability" value="identity" />
-                  <button
-                    type="submit"
-                    class="profile-form-button-secondary profile-form-button-secondary--lg"
-                  >
-                    Use another account
-                  </button>
-                </form>
-              </div>
-            </div>
-            {(orphanApps.length > 0 || deleted) && (
-              <section
-                id="unlinked-login-environments"
-                class="glass account-developer-orphan-list"
-              >
-                <div class="account-dashboard-section-head">
-                  <div>
-                    <p class="text-eyebrow">Cleanup</p>
-                    <h2>Unlinked login environments</h2>
-                    <p>
-                      Removing an environment also removes its saved
-                      connections.
-                    </p>
-                  </div>
-                  <span class="account-home-pill">
-                    {countLabel(orphanApps.length, "environment")}
-                  </span>
-                </div>
-                {deleted && (
-                  <p class="profile-form-status profile-form-status--ok">
-                    Login environment deleted.
-                  </p>
-                )}
-                {orphanApps.length > 0 && (
-                  <div class="account-developer-app-grid">
-                    {orphanApps.map((app) => (
-                      <article
-                        key={app.clientId}
-                        class="account-developer-app-card account-developer-orphan-card"
-                      >
-                        <div class="account-developer-app-top">
-                          <span
-                            class="account-developer-environment-mark"
-                            aria-hidden="true"
-                          >
-                            {"</>"}
-                          </span>
-                          <div>
-                            <p class="text-eyebrow">Environment</p>
-                            <h3>{loginEnvironmentLabel(app.clientId)}</h3>
-                          </div>
-                          <span class="login-picker-status is-blocked">
-                            Unavailable
-                          </span>
-                        </div>
-                        <dl class="account-developer-app-details">
-                          <div>
-                            <dt>Client ID</dt>
-                            <dd>{app.clientId}</dd>
-                          </div>
-                        </dl>
-                        <ConfirmedActionForm
-                          action="/account/developer/apps"
-                          fields={{
-                            action: "delete-orphan",
-                            client_id: app.clientId,
-                            confirm_client_id: app.clientId,
-                          }}
-                          label="Delete environment"
-                          confirmation={`Delete ${
-                            loginEnvironmentLabel(app.clientId)
-                          }? This client ID will stop working with the Login with Atmosphere picker.`}
-                          buttonClass="profile-form-button-danger"
-                        />
-                      </article>
-                    ))}
-                  </div>
-                )}
-              </section>
-            )}
-          </div>
-        </main>
-        <Footer variant="compact" />
-      </div>
-    </div>
-  );
-}
-
-function AppProfileIdentity(
-  { profile, handle }: { profile: LoginAppProfile; handle: string },
-) {
-  return (
-    <section class="glass account-developer-state-card">
-      <p class="text-eyebrow">Login identity</p>
-      <div class="account-developer-profile-identity">
-        <AppProfileMark profile={profile} />
-        <div>
-          <h2>{profile.name}</h2>
-          <p>{displayUrl(profile.homepage)}</p>
-        </div>
-      </div>
-      <p class="account-developer-review-copy">
-        The picker uses this name, homepage, and logo for every environment. You
-        can update them here.
-      </p>
-      <dl class="account-developer-app-details">
-        <div>
-          <dt>Managing account</dt>
-          <dd>
+    <DeveloperScreen
+      account={account}
+      back="/account"
+      backLabel="Manage"
+      title="Your App"
+    >
+      <header class="screen-hero">
+        <EnvironmentMark />
+        <h1>These Login Environments Are Unlinked</h1>
+        <p>
+          We couldn’t confirm who set up these client IDs. Contact support to
+          get them back, or delete the ones you don’t use before setting up a
+          new identity.
+        </p>
+      </header>
+      {deleted && (
+        <p role="status" class="notice notice-good">
+          Login environment deleted.
+        </p>
+      )}
+      {orphanApps.length > 0 && (
+        <section id="unlinked-login-environments">
+          <h2 class="list-title">Unlinked Login Environments</h2>
+          <ul class="list">
+            {orphanApps.map((app) => (
+              <li key={app.clientId} class="cell acct-row">
+                <span class="cell-main">
+                  {loginEnvironmentLabel(app.clientId)}
+                  <small class="acct-code">{app.clientId}</small>
+                </span>
+                <ConfirmedActionForm
+                  action="/account/developer/apps"
+                  fields={{
+                    action: "delete-orphan",
+                    client_id: app.clientId,
+                    confirm_client_id: app.clientId,
+                  }}
+                  label="Delete"
+                  ariaLabel={`Delete environment ${
+                    loginEnvironmentLabel(app.clientId)
+                  }`}
+                  confirmation={`Delete ${
+                    loginEnvironmentLabel(app.clientId)
+                  }? This client ID will stop working with the Login with Atmosphere picker.`}
+                  buttonClass="gel gel-red gel-sm"
+                />
+              </li>
+            ))}
+          </ul>
+          <p class="list-note">
+            Once an environment is deleted, nobody can log in through it.
+          </p>
+        </section>
+      )}
+      <h2 class="list-title">Managing Account</h2>
+      <div class="list">
+        <div class="cell">
+          <span class="cell-main">Logged In As</span>
+          <span class="cell-value">
             <AtmosphereHandle handle={handle} />
-          </dd>
+          </span>
         </div>
-      </dl>
-      <a
-        href="/account/developer/apps?identity=edit"
-        class="account-dashboard-text-link"
-      >
-        Edit login identity
-      </a>
-    </section>
+      </div>
+      <form method="post" action="/oauth/add-account">
+        <input type="hidden" name="next" value="/account/developer/apps" />
+        <input type="hidden" name="action" value="developer" />
+        <input type="hidden" name="capability" value="identity" />
+        <button type="submit" class="gel gel-silver gel-block">
+          Use Another Account
+        </button>
+      </form>
+    </DeveloperScreen>
   );
 }
 
-function AppProfileMark(
-  { profile, large = false }: { profile: LoginAppProfile; large?: boolean },
+export function AppProfileMark(
+  { profile, size }: {
+    profile: Pick<LoginAppProfile, "name" | "logoUri">;
+    size?: string;
+  },
 ) {
+  const initial = profile.name.slice(0, 1).toUpperCase();
   return (
     <span
-      class={`login-picker-app-mark${
-        large ? " account-developer-hero-app-mark" : ""
-      }`}
+      class="app-icon host-mark"
+      style={{ "--s": size }}
+      data-initial={initial}
       aria-hidden="true"
     >
-      {profile.logoUri
-        ? <img src={profile.logoUri} alt="" loading="lazy" decoding="async" />
-        : <span>{profile.name.slice(0, 1).toUpperCase()}</span>}
+      <b>{initial}</b>
+      {profile.logoUri && (
+        <img
+          src={profile.logoUri}
+          alt=""
+          decoding="async"
+          width={83}
+          height={83}
+        />
+      )}
+    </span>
+  );
+}
+
+export function EnvironmentMark({ size }: { size?: string }) {
+  return (
+    <span
+      class="app-icon acct-environment-mark"
+      style={{ "--s": size }}
+      aria-hidden="true"
+    >
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2.4"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      >
+        <path d="m7.5 7-5 5 5 5m9-10 5 5-5 5M13.8 4.8l-3.6 14.4" />
+      </svg>
     </span>
   );
 }
@@ -695,81 +642,65 @@ export function PreferredHostField(
     value && !hosts.some((host) => host.host === value),
   );
   return (
-    <label class="profile-form-field">
-      <span class="profile-form-label">Preferred account host</span>
+    <div class="cell cell-stack">
+      <label for="preferred-host">Preferred Account Host</label>
       <select
-        class="profile-form-input"
+        id="preferred-host"
         name="preferred_account_host"
-        value={value}
+        aria-describedby="preferred-host-hint"
       >
+        {
+          /* The server ignores `value` on a select, so the saved choice is
+           * marked on its option. Otherwise saving would quietly clear it. */
+        }
         <option value="">No preferred host</option>
         {valueUnavailable && (
-          <option value={value}>{value} (no longer available)</option>
+          <option value={value} selected>
+            {value} (no longer available)
+          </option>
         )}
         {hosts.map((host) => (
-          <option value={host.host} key={host.host}>
+          <option
+            value={host.host}
+            key={host.host}
+            selected={host.host === value}
+          >
             {host.displayName} ({host.host})
           </option>
         ))}
       </select>
-      <span class="profile-form-hint">
-        Optional. Recommend a verified, joinable host owned by this app account
-        or connected to this app. People can still choose another host.
-      </span>
-    </label>
+      <small id="preferred-host-hint" class="cell-note">
+        Optional. Suggest a host you manage to people creating an account. They
+        can still pick another.
+      </small>
+    </div>
   );
 }
 
-function LoginEnvironmentCard({ app }: { app: LoginApp }) {
+function EnvironmentRow({ app }: { app: LoginApp }) {
   return (
-    <article class="glass account-developer-app-card">
-      <div class="account-developer-app-top">
-        <span class="account-developer-environment-mark" aria-hidden="true">
-          {"</>"}
-        </span>
-        <div>
-          <p class="text-eyebrow">Environment</p>
-          <h3>{loginEnvironmentLabel(app.clientId)}</h3>
-        </div>
-        <span class={`login-picker-status is-${app.status}`}>
-          {loginEnvironmentStatusLabel(app.status)}
-        </span>
-      </div>
-      {app.reviewStatus === "requested" && (
-        <p class="account-developer-review-mini">Trusted review requested</p>
-      )}
-      {app.reviewStatus === "rejected" && (
-        <p class="account-developer-review-mini account-developer-review-mini--warn">
-          Trusted review needs changes
-        </p>
-      )}
-      <dl class="account-developer-app-details">
-        <div>
-          <dt>Client ID</dt>
-          <dd>{app.clientId}</dd>
-        </div>
-        <div>
-          <dt>Exact return URLs</dt>
-          <dd>
-            <ul>
-              {app.allowedReturnUris.map((uri) => <li key={uri}>{uri}</li>)}
-            </ul>
-          </dd>
-        </div>
-        {app.preferredAccountHost && (
-          <div>
-            <dt>Preferred account host</dt>
-            <dd>{app.preferredAccountHost}</dd>
-          </div>
+    <a class="cell cell-go" href={loginAppDetailPath(app.clientId)}>
+      <EnvironmentMark size="2.9rem" />
+      <span class="cell-main">
+        {loginEnvironmentLabel(app.clientId)}
+        <small class="acct-code">{app.clientId}</small>
+        <EnvironmentStatus status={app.status} />
+        {app.reviewStatus === "requested" && (
+          <small>Trusted review requested</small>
         )}
-      </dl>
-      <a
-        href={loginAppDetailPath(app.clientId)}
-        class="account-dashboard-text-link"
-      >
-        Manage environment
-      </a>
-    </article>
+        {app.reviewStatus === "rejected" && (
+          <small>Trusted review needs changes</small>
+        )}
+      </span>
+    </a>
+  );
+}
+
+export function EnvironmentStatus({ status }: { status: LoginApp["status"] }) {
+  return (
+    <small class="light" data-status={status}>
+      {loginEnvironmentStatusLabel(status)}
+    </small>
   );
 }
 
@@ -784,141 +715,128 @@ export function LoginIdentityEditor(
   },
 ) {
   const editing = Boolean(profile);
-  const back = editing ? "/account/developer/apps" : "/account";
   const unavailable = profile && profile.loginAvailability !== "available";
   return (
-    <div id="page-top">
-      <div class="content-layer">
-        <Nav account={account} />
-        <main
-          id="main-content"
-          class="account-home-section account-dashboard-section"
-        >
-          <div class="container account-dashboard-container">
-            <a href={back} class="account-dashboard-text-link">← Back</a>
-            <div class="account-developer-grid">
-              <form
-                method="post"
-                action="/account/developer/apps"
-                class="glass account-developer-form"
-                data-submit-once="true"
-              >
-                <input type="hidden" name="action" value="identity" />
-                <input type="hidden" name="owner" value={account.user?.did} />
-                <input
-                  type="hidden"
-                  name="identity_version"
-                  value={fields?.version ?? profile?.updatedAt ?? ""}
-                />
-                <div class="account-dashboard-section-head account-developer-form-head">
-                  <div>
-                    <p class="text-eyebrow">Login with Atmosphere</p>
-                    <h1 class="text-section">
-                      {editing ? "Edit login identity" : "Set up login"}
-                    </h1>
-                    <p>
-                      People see this name, website and logo when choosing an
-                      account for your app.
-                    </p>
-                  </div>
-                </div>
-                {deleted && <p role="status">Login environment deleted.</p>}
-                {error && (
-                  <p
-                    class="profile-form-status profile-form-status--error"
-                    role="alert"
-                  >
-                    {error}
-                  </p>
-                )}
-                {unavailable && (
-                  <p role="status">
-                    This identity is unavailable for login. Contact support to
-                    resolve the restriction.
-                  </p>
-                )}
-                <label class="profile-form-field">
-                  <span class="profile-form-label">App name</span>
-                  <input
-                    class="profile-form-input"
-                    name="name"
-                    value={fields?.name ?? profile?.name ?? ""}
-                    required
-                    maxLength={80}
-                    disabled={!!unavailable}
-                  />
-                </label>
-                <label class="profile-form-field">
-                  <span class="profile-form-label">Homepage (optional)</span>
-                  <input
-                    class="profile-form-input"
-                    type="url"
-                    name="homepage"
-                    value={fields?.homepage ?? profile?.homepage ?? ""}
-                    placeholder="https://app.example.com"
-                    autoComplete="url"
-                    maxLength={2048}
-                    disabled={!!unavailable}
-                  />
-                </label>
-                <label class="profile-form-field">
-                  <span class="profile-form-label">Logo URL (optional)</span>
-                  <input
-                    class="profile-form-input"
-                    type="url"
-                    name="logo"
-                    value={fields?.logo ?? profile?.logoUri ?? ""}
-                    placeholder="https://app.example.com/icon.png"
-                    maxLength={2048}
-                    disabled={!!unavailable}
-                  />
-                  <span class="profile-form-hint">
-                    Trust review requires an HTTPS homepage and logo.
-                    {editing &&
-                      " Changes to this identity will reset trust review for every environment."}
-                  </span>
-                </label>
-                {!unavailable && (
-                  <div class="profile-form-actions">
-                    <button
-                      class="profile-form-button-primary"
-                      type="submit"
-                      data-pending-label="Saving…"
-                    >
-                      {editing ? "Save identity" : "Continue to client setup"}
-                    </button>
-                  </div>
-                )}
-              </form>
-              <aside class="account-developer-side">
-                <section class="glass account-developer-state-card">
-                  <p class="text-eyebrow">Managing account</p>
-                  <h2>
-                    <AtmosphereHandle handle={handle} />
-                  </h2>
-                  <p class="account-developer-review-copy">
-                    This account manages one login identity across all its
-                    environments. No public app listing is required.
-                  </p>
-                  <p class="account-developer-review-copy">
-                    {editing
-                      ? "Changing the name, homepage or logo resets trust review for every environment."
-                      : "Next, add a client ID and the exact URLs where people can return after choosing an account."}
-                  </p>
-                  <a
-                    href="/docs/atmosphere-login#register-app"
-                    class="account-dashboard-text-link"
-                  >
-                    Read the integration guide
-                  </a>
-                </section>
-              </aside>
-            </div>
+    <DeveloperScreen
+      account={account}
+      back={editing ? "/account/developer/apps" : "/account"}
+      backLabel={editing ? "Back" : "Manage"}
+      title={editing ? "Identity" : "Your App"}
+    >
+      <header class="screen-hero">
+        {profile && <AppProfileMark profile={profile} />}
+        <h1>{editing ? "Edit Login Identity" : "Set Up Login"}</h1>
+        <p>
+          People see this name, website and logo when they log in to your app.
+        </p>
+      </header>
+      {deleted && (
+        <p role="status" class="notice notice-good">
+          Login environment deleted.
+        </p>
+      )}
+      {error && <p role="alert" class="notice notice-bad">{error}</p>}
+      {unavailable && (
+        <p role="status" class="notice">
+          This identity can’t be used for login right now. Contact support to
+          sort it out.
+        </p>
+      )}
+      <form
+        method="post"
+        action="/account/developer/apps"
+        data-submit-once="true"
+      >
+        <input type="hidden" name="action" value="identity" />
+        <input type="hidden" name="owner" value={account.user?.did} />
+        <input
+          type="hidden"
+          name="identity_version"
+          value={fields?.version ?? profile?.updatedAt ?? ""}
+        />
+        <div class="list">
+          <div class="cell">
+            <label for="identity-name">App Name</label>
+            <input
+              id="identity-name"
+              name="name"
+              value={fields?.name ?? profile?.name ?? ""}
+              autocomplete="off"
+              required
+              maxLength={80}
+              disabled={!!unavailable}
+            />
           </div>
-        </main>
-        <Footer variant="compact" />
+          <div class="cell cell-drop">
+            <label for="identity-homepage">Homepage</label>
+            <input
+              id="identity-homepage"
+              type="url"
+              name="homepage"
+              value={fields?.homepage ?? profile?.homepage ?? ""}
+              placeholder="https://app.example.com"
+              autoComplete="url"
+              spellcheck={false}
+              maxLength={2048}
+              aria-describedby="identity-hint"
+              disabled={!!unavailable}
+            />
+          </div>
+          <div class="cell cell-drop">
+            <label for="identity-logo">Logo URL</label>
+            <input
+              id="identity-logo"
+              type="url"
+              name="logo"
+              value={fields?.logo ?? profile?.logoUri ?? ""}
+              placeholder="https://app.example.com/icon.png"
+              spellcheck={false}
+              autocomplete="off"
+              maxLength={2048}
+              aria-describedby="identity-hint"
+              disabled={!!unavailable}
+            />
+          </div>
+        </div>
+        <p id="identity-hint" class="list-note">
+          The homepage and logo are optional, but a trust review needs both, on
+          HTTPS. {editing &&
+            "Changing anything here resets trust review for every environment."}
+        </p>
+        {!unavailable && (
+          <button
+            class="gel gel-block"
+            type="submit"
+            data-pending-label="Saving…"
+          >
+            {editing ? "Save Identity" : "Continue to Client Setup"}
+          </button>
+        )}
+      </form>
+      <h2 class="list-title">Managing Account</h2>
+      <div class="list">
+        <a
+          class="cell cell-go"
+          href="/oauth/add-account?next=%2Faccount%2Fdeveloper%2Fapps&action=developer&capability=identity"
+        >
+          <span class="cell-main">
+            Logged In As
+            <small>Use Another Account</small>
+          </span>
+          <span class="cell-value">
+            <AtmosphereHandle handle={handle} />
+          </span>
+        </a>
+        <a class="cell cell-go" href="/docs/atmosphere-login#register-app">
+          <span class="cell-main">Read the Integration Guide</span>
+        </a>
       </div>
-    </div>
+      <p class="list-note">
+        {editing
+          ? "This account manages the identity for all its environments."
+          : "Next, you’ll add a client ID and the URLs people return to. Your app doesn’t need a public listing."}
+      </p>
+    </DeveloperScreen>
   );
 }
 
@@ -980,8 +898,4 @@ function displayUrl(value: string | null): string {
   } catch {
     return value;
   }
-}
-
-function countLabel(count: number, noun: string): string {
-  return `${count} ${noun}${count === 1 ? "" : "s"}`;
 }

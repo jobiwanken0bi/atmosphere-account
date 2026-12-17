@@ -37,10 +37,5 @@ export default function HostManageSavedStatus(
   }, []);
 
   if (!visible.value) return null;
-  return (
-    <span ref={statusRef} class="host-manage-saved" role="status">
-      <span aria-hidden="true">✓</span>
-      Saved
-    </span>
-  );
+  return <span ref={statusRef} class="manage-saved" role="status">Saved</span>;
 }

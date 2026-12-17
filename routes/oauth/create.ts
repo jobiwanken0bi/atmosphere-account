@@ -7,6 +7,7 @@
  * details stay on the host's origin.
  */
 import { define } from "../../utils.ts";
+import { logsInHere, WELCOME_PATH } from "../../lib/welcome.ts";
 import { getAccountHost } from "../../lib/account-hosts.ts";
 import { proxyAppviewApiResponse } from "../../lib/appview-client.ts";
 import {
@@ -91,7 +92,7 @@ async function handle(ctx: { req: Request; url: URL }): Promise<Response> {
       .trim().toLowerCase();
     returnTo = optionalSafeRelativePath(
       singleSearchValue(ctx.url.searchParams, "next"),
-    ) ?? "/account";
+    ) ?? WELCOME_PATH;
     intent = optionalEnum(
       singleSearchValue(ctx.url.searchParams, "intent"),
       ["user", "project"] as const,
@@ -180,9 +181,14 @@ async function handle(ctx: { req: Request; url: URL }): Promise<Response> {
     redirectUri: oauth.redirectUri,
     action,
     targetName,
-    ...(loginSelectionReturn
-      ? { scope: IDENTITY_OAUTH_SCOPE, persistSession: false }
-      : { capabilities }),
+    // Nothing here needs the host's permission afterwards, so don't keep it.
+    ...(logsInHere({
+        mode: "create",
+        returnTo,
+        continuation: loginSelectionReturn ? "login_selection" : undefined,
+      })
+      ? { capabilities }
+      : { scope: IDENTITY_OAUTH_SCOPE, persistSession: false }),
   };
   if (!isOAuthConfigured(oauthOptions)) {
     return new Response(null, {
@@ -257,7 +263,7 @@ export function accountCreationProxyFailureRedirect(url: URL): string | null {
   try {
     const returnTo = optionalSafeRelativePath(
       singleSearchValue(url.searchParams, "next"),
-    ) ?? "/account";
+    ) ?? WELCOME_PATH;
     const intent = optionalEnum(
       singleSearchValue(url.searchParams, "intent"),
       ["user", "project"] as const,

@@ -21,84 +21,102 @@ function syncCurrentPage() {
   });
 }
 
-function syncScrollState() {
-  const nav = document.getElementById("main-nav");
-  if (!nav) return;
-  if (nav.dataset.scrollEffects === "false") {
-    nav.classList.remove("scrolled");
-    return;
-  }
-  nav.classList.toggle("scrolled", globalThis.scrollY > 40);
-}
-
-let scrollFrame = 0;
-function scheduleScrollSync() {
-  if (scrollFrame) return;
-  scrollFrame = globalThis.requestAnimationFrame(() => {
-    scrollFrame = 0;
-    syncScrollState();
-  });
-}
-
 syncCurrentPage();
-syncScrollState();
-if (document.getElementById("main-nav")?.dataset.scrollEffects !== "false") {
-  globalThis.addEventListener("scroll", scheduleScrollSync, { passive: true });
+globalThis.addEventListener("pageshow", syncCurrentPage);
+
+// A marker at the top of the page reports when it scrolls away. Reading the
+// scroll position on every frame would make the browser restyle each time.
+if (
+  document.getElementById("main-nav")?.dataset.scrollEffects !== "false" &&
+  "IntersectionObserver" in globalThis
+) {
+  const marker = document.createElement("i");
+  marker.ariaHidden = "true";
+  marker.style.cssText =
+    "position:absolute;top:0;width:1px;height:40px;pointer-events:none";
+  document.body.prepend(marker);
+  new IntersectionObserver(([entry]) => {
+    document.getElementById("main-nav")
+      ?.classList.toggle("scrolled", !entry.isIntersecting);
+  }).observe(marker);
 }
-globalThis.addEventListener("pageshow", () => {
-  syncCurrentPage();
-  syncScrollState();
+
+// Coming back to a page puts you where you were on it. The bar has to know that
+// before anything is drawn, so leave it a note. The script in Nav.tsx reads it.
+globalThis.addEventListener("pagehide", () => {
+  try {
+    sessionStorage.setItem(
+      `scroll:${location.pathname}${location.search}`,
+      String(Math.round(globalThis.scrollY)),
+    );
+  } catch {
+    // Storage can be turned off. The bar just catches up a moment later.
+  }
+});
+
+// If the arrow at the top leads to the list you came from, really go back. That
+// keeps your place, where following the link would start again from the top.
+document.addEventListener("click", (event) => {
+  const link = event.target.closest?.(".screen-bar > .back");
+  if (
+    !["/hosts", "/signin"].includes(link?.pathname) ||
+    event.button || event.metaKey ||
+    event.ctrlKey || event.shiftKey || event.altKey
+  ) return;
+  const entries = globalThis.navigation?.entries?.();
+  const entry = entries?.[globalThis.navigation.currentEntry.index - 1];
+  // The sign-in pages keep their address to themselves, which is how we know
+  // that's where you were.
+  if (entry?.url !== null || link.pathname !== "/signin") {
+    const before = entries ? entry?.url : !location.hash && document.referrer;
+    if (!before) return;
+    const { origin, pathname } = new URL(before);
+    if (origin !== location.origin || pathname !== link.pathname) return;
+  }
+  event.preventDefault();
+  history.back();
 });
 
 const motionAllowed = globalThis.matchMedia(
   "(prefers-reduced-motion: no-preference)",
 );
-const homeLogo = document.querySelector('.nav-logo[href="#page-top"]');
-const footerLogo = document.querySelector(".footer-logo");
-let winkTimer;
 
-// Give the homepage one little hello, then leave some space between winks.
-// A visitor-triggered wink starts the wait over, even on the footer.
-function scheduleWink(delay = 11_000 + Math.random() * 5_000) {
-  globalThis.clearTimeout(winkTimer);
-  if (!homeLogo || !motionAllowed.matches || document.hidden) return;
-  winkTimer = globalThis.setTimeout(() => {
-    const footer = footerLogo?.getBoundingClientRect();
-    const inView = footer && footer.top >= 0 &&
-      footer.bottom <= globalThis.innerHeight;
-    wink(inView ? footerLogo : homeLogo);
-  }, delay);
+// One switch holds every GIF still. The class sits on the root, so CSS can
+// pause them without watching the whole page for the checkbox.
+const still = document.querySelector(".still-switch input");
+if (still) {
+  const hold = () =>
+    document.documentElement.classList.toggle("is-still", still.checked);
+  still.addEventListener("change", hold);
+  globalThis.addEventListener("pageshow", hold);
+  hold();
 }
 
-function wink(brand) {
-  if (!motionAllowed.matches || document.hidden) return;
-  brand.classList.add("is-winking");
-  scheduleWink();
-}
-
-if (homeLogo) {
-  scheduleWink(3_000);
-  document.addEventListener("visibilitychange", () => scheduleWink());
-  motionAllowed.addEventListener("change", () => scheduleWink());
-}
-
-for (const brand of document.querySelectorAll(".nav-logo, .footer-logo")) {
-  brand.addEventListener("pointerenter", (event) => {
-    if (event.pointerType !== "touch") wink(brand);
-  });
-  brand.addEventListener("pointerdown", (event) => {
-    if (event.pointerType === "touch") wink(brand);
-  });
-  brand.addEventListener("focus", () => {
-    if (brand.matches(":focus-visible")) wink(brand);
-  });
-  const reset = (event) => {
-    if (event.animationName === "cloud-tilt") {
-      brand.classList.remove("is-winking");
+// Sections fetch their art when they're close.
+const sections = document.querySelectorAll(".landing > *, .home-footer");
+if (sections.length && "IntersectionObserver" in globalThis) {
+  const close = new IntersectionObserver((entries) => {
+    for (const { target, isIntersecting } of entries) {
+      if (!isIntersecting) continue;
+      target.classList.add("is-close");
+      close.unobserve(target);
     }
-  };
-  brand.addEventListener("animationend", reset);
-  brand.addEventListener("animationcancel", reset);
+  }, { rootMargin: "700px" });
+  for (const section of sections) close.observe(section);
+
+  // Anything that loops rests whenever it's out of sight. Whatever walks is
+  // watched through the path it walks on, which doesn't move.
+  const away = new IntersectionObserver((entries) => {
+    for (const { target, isIntersecting } of entries) {
+      target.classList.toggle("is-away", !isIntersecting);
+    }
+  });
+  for (
+    const loop of document.querySelectorAll(
+      ".trinket:not(.walkers *, .road *), .edge-walk, .road, .parade, " +
+        ".typing, .tiny-bubbles, .space-scene, .heart-word",
+    )
+  ) away.observe(loop);
 }
 
 // Track the pointer only over the hero. Limit movement to a few pixels,
@@ -166,6 +184,85 @@ phone?.addEventListener("pointerenter", (event) => {
     for (const layer of layers) layer.currentTime = 0;
   }
 });
+
+// Every crop of the photo comes from the same sheet, which is 2.03 times as
+// tall as the crop is wide. Line the sheets up and the crops match exactly.
+function sheetTop(element, box) {
+  const style = getComputedStyle(element);
+  if (style.backgroundImage === "none") return 0;
+  const position = parseFloat(style.backgroundPositionY) / 100;
+  return (2.03 - box.height / box.width) * position;
+}
+
+// Both copies take the same path, so the fade between them can't be seen.
+// Start from wherever the last one is now, even partway through a move.
+// Return the move, so every part is measured before any of them starts.
+function carry(before, after) {
+  const pair = [before, after];
+  const start = before.getBoundingClientRect();
+  for (const element of pair) {
+    for (const move of element.getAnimations()) {
+      if (move.id === "carry") move.cancel();
+    }
+  }
+  const boxes = pair.map((element) => element.getBoundingClientRect());
+  const sheets = pair.map((element, i) => sheetTop(element, boxes[i]));
+  const corners = pair.map((element) => getComputedStyle(element).borderRadius);
+  const ends = [start, boxes[1]];
+  return () =>
+    pair.forEach((element, i) => {
+      const box = boxes[i];
+      const frames = ends.map((end, j) => {
+        const scale = end.width / box.width;
+        const y = end.y + (sheets[i] - sheets[j]) * end.width;
+        const above = Math.max(0, (end.y - y) / scale);
+        const below = Math.max(0, box.height - (end.bottom - y) / scale);
+        return {
+          transform: `translate(${end.x - box.x}px, ${
+            y - box.y
+          }px) scale(${scale})`,
+          clipPath: `inset(${above}px 0 ${below}px round ${corners[j]})`,
+        };
+      });
+      element.animate(frames, {
+        id: "carry",
+        duration: 460,
+        easing: "cubic-bezier(0.3, 0.72, 0.12, 1)",
+      });
+    });
+}
+
+// The same photo appears in three apps. Carry the photo and
+// its author to their new places so it reads as the same post. CSS decides
+// which card is shown, and the choices work without this.
+const photos = document.querySelector(".post-preview");
+if (photos) {
+  const cards = [...photos.querySelectorAll(".post-screen > div")];
+  const current = () =>
+    cards.find((card) =>
+      getComputedStyle(card).getPropertyValue("--shown").trim() === "1"
+    );
+  let shown = current();
+  photos.addEventListener("change", () => {
+    const last = shown;
+    shown = current();
+    if (!motionAllowed.matches || !last || !shown || last === shown) return;
+    const moves = [".shot-surf", ".post-author"].map((part) => {
+      const before = last.querySelector(part);
+      const after = shown.querySelector(part);
+      return before && after ? carry(before, after) : null;
+    });
+    for (const move of moves) move?.();
+  });
+}
+
+// A link to a question scrolls there by itself. Open it too.
+function openLinkedAnswer() {
+  const item = document.getElementById(globalThis.location.hash.slice(1));
+  if (item?.matches(".faq-item")) item.open = true;
+}
+globalThis.addEventListener("hashchange", openLinkedAnswer);
+openLinkedAnswer();
 
 // Below the hero, give each visible illustration a turn before replaying
 // any of them. A single timer sleeps until the next one is due.
@@ -245,7 +342,11 @@ function observeStickers() {
     const target = sticker.closest(".choice-card") ?? sticker;
     target.addEventListener("pointerenter", () => play(sticker));
     const finish = (event) => {
-      if (!event.pseudoElement && event.target === sticker) stop(sticker);
+      if (event.target !== sticker) return;
+      // Film strips play in ::before. Anything else there is a detail.
+      if (!event.pseudoElement || event.animationName === "pixel-frames") {
+        stop(sticker);
+      }
     };
     sticker.addEventListener("animationend", finish);
     sticker.addEventListener("animationcancel", finish);

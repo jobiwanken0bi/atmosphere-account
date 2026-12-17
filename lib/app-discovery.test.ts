@@ -39,6 +39,45 @@ Deno.test("retired app links go only to ATStore and discard private state", () =
   ) assertEquals(retiredAppRoute("GET", path), null);
 });
 
+Deno.test("retired host connection pages redirect locally and refuse writes", () => {
+  for (
+    const [path, destination] of [
+      ["/hosts/pds.example/manage/apps", "/hosts/pds.example/manage"],
+      ["/hosts/pds.example/manage/apps/", "/hosts/pds.example/manage"],
+      ["/relationships/confirm", "/account"],
+      ["/relationships/confirm/", "/account"],
+      ["/account/apps-hosts", "/account"],
+      ["/account/products", "/account"],
+    ]
+  ) {
+    const url = new URL(
+      path + "?link_intent=private&next=https://other.test/",
+      "https://atmosphereaccount.com",
+    );
+    for (const method of ["GET", "HEAD"]) {
+      const response = retiredAppRoute(method, url.pathname);
+      assertEquals(response?.status, 303, path);
+      assertEquals(response?.headers.get("location"), destination, path);
+      assertEquals(response?.headers.get("cache-control"), "no-store", path);
+    }
+    for (const method of ["POST", "PUT", "DELETE"]) {
+      const response = retiredAppRoute(method, url.pathname);
+      assertEquals(response?.status, 410, path);
+      assertEquals(response?.headers.get("location"), null, path);
+    }
+  }
+  for (
+    const path of [
+      "/account",
+      "/account/type",
+      "/hosts/pds.example/manage",
+      "/hosts/pds.example/claim",
+      "/hosts/pds.example/manage/apps/other",
+      "/relationships",
+    ]
+  ) assertEquals(retiredAppRoute("GET", path), null, path);
+});
+
 Deno.test("catalog APIs fail locally, including writes during a rolling upgrade", () => {
   for (
     const path of [

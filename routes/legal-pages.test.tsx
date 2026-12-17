@@ -8,9 +8,6 @@ import { TermsPage } from "./terms.tsx";
 
 const ANONYMOUS_ACCOUNT = {
   user: null,
-  hasManagedAppProfile: false,
-  hasManagedHostProfiles: false,
-  hasManagedProfiles: false,
   accountType: null,
   avatarUrl: null,
   publicProfileHandle: null,
@@ -32,7 +29,12 @@ Deno.test("legal pages are public, navigable, and cross-linked", () => {
     assertStringIncludes(html, 'href="/terms"');
     assertStringIncludes(html, 'href="/privacy"');
     assertStringIncludes(html, 'href="/docs"');
-    assertEquals(html.includes('href="/signin"'), false, name);
+    // Privacy sends people to where saved accounts are removed.
+    assertEquals(
+      html.split('href="/signin"').length - 1,
+      name === "privacy" ? 1 : 0,
+      name,
+    );
   }
 
   assertStringIncludes(terms, "Terms of Service");

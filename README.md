@@ -37,7 +37,8 @@ marked draft may still change before publication.
 
 See [Architecture](./docs/ARCHITECTURE.md) for system boundaries and the
 repository map. The security boundary is especially important: this service does
-not store app OAuth tokens, recovery material, private keys, or PDS backups.
+not store app OAuth tokens, recovery material, people's account keys, or PDS
+backups.
 
 ## Quick start
 

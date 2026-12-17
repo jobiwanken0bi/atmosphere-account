@@ -20,7 +20,6 @@ export type OAuthCancellationKind =
   | "review-draft"
   | "review-response"
   | "report-draft"
-  | "microblog-viewer"
   | "app-profile"
   | "host-profile"
   | "profile-update"
@@ -50,6 +49,7 @@ function relativeLocation(url: URL): string {
 export function oauthAuthorizationExitHref(
   returnTo: string,
   _action: OAuthAction,
+  loggedIn = false,
 ): string {
   const safeReturnTo = isSafeRelativePath(returnTo) ? returnTo : "/account";
   const url = new URL(safeReturnTo, PARSE_ORIGIN);
@@ -81,10 +81,6 @@ export function oauthAuthorizationExitHref(
       cancellations.add(cancellationValue("report-draft", reviewId));
     }
   }
-  if (url.searchParams.has("resume_viewer")) {
-    url.searchParams.delete("resume_viewer");
-    cancellations.add("microblog-viewer");
-  }
   if (url.searchParams.has(APP_PROFILE_RESUME_PARAM)) {
     url.searchParams.delete(APP_PROFILE_RESUME_PARAM);
     cancellations.add("app-profile");
@@ -106,6 +102,17 @@ export function oauthAuthorizationExitHref(
   url.searchParams.delete(OAUTH_CANCELLATION_PARAM);
   for (const cancellation of cancellations) {
     url.searchParams.append(OAUTH_CANCELLATION_PARAM, cancellation);
+  }
+  // Going back to a page that needs a login would only ask for it again.
+  if (cancellations.size === 0) {
+    const host = /^\/hosts\/[^/]+(?=\/(?:claim|manage)$)/.exec(url.pathname);
+    // One that was looked up may not be listed, so go back to the search.
+    if (host) {
+      return url.searchParams.get("from") === "detected"
+        ? "/hosts/claim"
+        : host[0];
+    }
+    if (!loggedIn && /^\/(account|admin)(\/|$)/.test(url.pathname)) return "/";
   }
   return relativeLocation(url);
 }

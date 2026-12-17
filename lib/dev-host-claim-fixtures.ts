@@ -53,13 +53,6 @@ export const DEV_HOST_CLAIM_HOSTS = {
       "A resettable local PDS for testing a host claim by an existing app account.",
     accountCount: 36,
   },
-  appLinked: {
-    host: "field-notes-linked-pds.test",
-    displayName: "Field Notes Linked PDS",
-    description:
-      "A resettable local PDS for testing claim-and-connect from an app profile.",
-    accountCount: 18,
-  },
   localClaimed: {
     host: "harbor-host.test",
     displayName: "Harbor Host",
@@ -122,7 +115,6 @@ type DevHostClaimFixtureHost =
 const RESETTABLE_HOSTS = [
   DEV_HOST_CLAIM_HOSTS.localUnclaimed.host,
   DEV_HOST_CLAIM_HOSTS.appUnclaimed.host,
-  DEV_HOST_CLAIM_HOSTS.appLinked.host,
   DEV_HOST_CLAIM_HOSTS.localClaimed.host,
   DEV_HOST_CLAIM_HOSTS.detectedDns.host,
   DEV_HOST_CLAIM_HOSTS.emailAvailable.host,
@@ -214,8 +206,6 @@ export async function resetDevHostClaimFixtures(): Promise<void> {
         "account_host_claim_evidence",
         "account_host_claim_challenge",
         "account_host_owner_transfer",
-        "directory_entity_link",
-        "app_host_link_intent_consumption",
       ]
     ) {
       await client.execute({

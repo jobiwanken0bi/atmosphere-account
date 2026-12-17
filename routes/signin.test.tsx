@@ -83,10 +83,25 @@ Deno.test("sign-in authorization context rejects ambiguity and typos", () => {
 Deno.test("host authorization has a safe contextual backlink", () => {
   assertEquals(
     contextualAuthorizationBackNavigation(
-      "/hosts/pds.example.com/claim?publish=1&from=detected",
+      "/hosts/pds.example.com/claim?publish=1",
       "host_claim",
     ),
     { href: "/hosts/pds.example.com", label: "Back to host" },
+  );
+  assertEquals(
+    contextualAuthorizationBackNavigation(
+      "/hosts/pds.example.com/manage",
+      "host_manage",
+    ),
+    { href: "/hosts/pds.example.com", label: "Back to host" },
+  );
+  // One that was looked up may not be listed, so it has no page to go back to.
+  assertEquals(
+    contextualAuthorizationBackNavigation(
+      "/hosts/pds.example.com/claim?publish=1&from=detected",
+      "host_claim",
+    ),
+    { href: "/hosts/claim", label: "Back to search" },
   );
   assertEquals(
     contextualAuthorizationBackNavigation(
@@ -137,7 +152,7 @@ Deno.test("authorization recovery states expose a safe exit", () => {
       html,
       'href="/apps/grain?tab=details#review"',
     );
-    assertStringIncludes(html, ">Not now</a>");
+    assertStringIncludes(html, ">Not Now</a>");
   }
 
   const unsafe = renderToString(h(AuthorizationExitLink, {
@@ -145,7 +160,7 @@ Deno.test("authorization recovery states expose a safe exit", () => {
     returnTo: "https://evil.example/leave",
     action: "account",
   }));
-  assertStringIncludes(unsafe, 'href="/account"');
+  assertStringIncludes(unsafe, 'href="/"');
 
   assertEquals(
     renderToString(h(AuthorizationExitLink, {
@@ -195,14 +210,14 @@ Deno.test("permission upgrade forms retain complete project context", () => {
     html.includes('method="POST" action="/oauth/add-account"'),
     false,
   );
-  assertStringIncludes(html, "Currently signed in");
+  assertStringIncludes(html, "Currently Signed In");
   assertStringIncludes(html, "Example App");
   assertStringIncludes(html, "app.example");
   assertStringIncludes(
     html,
     'src="/api/registry/avatar/did%3Aplc%3Aapp',
   );
-  assertStringIncludes(html, "Use another account");
+  assertStringIncludes(html, "Use Another Account");
   assertStringIncludes(html, "Choose a saved account or enter another handle");
   assertStringIncludes(
     html,
@@ -218,7 +233,7 @@ Deno.test("permission upgrade forms retain complete project context", () => {
   assertEquals(count(html, 'name="name" value="Example App"'), 2);
   assertEquals(count(html, 'name="capability" value="app"'), 2);
   assertEquals(count(html, 'name="capability" value="media"'), 2);
-  assertStringIncludes(html, "Approve and continue");
+  assertStringIncludes(html, "Approve and Continue");
   assertEquals(count(html, 'data-submit-once="true"'), 2);
   assertStringIncludes(html, 'data-pending-label="Opening sign-in…"');
   assertStringIncludes(html, "You’ll approve access with");
@@ -251,8 +266,8 @@ Deno.test("identity-only confirmation does not claim to add permission", () => {
     targetName: null,
   }));
 
-  assertStringIncludes(html, "Confirm and continue");
-  assertEquals(html.includes("Approve and continue"), false);
+  assertStringIncludes(html, "Confirm and Continue");
+  assertEquals(html.includes("Approve and Continue"), false);
   assertEquals(
     signedInAuthHeading(["identity"]),
     "Confirm your account",
@@ -296,11 +311,6 @@ Deno.test("every OAuth action has fallback-page copy", () => {
   }
 
   assertStringIncludes(
-    authActionCopy("relationship_confirm", "Example and pds.example")
-      .signInBody,
-    "app or account host",
-  );
-  assertStringIncludes(
     authActionCopy("admin", null).signInBody,
     "authorized account",
   );
@@ -321,7 +331,7 @@ Deno.test("authorization recovery messages are brief and non-technical", () => {
   );
   assertEquals(
     permissionStatusCopy("failed"),
-    "Sign-in could not be completed. Nothing changed. Try again.",
+    "Sign-in could not be completed. Check the handle and try again.",
   );
   assertEquals(permissionStatusCopy("required"), null);
 });
@@ -334,16 +344,12 @@ Deno.test("create mode does not reuse or auto-continue the signed-in account", (
   const html = renderToString(h(SignInPageContent, {
     account: {
       user: { did: "did:plc:alice", handle: "alice.example" },
-      accountType: "user",
       avatarUrl: null,
-      publicProfileHandle: null,
       accountHost: null,
-      hasManagedAppProfile: false,
-      hasManagedHostProfiles: false,
-      hasManagedProfiles: false,
       rememberedAccounts: [{
         did: "did:plc:alice",
         handle: "alice.example",
+        pictureUrl: "/alice.jpg",
       }],
     },
     next: "/apps/manage?new=1",
@@ -361,12 +367,16 @@ Deno.test("create mode does not reuse or auto-continue the signed-in account", (
     oauthConfigured: true,
   }));
 
-  assertStringIncludes(html, "Create an Atmosphere account");
+  assertStringIncludes(html, "<h1>Create Account</h1>");
+  assertStringIncludes(
+    html,
+    'aria-label="Login to an account you already have"',
+  );
   assertEquals(html.includes("One account, every app"), false);
   assertStringIncludes(html, 'data-initial-mode="create"');
   assertStringIncludes(html, 'data-signin-page-copy="true"');
-  assertStringIncludes(html, "Choose an account host");
-  assertEquals(html.includes("Currently signed in"), false);
+  assertStringIncludes(html, "Choose a host to look after your account.");
+  assertEquals(html.includes("Currently Signed In"), false);
   assertEquals(html.includes("Choose where your account will live"), false);
   assertEquals(html.includes("New account"), false);
 });
@@ -375,16 +385,12 @@ Deno.test("another-account mode keeps the current session out of the chooser dec
   const html = renderToString(h(SignInPageContent, {
     account: {
       user: { did: "did:plc:alice", handle: "alice.example" },
-      accountType: "user",
       avatarUrl: null,
-      publicProfileHandle: null,
       accountHost: null,
-      hasManagedAppProfile: false,
-      hasManagedHostProfiles: false,
-      hasManagedProfiles: false,
       rememberedAccounts: [{
         did: "did:plc:alice",
         handle: "alice.example",
+        pictureUrl: "/alice.jpg",
       }],
     },
     next: "/account",
@@ -404,9 +410,9 @@ Deno.test("another-account mode keeps the current session out of the chooser dec
 
   assertStringIncludes(html, 'name="handle"');
   assertEquals(html.includes("Enter your account handle"), false);
-  assertStringIncludes(html, "Not now");
+  assertStringIncludes(html, "Not Now");
   assertStringIncludes(html, 'role="alert"');
-  assertEquals(html.includes("Currently signed in"), false);
+  assertEquals(html.includes("Currently Signed In"), false);
   assertStringIncludes(html, 'data-remembered-count="0"');
   assertEquals(count(html, 'name="choose" value="another"'), 1);
 });
@@ -415,16 +421,15 @@ Deno.test("another-account mode lists only other saved accounts before manual en
   const html = renderToString(h(SignInPageContent, {
     account: {
       user: { did: "did:plc:alice", handle: "alice.example" },
-      accountType: "user",
       avatarUrl: null,
-      publicProfileHandle: null,
       accountHost: null,
-      hasManagedAppProfile: false,
-      hasManagedHostProfiles: false,
-      hasManagedProfiles: false,
       rememberedAccounts: [
-        { did: "did:plc:alice", handle: "alice.example" },
-        { did: "did:plc:bob", handle: "bob.example" },
+        {
+          did: "did:plc:alice",
+          handle: "alice.example",
+          pictureUrl: "/alice.jpg",
+        },
+        { did: "did:plc:bob", handle: "bob.example", pictureUrl: "/bob.jpg" },
       ],
     },
     next: "/hosts/pds.example.com/claim",
@@ -444,15 +449,23 @@ Deno.test("another-account mode lists only other saved accounts before manual en
   }));
 
   assertStringIncludes(html, 'data-signin-disclosure="true"');
-  assertStringIncludes(html, 'name="did" value="did:plc:bob"');
-  assertEquals(html.includes('name="did" value="did:plc:alice"'), false);
+  assertStringIncludes(html, 'name="handle" value="did:plc:bob"');
+  assertEquals(html.includes('value="did:plc:alice"'), false);
+  // Edit swaps the list for one that takes accounts off this browser.
+  assertStringIncludes(html, 'class="gel gel-slate gel-sm edit-toggle"');
+  assertStringIncludes(html, 'action="/oauth/forget"');
+  assertStringIncludes(
+    html,
+    'aria-label="Remove @bob.example from this browser"',
+  );
   assertEquals(html.includes("Choose another account"), false);
-  assertStringIncludes(html, "Add another account");
+  assertStringIncludes(html, "Add Another Account");
   assertEquals(html.includes("data-signin-show-manual"), false);
   assertStringIncludes(html, 'href="/hosts/pds.example.com/claim"');
-  assertStringIncludes(html, "← Back to claim");
+  assertStringIncludes(html, 'aria-label="Back to claim"');
+  assertStringIncludes(html, ">Claim</a>");
   assertStringIncludes(html, 'data-submit-once="true"');
-  assertStringIncludes(html, 'data-pending-label="Continuing…"');
+  assertStringIncludes(html, 'data-pending-label="Opening…"');
   assertStringIncludes(html, "You’ll sign in with");
   assertStringIncludes(html, "return here automatically");
 });

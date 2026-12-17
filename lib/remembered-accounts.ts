@@ -1,16 +1,10 @@
 /**
- * Per-device "remembered accounts" cookie. Powers the in-menu account
- * switcher: every successful OAuth callback appends the (did, handle)
- * pair to a long-lived HMAC-signed cookie so subsequent visits can
- * offer one-click switching between accounts the user has signed in
- * with on this browser.
+ * The accounts saved in this browser, so the login picker can offer them again.
+ * A host vouches for each one before it's added. The list holds nothing secret,
+ * but it's signed, so nobody can add an account they never signed in to.
  *
- * The cookie carries no secrets — just identifiers — but is signed so
- * a tampered payload can't trick the server into surfacing accounts
- * the user never authenticated as. Authority for actually switching
- * still flows through the OAuth session row keyed by DID; the cookie
- * is only used to drive UI and to gate which DIDs the switch handler
- * is willing to act on without bouncing through PAR again.
+ * Being on the list doesn't let anyone in: choosing an account for an app sends
+ * the app to its host, and logging in here does the same.
  *
  * Cookie format: `<base64url(JSON)>.<hmac>`
  * Cookie name:   `atmo_accounts`
@@ -22,11 +16,16 @@ export interface RememberedAccount {
   did: string;
   handle: string;
   pdsUrl?: string | null;
+  /** Which picture to show beside it, so we don't have to remember people. */
+  avatarCid?: string | null;
 }
 
 const COOKIE_NAME = "atmo_accounts";
 const COOKIE_MAX_AGE_SEC = 60 * 60 * 24 * 365; // 1 year
 const MAX_ACCOUNTS = 8;
+/** Browsers drop a cookie whole once it passes 4096 bytes. */
+const MAX_COOKIE_VALUE_BYTES = 3_800;
+const CID = /^[a-z0-9]{40,100}$/i;
 
 /** Read + verify the remembered-accounts cookie from a request. Returns
  *  an empty list when the cookie is missing, malformed, expired, or
@@ -171,6 +170,7 @@ async function parseSignedValue(value: string): Promise<RememberedAccount[]> {
     const did = (item as Record<string, unknown>).did;
     const handle = (item as Record<string, unknown>).handle;
     const pdsUrl = (item as Record<string, unknown>).pdsUrl;
+    const avatarCid = (item as Record<string, unknown>).avatarCid;
     if (typeof did !== "string" || typeof handle !== "string") continue;
     if (!did.startsWith("did:")) continue;
     if (seen.has(did)) continue;
@@ -179,6 +179,9 @@ async function parseSignedValue(value: string): Promise<RememberedAccount[]> {
       did,
       handle,
       pdsUrl: typeof pdsUrl === "string" && pdsUrl ? pdsUrl : null,
+      ...(typeof avatarCid === "string" && CID.test(avatarCid)
+        ? { avatarCid }
+        : {}),
     });
     if (out.length >= MAX_ACCOUNTS) break;
   }
@@ -186,18 +189,35 @@ async function parseSignedValue(value: string): Promise<RememberedAccount[]> {
 }
 
 async function buildCookie(accounts: RememberedAccount[]): Promise<string> {
+  const flags = rememberedAccountsCookieFlags(COOKIE_MAX_AGE_SEC);
+  // Pictures go before names do, starting with the accounts used longest ago.
+  let kept = accounts;
+  for (let i = accounts.length - 1;; i--) {
+    const value = encodeURIComponent(await signAccounts(kept));
+    if (value.length <= MAX_COOKIE_VALUE_BYTES || kept.length <= 1) {
+      return `${COOKIE_NAME}=${value}; ${flags.join("; ")}`;
+    }
+    kept = i >= 0
+      ? kept.map((account, n) =>
+        n === i ? { ...account, avatarCid: null } : account
+      )
+      : kept.slice(0, -1);
+  }
+}
+
+async function signAccounts(accounts: RememberedAccount[]): Promise<string> {
   const json = JSON.stringify(
     accounts.map((a) => ({
       did: a.did,
       handle: a.handle,
       ...(a.pdsUrl ? { pdsUrl: a.pdsUrl } : {}),
+      ...(a.avatarCid && CID.test(a.avatarCid)
+        ? { avatarCid: a.avatarCid }
+        : {}),
     })),
   );
   const payload = b64uEncodeBytes(new TextEncoder().encode(json));
-  const sig = await hmacSign(sessionSecret(), payload);
-  const value = `${payload}.${sig}`;
-  const flags = rememberedAccountsCookieFlags(COOKIE_MAX_AGE_SEC);
-  return `${COOKIE_NAME}=${encodeURIComponent(value)}; ${flags.join("; ")}`;
+  return `${payload}.${await hmacSign(sessionSecret(), payload)}`;
 }
 
 function rememberedAccountsCookieFlags(

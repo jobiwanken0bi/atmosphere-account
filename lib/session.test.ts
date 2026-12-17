@@ -1,8 +1,8 @@
+import { createClient } from "@libsql/client";
+import { runDatabaseMaintenanceForClient } from "./db-maintenance.ts";
+import type { DbClient } from "./db.ts";
 import {
-  databaseBoolean,
-  SESSION_LOOKUP_SQL,
-  sessionHostClaimCanSetMenuFlag,
-  sessionManagedHostOwnershipSql,
+  endSession,
   shouldBypassSessionForPublicMedia,
   shouldHydrateAccountDetails,
 } from "./session.ts";
@@ -80,133 +80,78 @@ Deno.test("public immutable media bypasses session database hydration", () => {
   }
 });
 
-Deno.test("session lookup carries indexed app and operational host ownership", () => {
+async function loginDatabase() {
+  const db = createClient({ url: ":memory:" });
   for (
-    const fragment of [
-      "FROM login_profile WHERE owner_did = s.did",
-      "claim.claimant_did = s.did",
-      "claim.verified_at IS NOT NULL",
-      "INNER JOIN account_host host ON host.host = claim.host",
-      "claim.method IN ('dns_txt', 'atproto_handle', 'pds_contact_email')",
-      "claim.method = 'oauth_atproto_account'",
-      "host.source IN ('manual', 'observed')",
-      "lower(host.host) NOT IN (",
-      "'bsky.network'",
-      "claim.method = 'local_dev_fixture'",
-      "lower(host.host) LIKE '%.test'",
+    const sql of [
+      "CREATE TABLE app_session (id TEXT PRIMARY KEY, did TEXT, handle TEXT, created_at INTEGER, expires_at INTEGER)",
+      "CREATE TABLE oauth_session (did TEXT PRIMARY KEY, value TEXT, expires_at INTEGER)",
+      "CREATE TABLE oauth_state (expires_at INTEGER)",
+      "CREATE TABLE login_selection_replay (expires_at INTEGER)",
+      "CREATE TABLE login_picker_intent (expires_at INTEGER)",
+      "CREATE TABLE rate_limit_bucket (reset_at INTEGER)",
+      "CREATE TABLE worker_lease (expires_at INTEGER)",
     ]
-  ) {
-    assertEquals(SESSION_LOOKUP_SQL.includes(fragment), true);
+  ) await db.execute(sql);
+  const login = (id: string, did: string, expires: number) =>
+    db.execute({
+      sql: "INSERT INTO app_session VALUES (?, ?, ?, 0, ?)",
+      args: [id, did, did, expires],
+    });
+  const permit = (did: string, expires: number) =>
+    db.execute({
+      sql: "INSERT INTO oauth_session VALUES (?, '{}', ?)",
+      args: [did, expires],
+    });
+  const permitted = async () =>
+    (await db.execute("SELECT did FROM oauth_session ORDER BY did")).rows
+      .map((row) => String(row.did)).join(" ");
+  return { db, client: db as unknown as DbClient, login, permit, permitted };
+}
+
+Deno.test("logging out everywhere gives up the host's permission", async () => {
+  const { db, client, login, permit, permitted } = await loginDatabase();
+  try {
+    const now = 1_000;
+    await login("library", "did:plc:alice", 2_000);
+    await login("home", "did:plc:alice", 2_000);
+    await login("phone", "did:plc:bob", 2_000);
+    await permit("did:plc:alice", 1_500);
+    await permit("did:plc:bob", 1_500);
+
+    await endSession(client, "library", now);
+    assertEquals(await permitted(), "did:plc:alice did:plc:bob");
+    await endSession(client, "home", now);
+    assertEquals(await permitted(), "did:plc:bob");
+    await endSession(client, "never-existed", now);
+    assertEquals(await permitted(), "did:plc:bob");
+  } finally {
+    db.close();
   }
-  assertEquals(
-    SESSION_LOOKUP_SQL.includes("AS has_managed_app_profile"),
-    true,
-  );
-  assertEquals(
-    SESSION_LOOKUP_SQL.includes("AS has_managed_host_profiles"),
-    true,
-  );
-  assertEquals(SESSION_LOOKUP_SQL.includes("AS has_managed_profiles"), false);
 });
 
-Deno.test("session ownership booleans normalize across database drivers", () => {
-  for (const value of [true, 1, 1n, "1", "true"]) {
-    assertEquals(databaseBoolean(value), true);
-  }
-  for (const value of [false, 0, 0n, "0", "false", null, undefined]) {
-    assertEquals(databaseBoolean(value), false);
-  }
-});
+Deno.test("an old login doesn't keep a permission alive", async () => {
+  const { db, client, login, permit, permitted } = await loginDatabase();
+  try {
+    const now = 1_000;
+    await login("expired", "did:plc:alice", 500);
+    await login("now", "did:plc:alice", 2_000);
+    await permit("did:plc:alice", 900);
+    await endSession(client, "now", now);
+    assertEquals(await permitted(), "");
 
-Deno.test("session host menu policy preserves self-contained ownership", () => {
-  for (
-    const method of [
-      "dns_txt",
-      "atproto_handle",
-      "pds_contact_email",
-    ]
-  ) {
-    assertEquals(
-      sessionHostClaimCanSetMenuFlag({
-        host: "bsky.network",
-        method,
-        source: "seeded",
-      }, false),
-      true,
+    await login("lapsed", "did:plc:bob", 500);
+    await permit("did:plc:bob", 900);
+    await login("current", "did:plc:carol", 2_000);
+    await permit("did:plc:carol", 900);
+    // Dave's host has just said yes and his login is a moment away.
+    await permit("did:plc:dave", 4_000);
+    await runDatabaseMaintenanceForClient(
+      db as unknown as Parameters<typeof runDatabaseMaintenanceForClient>[0],
+      { now, postgresBackend: true },
     );
-  }
-});
-
-Deno.test("session host menu policy preserves ordinary legacy OAuth", () => {
-  for (const source of ["manual", "observed"]) {
-    assertEquals(
-      sessionHostClaimCanSetMenuFlag({
-        host: "pds.example.com",
-        method: "oauth_atproto_account",
-        source,
-      }, false),
-      true,
-    );
-  }
-});
-
-Deno.test("session host menu policy defers seeded OAuth authority", () => {
-  for (const source of ["seeded", "manual", "observed", null]) {
-    assertEquals(
-      sessionHostClaimCanSetMenuFlag({
-        host: "bsky.network",
-        method: "oauth_atproto_account",
-        source,
-      }, false),
-      false,
-    );
-  }
-  assertEquals(
-    sessionHostClaimCanSetMenuFlag({
-      host: "unrecognized.example",
-      method: "oauth_atproto_account",
-      source: null,
-    }, false),
-    false,
-  );
-});
-
-Deno.test("session host menu policy limits local fixtures to dev .test hosts", () => {
-  const fixture = {
-    host: "host.test",
-    method: "local_dev_fixture",
-    source: "manual",
-  };
-  assertEquals(sessionHostClaimCanSetMenuFlag(fixture, true), true);
-  assertEquals(sessionHostClaimCanSetMenuFlag(fixture, false), false);
-  assertEquals(
-    sessionHostClaimCanSetMenuFlag({ ...fixture, host: "host.example" }, true),
-    false,
-  );
-
-  const productionSql = sessionManagedHostOwnershipSql(false);
-  const developmentSql = sessionManagedHostOwnershipSql(true);
-  assertEquals(productionSql.includes("AND 1 = 0"), true);
-  assertEquals(developmentSql.includes("AND 1 = 1"), true);
-});
-
-Deno.test("session ownership predicates have SQLite and Postgres indexes", async () => {
-  const [sqliteSchema, postgresSchema] = await Promise.all([
-    Deno.readTextFile(new URL("./db.ts", import.meta.url)),
-    Deno.readTextFile(
-      new URL("../sql/neon/001_initial.sql", import.meta.url),
-    ),
-  ]);
-  for (const schema of [sqliteSchema, postgresSchema]) {
-    for (
-      const index of [
-        "app_listing_product_owner ON app_listing(product_did, deleted_at)",
-        "app_listing_profile_owner ON app_listing(profile_did, deleted_at)",
-        "app_listing_legacy ON app_listing(legacy_profile_did)",
-        "account_host_claim_claimant ON account_host_claim(claimant_did)",
-      ]
-    ) {
-      assertEquals(schema.includes(index), true);
-    }
+    assertEquals(await permitted(), "did:plc:carol did:plc:dave");
+  } finally {
+    db.close();
   }
 });

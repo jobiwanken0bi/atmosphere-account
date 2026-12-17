@@ -1,0 +1,1634 @@
+/* Every page except the homepage: how the controls in kit.css are laid out. */
+
+.page {
+  padding-bottom: clamp(3rem, 7vw, 6rem);
+}
+.page-body {
+  width: min(70rem, 100% - 2 * clamp(0.9rem, 4vw, 3rem));
+  margin-inline: auto;
+}
+/* A phone-like screen on its own, under the bar. */
+.page-screen {
+  padding: calc(var(--nav-bar-height) + clamp(0.8rem, 3vw, 2rem))
+    clamp(0.7rem, 3vw, 2rem) clamp(3rem, 7vw, 6rem);
+}
+
+/* Links to a part of the page stop below the bar. */
+:where(.page [id]) {
+  scroll-margin-top: calc(var(--nav-bar-height) + 1rem);
+}
+
+/* The sky, fading into the page. */
+.page-sky {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  margin-bottom: -1.2rem;
+  padding: calc(var(--nav-bar-height) + clamp(1.6rem, 4vw, 3.2rem)) 1rem
+    clamp(4.2rem, 8vw, 6.4rem);
+  mask-image: linear-gradient(#000 66%, transparent);
+  color: #fff;
+  text-align: center;
+}
+.page-sky h1 {
+  color: #fff;
+  font-size: clamp(2.1rem, 5vw, 3.7rem);
+  font-weight: 600;
+  letter-spacing: -0.055em;
+  line-height: 1.05;
+}
+.page-sky p {
+  max-width: 35rem;
+  margin: 0.9rem 0 1.5rem;
+  font-size: clamp(1rem, 1.5vw, 1.15rem);
+  line-height: 1.5;
+  text-shadow: 0 1px 3px #02327a8c;
+  text-wrap: balance;
+}
+.page-sky .search {
+  width: min(100%, 34rem);
+  padding-right: 0.3rem;
+  border-color: #0c3f8d;
+  box-shadow: inset 0 2px 4px #12345440, 0 1px #ffffff73, 0 6px 20px #03285e40;
+}
+.page-sky .search .gel {
+  min-height: 2.3rem;
+  border-radius: 2rem;
+}
+
+/* Hosts -------------------------------------------------------------------- */
+
+/* Sits right under the search, like the choices below a phone's search bar. */
+.host-scope {
+  position: relative;
+  width: min(100%, 25rem);
+  margin: 0 auto 1.6rem;
+}
+.host-count {
+  display: flex;
+  align-items: center;
+  gap: 0.2rem 0.9rem;
+  margin: 0 0.3rem 0.7rem;
+}
+.host-count .list-title {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.host-count a:not(.segments a) {
+  flex: none;
+  font-weight: 580;
+}
+.host-count .segments {
+  flex: none;
+  width: 10.5rem;
+  margin-left: auto;
+}
+.host-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+/* Like a row in the first App Store: the picture on the left, the button at the
+   top right, and everything else always in the same spot. */
+.host-row {
+  position: relative;
+  display: grid;
+  grid-template-areas:
+    "mark name app" "mark domain domain" "mark about about" "mark facts facts";
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-content: start;
+  gap: 0 1rem;
+  padding: 1rem 1.1rem;
+  border: 1px solid #a9b6c7;
+  border-radius: 0.95rem;
+  background: linear-gradient(#fff, #f8fafd);
+  box-shadow: 0 1px #ffffffd9, 0 2px 6px #12345412;
+}
+#more {
+  position: absolute;
+  top: 0;
+  scroll-margin-top: 5.2rem;
+}
+.host-row > .app-icon {
+  grid-area: mark;
+}
+.host-row h3 {
+  grid-area: name;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+  min-height: 1.75rem;
+  font-size: 1.14rem;
+  font-weight: 700;
+}
+.host-row h3 a {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* The whole row opens the host. Anything else in it sits on top. */
+.host-row h3 a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+.host-row:has(h3 a:hover) {
+  border-color: #6f9ad6;
+  background: linear-gradient(#fff, #eaf3ff);
+}
+.host-row:has(h3 a:focus-visible) {
+  box-shadow: var(--focus);
+}
+.host-row h3 a:focus-visible {
+  outline: 3px solid transparent;
+}
+/* The address gives way before the number does. */
+.host-row-domain {
+  grid-area: domain;
+  display: flex;
+  min-height: 1.5em;
+  color: #55657d;
+  font-size: 0.86rem;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.host-row-domain > :first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.host-row-domain > * + * {
+  flex: none;
+}
+.host-row-domain > * + *::before {
+  content: "· ";
+  margin-left: 0.3rem;
+}
+/* Two lines for everyone. The rest is on the host's own page. */
+.host-row-about {
+  grid-area: about;
+  display: -webkit-box;
+  height: calc(2 * 1.42em);
+  margin: 0.35rem 0 0.6rem;
+  overflow: hidden;
+  color: #2c3c55;
+  font-size: 0.97rem;
+  line-height: 1.42;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+.host-row-about[data-empty="true"] {
+  color: #66758a;
+}
+.host-row-facts {
+  grid-area: facts;
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  color: #43536b;
+  font-size: 0.88rem;
+  font-weight: 560;
+  white-space: nowrap;
+}
+.host-row-facts > .pin {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* A little status light. */
+.light::before {
+  content: "";
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 0.4rem;
+  border: 1px solid #0003;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 50% 22%, #fffd, #fff0 45%),
+    var(--light);
+  box-shadow: 0 1px #fff;
+  vertical-align: -0.05rem;
+}
+.light {
+  --light: #9aa6b5;
+}
+.light[data-signup="open"] {
+  --light: #35b344;
+}
+.light[data-signup="invite_required"] {
+  --light: #f0a31a;
+}
+.light:is([data-signup="closed"], [data-signup="down"]) {
+  --light: #d8443f;
+}
+.pin::before {
+  content: "";
+  display: inline-block;
+  width: 0.68rem;
+  height: 0.95rem;
+  margin-right: 0.35rem;
+  background: #c8392f;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 17'%3E%3Cpath d='M6 0a5.8 5.8 0 0 1 5.8 5.8C11.8 10 6 17 6 17S.2 10 .2 5.8A5.8 5.8 0 0 1 6 0Zm0 3.6a2.2 2.2 0 1 0 0 4.4 2.2 2.2 0 0 0 0-4.4Z'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  vertical-align: -0.14rem;
+}
+.app-tag {
+  position: relative;
+  z-index: 1;
+  grid-area: app;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-width: 4.1rem;
+  height: 1.75rem;
+  padding: 0 0.6rem;
+  border: 1px solid #97a5b7;
+  border-radius: 0.45rem;
+  background: var(--gel-silver);
+  box-shadow: 0 1px 1px #12345426;
+  color: #2c4f8f;
+  font-size: 0.84rem;
+  font-weight: 680;
+  text-shadow: 0 1px #fff;
+}
+/* Easier to hit than it looks. */
+.app-tag::before {
+  content: "";
+  position: absolute;
+  inset: -0.5rem -0.35rem;
+}
+.app-tag-out::after {
+  content: "";
+  width: 0.62rem;
+  height: 0.62rem;
+  background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23000' stroke-width='2.3' d='M3 13 13 3M5 3h8v8'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+.app-tag:hover {
+  color: #0b4bb0;
+  filter: brightness(1.03);
+}
+.app-tag:focus-visible {
+  outline: 3px solid transparent;
+  box-shadow: var(--focus);
+}
+.tick {
+  flex: none;
+  width: 1.1rem;
+  height: 1.1rem;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22'%3E%3Ccircle cx='11' cy='11' r='10' fill='%232b6fda'/%3E%3Cpath fill='none' stroke='%23fff' stroke-width='2.7' d='m6.3 11.3 3.2 3.2 6-6.6'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+.host-mark img {
+  position: absolute;
+  inset: 0;
+}
+.empty {
+  display: grid;
+  justify-items: center;
+  gap: 1rem;
+  padding: clamp(2rem, 6vw, 4rem) 1rem;
+  color: #3c4f70;
+  font-size: 1.08rem;
+  text-align: center;
+}
+.pages {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  margin-top: 1.4rem;
+  color: #44597b;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.pages > :first-child {
+  justify-self: start;
+}
+.pages > :last-child {
+  justify-self: end;
+}
+/* The last row of a long list, as the App Store had it. */
+.host-more {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  margin-top: 0.75rem;
+  padding: 0.8rem 1rem;
+  border: 1px solid #a9b6c7;
+  border-radius: 0.95rem;
+  background: linear-gradient(#fff, #f8fafd);
+  box-shadow: 0 1px #ffffffd9, 0 2px 6px #12345412;
+  color: #55657d;
+  font-size: 0.86rem;
+  font-variant-numeric: tabular-nums;
+}
+.host-more a {
+  color: #1f58b5;
+  font-size: 1.08rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+.host-more a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+.host-more:has(a:hover) {
+  border-color: #6f9ad6;
+  background: linear-gradient(#fff, #eaf3ff);
+}
+.host-more:has(a:active) {
+  background: linear-gradient(#4b94f2, #1f63d6);
+}
+.host-more:has(a:active) > * {
+  color: #fff;
+}
+.host-more:has(a:focus-visible) {
+  box-shadow: var(--focus);
+}
+.host-more a:focus-visible {
+  outline: 3px solid transparent;
+}
+[aria-busy] > .host-more > a {
+  color: #66758a;
+}
+.missing-host {
+  margin-top: 2rem;
+}
+.missing-host .cell {
+  gap: 1.2rem;
+  padding: 1rem 1.1rem;
+}
+.missing-host h2 {
+  font-size: 1.1rem;
+}
+
+/* One host, laid out like a product page */
+.product {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.3rem 1.2rem;
+  margin-bottom: 1.3rem;
+}
+.product h1 {
+  font-size: clamp(1.45rem, 4vw, 2rem);
+  letter-spacing: -0.035em;
+  text-shadow: 0 1px #fff;
+}
+.product-domain, .product-count {
+  color: #44577a;
+  text-shadow: 0 1px #fffc;
+  overflow-wrap: anywhere;
+}
+/* The button sits where an app's price would. */
+.product-action {
+  grid-column: 3;
+}
+.product-about {
+  padding: 0.95rem 1rem;
+  color: #26364f;
+  font-size: 1.06rem;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+.list > li + li {
+  border-top: 1px solid var(--rule);
+}
+.cell-value {
+  white-space: pre-line;
+}
+.link-host {
+  font-size: 0.92rem;
+}
+.more {
+  margin-top: 1.9rem;
+}
+.more > summary {
+  list-style: none;
+}
+.more > summary::-webkit-details-marker {
+  display: none;
+}
+.more > summary::after {
+  content: "";
+  width: 0.85rem;
+  height: 0.5rem;
+  margin-left: auto;
+  background: #7c8a9e;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 17 10'%3E%3Cpath fill='none' stroke='%23000' stroke-width='2.9' d='m1.5 1.5 7 7 7-7'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+.more[open] > summary::after {
+  scale: 1 -1;
+}
+.more[open] > summary {
+  border-bottom: 1px solid var(--rule);
+}
+.more .cell-value {
+  font-size: 0.9rem;
+}
+
+@media (max-width: 960px) {
+  .host-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 560px) {
+  /* The words get the whole width, under the picture. */
+  .host-row {
+    grid-template-areas:
+      "mark name app" "mark domain domain" "about about about" "facts facts facts";
+    gap: 0 0.85rem;
+    padding: 0.9rem;
+  }
+  .host-row > .app-icon {
+    --s: 3.4rem !important;
+  }
+  .missing-host .cell {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .product > .app-icon {
+    --s: 4.8rem !important;
+  }
+  .product {
+    gap: 0.3rem 0.95rem;
+  }
+  .product-action {
+    grid-column: 1 / -1;
+    margin-top: 0.7rem;
+  }
+}
+
+/* Login ---------------------------------------------------------------------- */
+
+/* The front door gets the homepage's sky as wallpaper. */
+.page-wallpaper {
+  position: relative;
+  isolation: isolate;
+  padding-top: calc(var(--nav-bar-height) + clamp(1.2rem, 5vh, 3.5rem));
+}
+.page-wallpaper > .sky {
+  mask-image: linear-gradient(#000 calc(100% - 9rem), transparent);
+}
+/* A long page runs out of photo, so that fades too, as it does at home. */
+.page-wallpaper .sky-photo {
+  mask-image: linear-gradient(#000 64%, #000e 72%, #0007 85%, transparent);
+}
+.page-wallpaper > .screen {
+  border-color: #1d4379;
+  box-shadow:
+    inset 0 0 0 1px #ffffff80,
+    0 1px 3px #03285e59,
+    0 22px 55px #03285e66;
+}
+/* What the screen is for. The bar above already says its name. */
+.screen-intro {
+  max-width: 31rem;
+  margin: 0.1rem auto 1.15rem;
+  color: #3b5073;
+  line-height: 1.5;
+  text-align: center;
+  text-shadow: 0 1px #fffc;
+  text-wrap: balance;
+}
+/* Where there's room, a sentence gets a line to itself. */
+.screen-intro > span:not(.atmosphere-handle) {
+  display: inline-block;
+}
+
+.signin-flow .list-title, .signin-upgrade-panel .list-title {
+  margin-top: 0;
+}
+.signin-flow .list + .list-title {
+  margin-top: 1.6rem;
+}
+
+/* Someone's account, in a list. */
+.signin-account-row, .login-picker-account-row {
+  gap: 0.75rem;
+  min-height: 3.9rem;
+}
+.signin-account-avatar, .login-picker-avatar {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 2.6rem;
+  height: 2.6rem;
+  overflow: hidden;
+  border-radius: 0.5rem;
+  background: linear-gradient(#c8d5e6, #94a9c4);
+  box-shadow: 0 0 0 1px #12345440, 0 1px 2px #12345440;
+  color: #fff;
+  font-size: 1.15rem;
+  font-weight: 700;
+  text-shadow: 0 -1px #1f355866;
+}
+:is(.signin-account-avatar, .login-picker-avatar) > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.signin-account-avatar--plus {
+  background: var(--gel-green);
+  font-size: 1.6rem;
+}
+.signin-account-copy, .login-picker-account-copy {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+:is(.signin-account-copy, .login-picker-account-copy) > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:is(.signin-account-copy, .login-picker-account-copy) > strong {
+  font-size: 1.06rem;
+}
+:is(.signin-account-copy, .login-picker-account-copy) > span {
+  color: #55657d;
+  font-size: 0.88rem;
+  font-weight: 450;
+}
+/* The arrow already says it. Screen readers still hear the word. */
+.signin-account-status:not([aria-busy] *), .login-picker-account-action {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.signin-account-row:active :is(span, strong):not(.signin-account-avatar *),
+.login-picker-account-row:active :is(span, strong):not(.login-picker-avatar *) {
+  color: #fff;
+}
+.login-picker-portrait {
+  position: relative;
+  flex: none;
+}
+.login-picker-host-badge {
+  position: absolute;
+  right: -0.35rem;
+  bottom: -0.3rem;
+  display: grid;
+  place-items: center;
+  width: 1.35rem;
+  height: 1.35rem;
+  overflow: hidden;
+  border-radius: 0.3rem;
+  background: #fff;
+  box-shadow: 0 0 0 1px #12345440, 0 1px 2px #12345459;
+  color: #1c3c6c;
+  font-size: 0.75rem;
+  font-weight: 750;
+}
+.login-picker-host-badge svg {
+  width: 0.95rem;
+  height: 0.95rem;
+  color: #0786ff;
+}
+.login-picker-host-logo {
+  position: absolute;
+  inset: 0;
+  background: #fff center / cover no-repeat;
+}
+
+/* Typing a handle: one field with its own button. */
+.signin-form {
+  position: relative;
+}
+.signin-form-preview-wrap {
+  position: relative;
+  container-type: inline-size;
+}
+.signin-form-row {
+  position: relative;
+  display: flex;
+  gap: 0.3rem;
+  padding: 0.28rem;
+  border: 1px solid #8092ab;
+  border-radius: 2rem;
+  background: #fff;
+  box-shadow: inset 0 2px 3px #1234542e, 0 1px #fff;
+}
+.signin-form-row:focus-within {
+  box-shadow: inset 0 2px 3px #1234542e, 0 0 0 3px #2d7be8;
+}
+.signin-form-row:has(.signin-form-submit:focus-visible) {
+  box-shadow: inset 0 2px 3px #1234542e, 0 1px #fff;
+}
+.signin-handle-field {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.signin-handle-prefix {
+  flex: none;
+  width: 1.25rem;
+  margin-left: 0.75rem;
+  opacity: 0.6;
+}
+.signin-handle-prefix img {
+  display: block;
+  width: 100%;
+  height: auto;
+  filter: brightness(0);
+}
+.signin-form-input {
+  width: 100%;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: 0 0.6rem;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: 480 1.05rem / 1.3 var(--font-ui);
+}
+.signin-form-input:focus {
+  outline: none;
+}
+.signin-form-input::placeholder {
+  color: #65758d;
+  opacity: 1;
+}
+.signin-form-submit, .signin-opening {
+  border: 1px solid #143f8d;
+  border-radius: 2rem;
+  background: var(--gel-blue);
+  box-shadow: 0 1px 2px #12345440;
+  color: #fff;
+  font: 700 1rem / 1.2 var(--font-ui);
+  text-shadow: 0 -1px #0b2f6f99;
+}
+.signin-form-submit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0 1.15rem;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.signin-form-submit:hover {
+  filter: brightness(1.08);
+}
+.signin-form-submit:active {
+  filter: brightness(0.88);
+}
+.signin-form-submit:focus-visible {
+  outline: 3px solid transparent;
+  box-shadow: var(--focus);
+}
+/* Too narrow for the word: just the arrow. */
+.signin-form[data-submit-label="Continue"] .signin-form-submit::after {
+  content: "";
+  width: 1rem;
+  height: 1rem;
+  background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cpath fill='none' stroke='%23000' stroke-width='2.7' stroke-linejoin='round' d='M1.5 9h14M9.5 2.5 16 9l-6.5 6.5'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+@container (max-width: 26rem) {
+  .signin-form[data-submit-label="Continue"] .signin-form-submit {
+    width: 2.75rem;
+    padding: 0;
+    font-size: 0;
+    gap: 0;
+  }
+}
+
+/* The account you picked covers the field until you clear it. */
+.signin-selected {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding-left: 0.4rem;
+  overflow: hidden;
+  border-radius: 2rem;
+  background: #fff;
+}
+.signin-selected[hidden], .signin-form-preview[hidden] {
+  display: none;
+}
+.signin-selected-clear {
+  flex: none;
+  width: 2.75rem;
+  height: 2.75rem;
+  margin-left: auto;
+  border: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle, #8b9bb1 0.62rem, transparent 0.66rem);
+  color: #fff;
+  font: 700 1rem / 1 var(--font-ui);
+  cursor: pointer;
+}
+.signin-selected-clear:hover {
+  background: radial-gradient(circle, #5f7390 0.62rem, transparent 0.66rem);
+}
+.signin-form-preview {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 0.45rem);
+  left: 0;
+  right: 0;
+  overflow: hidden;
+  border: 1px solid #8092ab;
+  border-radius: 0.9rem;
+  background: #fff;
+  box-shadow: 0 10px 34px #0e274a52;
+  backdrop-filter: none;
+}
+.signin-form-preview-list {
+  max-height: min(52vh, 20rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.signin-form-preview-row {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  width: 100%;
+  min-height: 3.2rem;
+  padding: 0.45rem 0.75rem;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.signin-form-preview-row + .signin-form-preview-row {
+  border-top: 1px solid var(--rule);
+}
+.signin-form-preview-row:is(:hover, :focus-visible) {
+  background: linear-gradient(#4b94f2, #1f63d6);
+  color: #fff;
+  outline: 3px solid transparent;
+  outline-offset: -3px;
+}
+.signin-form-preview-avatar {
+  flex: none;
+  width: 2.2rem;
+  height: 2.2rem;
+  border-radius: 0.42rem;
+  background: linear-gradient(#c8d5e6, #94a9c4);
+  object-fit: cover;
+}
+.signin-form-preview-meta {
+  display: grid;
+  min-width: 0;
+  line-height: 1.25;
+}
+.signin-form-preview-meta > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.signin-form-preview-name {
+  font-weight: 640;
+}
+.signin-form-preview-handle {
+  color: #55657d;
+  font-size: 0.84rem;
+}
+.signin-form-preview-row:is(:hover, :focus-visible)
+  .signin-form-preview-handle {
+  color: #fff;
+}
+.signin-form-preview-status {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.8rem 0.9rem;
+  color: #43536b;
+}
+.signin-form-error {
+  margin: 0.8rem 0.4rem 0;
+  color: #a81f22;
+  font-weight: 560;
+}
+
+.signin-return {
+  margin: 0.9rem 0.85rem 0;
+  color: #43597c;
+  font-size: 0.92rem;
+  line-height: 1.5;
+  text-align: center;
+  text-shadow: 0 1px #fffc;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.signin-form > .signin-return {
+  margin: 0 0 0.9rem;
+  contain: inline-size;
+}
+/* Your host's name arrives while you type, so each half keeps to its own line
+   and the box below never moves. */
+.signin-form > .signin-return > span {
+  display: block;
+}
+.signin-form > .signin-return > :first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 360px) {
+  .signin-form > .signin-return {
+    font-size: 0.84rem;
+  }
+}
+/* Nothing is typed here, so nothing has to hold still. */
+.signin-upgrade-panel .signin-form > .signin-return {
+  margin: 0.75rem 0.6rem 0.9rem;
+}
+.signin-upgrade-panel .signin-form > .signin-return > :first-child {
+  overflow: visible;
+  white-space: normal;
+}
+.signin-return strong {
+  color: #1b4077;
+  font-weight: 680;
+  white-space: nowrap;
+}
+.signin-create-account-link {
+  display: grid;
+  place-items: center;
+  width: max-content;
+  max-width: 100%;
+  min-height: 2.75rem;
+  margin: 0.6rem auto -0.5rem;
+  padding: 0 0.8rem;
+  font-weight: 640;
+  text-align: center;
+  text-shadow: 0 1px #fff;
+}
+
+/* Where you're being sent: a globe until we know your host. */
+.signin-host-symbol {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 1.12em;
+  height: 1.12em;
+  margin-inline-end: 0.25em;
+  vertical-align: -0.18em;
+}
+.signin-host-symbol svg {
+  grid-area: 1 / 1;
+  width: 100%;
+  height: 100%;
+}
+.signin-host-butterfly, [data-account-host="bsky.network"] .signin-host-globe {
+  opacity: 0;
+  transform: scale(0.65);
+}
+[data-account-host="bsky.network"] .signin-host-butterfly {
+  opacity: 1;
+  transform: scale(1);
+}
+:is(.signin-account-copy, .signin-return) .signin-host-butterfly {
+  color: #0786ff;
+}
+
+/* On the way: the button grows over the field and says where it's going. */
+.signin-opening {
+  display: none;
+}
+[data-login-handoff-pending="true"] .signin-opening {
+  position: absolute;
+  z-index: 3;
+  inset: 0.28rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  padding-inline: 1rem;
+  text-align: center;
+  cursor: progress;
+  overflow-wrap: anywhere;
+}
+[data-login-handoff-pending="true"] .signin-handle-field {
+  opacity: 0;
+  pointer-events: none;
+}
+.signin-opening .signin-host-symbol {
+  margin: 0 0.25rem;
+}
+.signin-opening .signin-host-symbol::before {
+  content: "";
+  position: absolute;
+  inset: -0.4rem;
+  border: 1.5px solid #ffffff61;
+  border-top-color: currentColor;
+  border-right-color: currentColor;
+  border-radius: 50%;
+}
+[data-opening-slot]:has(.signin-link-opening) > span:not(.signin-link-opening),
+.gel:has(.signin-link-opening) > span:first-child {
+  display: none;
+}
+[data-opening]:not(.gel):has(.signin-link-opening) {
+  background: #e6f1ff;
+  cursor: progress;
+}
+.login-picker-account-copy .signin-link-opening,
+.signin-host-row .signin-link-opening {
+  color: #1153ae;
+  font-weight: 640;
+}
+.signin-account-row[aria-busy="true"]::after,
+.login-picker-account-row:has(.signin-link-opening)::after,
+.signin-host-row:has(.signin-link-opening)::after,
+.gel:has(.signin-link-opening)::after,
+.signin-form-preview-spinner {
+  content: "";
+  flex: none;
+  width: 1.05rem;
+  height: 1.05rem;
+  border: 2px solid #1759b430;
+  border-top-color: #1762c5;
+  border-right-color: #1762c5;
+  border-radius: 50%;
+  background: none;
+  mask: none;
+}
+.gel:has(.signin-link-opening)::after {
+  border-color: #fff5;
+  border-top-color: #fff;
+  border-right-color: #fff;
+}
+
+/* One more account: the last row of the list opens the form. */
+.signin-account-entry {
+  margin-top: 1.2rem;
+  border: 1px solid #a9b6c7;
+  border-radius: 0.8rem;
+  background: #fff;
+  box-shadow: 0 1px #fff;
+}
+.signin-account-entry-toggle {
+  gap: 0.75rem;
+  min-height: 3.5rem;
+  border-radius: 0.8rem;
+  list-style: none;
+}
+.signin-account-entry-toggle::-webkit-details-marker {
+  display: none;
+}
+.signin-account-entry-symbol {
+  display: grid;
+  place-items: center;
+  width: 2.6rem;
+  color: #2c8a38;
+  font-size: 1.7rem;
+  line-height: 1;
+}
+.signin-account-entry-chevron {
+  width: 1.15rem;
+  margin-left: auto;
+  fill: none;
+  stroke: #7c8a9e;
+  stroke-width: 2.8;
+}
+.signin-account-entry[open] .signin-account-entry-chevron {
+  scale: 1 -1;
+}
+.signin-account-entry-content {
+  padding: 0.4rem 0.85rem 1.1rem;
+}
+
+.signin-account-switch-form .signin-form-error {
+  margin: 0;
+  padding: 0 0.85rem 0.8rem;
+}
+
+/* Both lists share one space, so the panel keeps its size between them. */
+.saved-swap {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.saved-swap > * {
+  grid-area: 1 / 1;
+  align-self: start;
+}
+.screen:has(.edit-toggle) .saved-swap > :is(.saved-editing, .saved-picking) {
+  display: block;
+}
+.screen:not(:has(.edit-toggle :checked)) .saved-swap > .saved-editing,
+.screen:has(.edit-toggle :checked) .saved-swap > .saved-picking {
+  visibility: hidden;
+}
+
+.signin-form-input:placeholder-shown {
+  text-overflow: ellipsis;
+}
+
+/* Saved accounts, while they're being removed. */
+.saved-editing .cell {
+  gap: 0.75rem;
+  min-height: 3.9rem;
+}
+.saved-editing .signin-account-copy {
+  overflow-wrap: anywhere;
+}
+.saved-editing .atmosphere-handle-text {
+  white-space: normal;
+}
+/* Red words on a quiet button, so a list of them doesn't shout. */
+.saved-editing .gel {
+  --say: #a81f22;
+  flex: none;
+}
+/* A phone has no room for the word, so it's the round red minus. */
+@media (max-width: 430px) and (forced-colors: none) {
+  .saved-editing .gel {
+    position: relative;
+    width: 1.75rem;
+    min-height: 1.75rem;
+    padding: 0;
+    border: 2px solid #fff;
+    border-radius: 50%;
+    background:
+      linear-gradient(#fff 0 0) center / 0.8rem 0.2rem no-repeat,
+      var(--gel-red);
+    box-shadow: 0 0 0 1px #12345433, 0 1px 3px #12345480;
+  }
+  .saved-editing .gel::after {
+    content: "";
+    position: absolute;
+    inset: -0.6rem;
+  }
+  .saved-editing .gel > span {
+    display: none;
+  }
+}
+
+.saved-editing .gel:focus-visible {
+  box-shadow: var(--focus);
+}
+
+/* The end of creating an account: the new handle, nice and big. */
+.welcome {
+  text-align: center;
+}
+.welcome-handle {
+  margin: 0.6rem 0 0.5rem;
+  color: var(--ink);
+  font-size: clamp(1.35rem, 6.4vw, 1.9rem);
+  font-weight: 680;
+  letter-spacing: -0.035em;
+  line-height: 1.2;
+  text-shadow: 0 1px #fff;
+}
+.welcome-handle .atmosphere-handle {
+  display: inline;
+}
+.welcome-handle .atmosphere-handle-icon {
+  display: inline-block;
+}
+.welcome-handle .atmosphere-handle-text {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.welcome > .list {
+  margin-top: 1.1rem;
+  text-align: left;
+}
+
+/* The account picker other apps send people to. */
+.login-picker-page {
+  display: grid;
+  min-height: 100dvh;
+}
+.login-picker-section {
+  display: grid;
+  align-content: safe center;
+  padding-block: max(1.2rem, env(safe-area-inset-top))
+    max(1.2rem, env(safe-area-inset-bottom));
+}
+/* A window of its own, so the sky goes all the way down. */
+.login-picker-section > .sky, .login-picker-section .sky-photo {
+  min-height: 100%;
+  mask-image: none;
+}
+.screen-bar > .login-picker-title {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.login-picker-title-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+.login-picker-title-brand img {
+  width: 1.45rem;
+  height: 1.45rem;
+  filter: drop-shadow(0 -1px #1f3558cc);
+}
+/* Beside Edit on a phone, the name starts at the left to make room. */
+@media (max-width: 480px) {
+  .login-picker-container > .screen-bar:has(.edit-toggle) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding-left: 0.95rem;
+  }
+  .login-picker-container > .screen-bar:has(.edit-toggle) > * {
+    grid-column: auto;
+  }
+  .login-picker-container > .screen-bar > .login-picker-title {
+    justify-content: start;
+    font-size: clamp(0.94rem, 5vw - 0.1rem, 1.06rem);
+  }
+}
+.login-picker-app {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-content: center;
+  justify-items: start;
+  gap: 0.35rem 0.95rem;
+  margin-bottom: 1.2rem;
+}
+.login-picker-app-mark {
+  grid-row: span 2;
+  align-self: center;
+  --s: 4.4rem;
+  --tint: #4b6fa8;
+}
+.login-picker-app-copy {
+  align-self: end;
+  min-width: 0;
+}
+.login-picker-label {
+  color: #44577a;
+  font-size: 0.92rem;
+  text-shadow: 0 1px #fffc;
+}
+.login-picker-app h2 {
+  font-size: 1.3rem;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+  text-shadow: 0 1px #fff;
+  overflow-wrap: anywhere;
+}
+.login-picker-status {
+  grid-column: 2;
+  padding: 0.16rem 0.5rem;
+  border-radius: 0.4rem;
+  background: #5f7597;
+  box-shadow: inset 0 1px 2px #12345459, 0 1px #fff;
+  color: #fff;
+  font-size: 0.76rem;
+  font-weight: 680;
+}
+.login-picker-status.is-trusted {
+  background: #33803d;
+}
+.login-picker-status.is-unverified {
+  background: #a8601a;
+}
+.screen-body:has(> .signin-flow, > .signin-upgrade-panel) > .notice,
+.login-picker-card > .notice {
+  margin-bottom: 1.1rem;
+}
+/* The list and the row that adds an account are one list. */
+.login-picker-accounts > .list {
+  border-bottom: 0;
+  border-radius: 0.8rem 0.8rem 0 0;
+  box-shadow: none;
+}
+.login-picker-accounts > .signin-account-entry {
+  margin: 0;
+  border-top-color: var(--rule);
+  border-radius: 0 0 0.8rem 0.8rem;
+}
+.login-picker-accounts .signin-account-entry-toggle {
+  border-radius: 0 0 0.8rem 0.8rem;
+}
+.login-picker-footnote {
+  text-align: center;
+}
+.login-picker-card:has(.signin-account-entry[open]) .login-picker-footnote {
+  display: none;
+}
+.login-picker-cancel {
+  margin-top: 1.2rem;
+}
+
+/* Choosing a host for a new account. */
+.signin-flow--create .screen-intro {
+  margin-bottom: 0.25rem;
+}
+.signin-flow--create {
+  display: grid;
+  gap: 0.9rem;
+}
+.signin-host-chooser {
+  display: grid;
+  gap: 0.75rem;
+}
+.signin-host-results {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  margin: 0.35rem 0.85rem -0.25rem;
+  color: #44597b;
+  font-weight: 700;
+  text-shadow: 0 1px #fff;
+}
+/* Small to look at, full size to tap. */
+.signin-host-results > a {
+  position: relative;
+  flex: none;
+  font-weight: 640;
+}
+.signin-host-results > a::after {
+  content: "";
+  position: absolute;
+  inset: -0.7rem -0.85rem;
+}
+.signin-host-chooser {
+  container-type: inline-size;
+}
+.signin-host-option {
+  position: relative;
+  content-visibility: auto;
+  contain-intrinsic-height: auto 9.4rem;
+}
+/* Like the host cards: on a phone the words get the whole width, under the
+   picture, with the arrow up beside the name. */
+.signin-host-row {
+  display: grid;
+  grid-template:
+    "mark title" auto
+    "about about" minmax(2.7em, auto)
+    "facts facts" auto
+    / auto minmax(0, 1fr);
+  gap: 0 0.8rem;
+  padding: 0.8rem 0.85rem;
+  color: var(--ink);
+}
+.signin-host-row > .app-icon {
+  --s: 2.8rem;
+  grid-area: mark;
+  margin-bottom: 0.5rem;
+}
+a.signin-host-row:hover {
+  background: #eaf2fc;
+}
+/* On its way there, the spinner takes the arrow's place. */
+.signin-host-row:has(.signin-link-opening)::after {
+  position: absolute;
+  top: 1.67rem;
+  right: 1.32rem;
+}
+@container (min-width: 34rem) {
+  .signin-host-row:has(.signin-link-opening)::after {
+    top: calc(50% - 0.53rem);
+  }
+}
+.signin-host-row:has(.signin-link-opening) + .signin-host-info-button {
+  visibility: hidden;
+}
+.signin-host-row .signin-link-opening {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Likewise here, where the button keeps its size. */
+.product-action {
+  position: relative;
+}
+.product-action:has(.signin-link-opening) > span:first-child {
+  display: inline;
+  visibility: hidden;
+}
+.product-action .signin-link-opening {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+.product-action:has(.signin-link-opening)::after {
+  position: absolute;
+  right: 0.75rem;
+}
+.signin-host-row:focus-visible {
+  outline: 3px solid #2d7be8;
+  outline-offset: -3px;
+  border-radius: 0.7rem;
+}
+.signin-host-row[aria-disabled="true"] {
+  opacity: 0.55;
+}
+.signin-host-title {
+  grid-area: title;
+  display: grid;
+  align-content: center;
+  min-width: 0;
+  margin: 0 2.6rem 0.5rem 0;
+}
+.signin-host-title > strong {
+  display: grid;
+  min-width: 0;
+  font-size: 1.08rem;
+  font-weight: 690;
+  line-height: 1.35;
+}
+.signin-host-name, .signin-host-domain, .signin-host-recommendation {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.signin-host-domain {
+  color: #5b6b83;
+  font-size: 0.86rem;
+}
+.signin-host-recommendation {
+  color: #1d6a2a;
+  font-size: 0.86rem;
+  font-weight: 620;
+}
+.signin-host-about {
+  grid-area: about;
+  display: -webkit-box;
+  overflow: hidden;
+  color: #43536b;
+  font-size: 0.92rem;
+  line-height: 1.42;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.signin-host-meta {
+  grid-area: facts;
+  display: flex;
+  gap: 0.6rem;
+  min-width: 0;
+  margin-top: 0.35rem;
+  color: #43536b;
+  font-size: 0.87rem;
+  font-weight: 560;
+  white-space: nowrap;
+}
+/* Every place starts at the same spot, whoever the host lets in. */
+.signin-host-meta > .light {
+  flex: none;
+  min-width: 5.6rem;
+}
+.signin-host-meta > .pin {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* With room to spare, joining and place get a column of their own. */
+@container (min-width: 34rem) {
+  .signin-host-option {
+    contain-intrinsic-height: auto 5.8rem;
+  }
+  .signin-host-row {
+    grid-template:
+      "mark title facts" auto
+      "mark about facts" minmax(2.7em, auto)
+      / auto minmax(0, 1fr) 9.5rem;
+    gap: 0 0.95rem;
+    padding-right: 3.4rem;
+  }
+  .signin-host-row > .app-icon {
+    --s: 3.2rem;
+    margin: 0.1rem 0 0;
+  }
+  .signin-host-title {
+    display: flex;
+    align-items: baseline;
+    gap: 0.55rem;
+    margin: 0;
+  }
+  .signin-host-title > * {
+    flex: 1 4 0;
+  }
+  .signin-host-title > strong {
+    flex: 0 1 auto;
+  }
+  .signin-host-meta {
+    flex-direction: column;
+    gap: 0.32rem;
+    margin-top: 0.15rem;
+  }
+  .signin-host-option > .signin-host-info-button {
+    top: calc(50% - 1.45rem);
+  }
+}
+/* This one opens on its own site. */
+.signin-host-name.is-away::after {
+  content: "";
+  display: inline-block;
+  width: 0.66rem;
+  height: 0.66rem;
+  margin-left: 0.4rem;
+  background: #5b6b83;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23000' stroke-width='2.3' d='M3 13 13 3M5 3h8v8'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+/* The round blue arrow from the first iPhone: more about this one. */
+.signin-host-info-button {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.4rem;
+  width: 2.9rem;
+  height: 2.9rem;
+}
+.signin-host-info-button::before {
+  content: "";
+  position: absolute;
+  inset: 0.6rem;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 17'%3E%3Cpath fill='none' stroke='%23fff' stroke-width='3.4' d='m2 2 6 6.5L2 15'/%3E%3C/svg%3E")
+    54% 50% / 0.44rem no-repeat,
+    var(--gel-blue);
+  box-shadow: 0 0 0 1px #12345433, 0 1px 3px #12345480;
+}
+.signin-host-info-button:hover::before {
+  filter: brightness(1.1);
+}
+.signin-host-info-button:focus-visible {
+  outline: 3px solid transparent;
+}
+.signin-host-info-button:focus-visible::before {
+  box-shadow: 0 0 0 4px #2d7be8;
+}
+.signin-host-empty {
+  display: grid;
+  justify-items: center;
+  gap: 0.9rem;
+  padding: 1.8rem 1rem;
+  color: #43536b;
+  text-align: center;
+}
+.signin-host-retry {
+  justify-self: start;
+}
+.signin-create-note {
+  margin-top: 0.2rem;
+  text-align: center;
+  text-wrap: balance;
+}
+.signin-upgrade-panel {
+  display: grid;
+  gap: 1.1rem;
+}
+.signin-upgrade-panel button .signin-account-copy > * {
+  white-space: normal;
+}
+.signin-upgrade-panel .list-title {
+  margin-bottom: -0.6rem;
+}
+
+/* The same screens, dropped over the page you're on. */
+.modal-backdrop {
+  position: fixed;
+  z-index: 200;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: radial-gradient(#0a1c3866, #0a1c38b8);
+}
+.modal-backdrop > .screen {
+  flex: none;
+  max-width: 28rem;
+  margin: auto;
+  border-color: #1d3558;
+  box-shadow: 0 24px 70px #06142cb3;
+  outline: none;
+}
+/* Suggestions hang past the bottom of the sheet. */
+.signin-modal-card {
+  overflow: visible;
+}
+.signin-modal-card > .screen-bar {
+  border-radius: 1.28rem 1.28rem 0 0;
+}
+.modal-backdrop .screen-bar {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.modal-backdrop .screen-bar > :is(h2, .screen-title) {
+  grid-column: 1;
+  padding-left: 0.55rem;
+  text-align: start;
+}
+.modal-backdrop .screen-bar > .gel {
+  grid-column: 2;
+}
+.signin-modal-body {
+  margin-bottom: 1.1rem;
+  color: #33476a;
+  line-height: 1.5;
+  text-shadow: 0 1px #fffc;
+  text-align: center;
+  text-wrap: balance;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .signin-host-symbol svg {
+    transition: transform 200ms ease, opacity 160ms ease;
+  }
+  .signin-opening {
+    animation: signin-expand 320ms cubic-bezier(0.2, 0.76, 0.24, 1) both;
+  }
+  .signin-opening > span {
+    animation: signin-appear 140ms ease-out 100ms both;
+  }
+  .signin-link-opening {
+    animation: signin-appear 180ms ease-out both;
+  }
+  .signin-opening .signin-host-symbol::before,
+  .signin-form-preview-spinner,
+  .signin-account-row[aria-busy="true"]::after,
+  .login-picker-account-row:has(.signin-link-opening)::after,
+  .signin-host-row:has(.signin-link-opening)::after,
+  .gel:has(.signin-link-opening)::after {
+    animation: signin-spin 850ms linear infinite;
+  }
+  .modal-backdrop > .screen {
+    animation: sheet-in 0.34s cubic-bezier(0.2, 0.9, 0.3, 1);
+  }
+}
+@keyframes signin-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@keyframes signin-appear {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes signin-expand {
+  from {
+    clip-path: inset(0 0 0 calc(100% - 7.5rem) round 2rem);
+  }
+  to {
+    clip-path: inset(0 round 2rem);
+  }
+}
+/* Screens slide up from the bottom of the phone. */
+@keyframes sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(3.5rem);
+  }
+}
+
+/* Nothing here --------------------------------------------------------------- */
+
+.lost {
+  display: grid;
+  place-items: center;
+  min-height: min(100svh, 52rem);
+  padding-bottom: 8rem;
+}
+.lost dialog.alert {
+  position: static;
+}
+.lost .alert-actions .gel {
+  border-color: #0a1c38;
+}
+
+@media (forced-colors: active) {
+  .signin-form[data-submit-label="Continue"] .signin-form-submit::after {
+    background: ButtonText;
+  }
+  .signin-form-row:focus-within, .host-row:has(h3 a:focus-visible) {
+    outline: 3px solid Highlight;
+  }
+}

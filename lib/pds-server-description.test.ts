@@ -94,6 +94,38 @@ Deno.test("Bluesky signup facts do not repeat its incorrect phone requirement", 
   );
 });
 
+Deno.test("a host's own sign-up page decides who can join", () => {
+  const description = parsePdsServerDescription({
+    did: "did:web:pds.example",
+    availableUserDomains: [".example"],
+    inviteCodeRequired: true,
+  }, 1)!;
+  const invite = (host: string, value = description) =>
+    pdsServerDescriptionForAccountHost(host, value)?.inviteCodeRequired;
+  assertEquals(invite("tangled.org"), false);
+  assertEquals(invite("another.host"), true);
+  assertEquals(
+    invite("grilledcheese.app", { ...description, inviteCodeRequired: false }),
+    true,
+  );
+});
+
+Deno.test("Bluesky's servers don't speak for the hosts that rent them", () => {
+  const description = parsePdsServerDescription({
+    did: "did:web:goldenear.us-west.host.bsky.network",
+    availableUserDomains: [".bsky.social"],
+    inviteCodeRequired: true,
+  }, 1)!;
+  assertEquals(
+    pdsServerDescriptionForAccountHost("sprk.so", description),
+    null,
+  );
+  assertEquals(
+    pdsServerDescriptionForAccountHost("bsky.network", description),
+    description,
+  );
+});
+
 Deno.test("fetchPdsServerDescription reads describeServer from a normalized PDS endpoint", async () => {
   const seen: string[] = [];
   let redirect: RequestRedirect | undefined;

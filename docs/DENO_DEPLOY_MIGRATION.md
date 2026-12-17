@@ -35,8 +35,7 @@ Official docs:
 - **Railway Postgres:** canonical appview database used by the Railway appview
   and indexer services over Railway networking. It also stores off-protocol
   hosted-login control-plane state such as registered apps, allowed return URIs,
-  picker connections, replay protection, rate limits, sessions, and review
-  state.
+  replay protection, rate limits, sessions, and review state.
 
 Do not point `atmosphereaccount.com` at Railway while Deno Deploy remains the
 public web host. Do not set a Railway Postgres URL on Deno Deploy as the

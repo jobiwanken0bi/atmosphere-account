@@ -65,6 +65,23 @@ Deno.test("compiled umbrella mapping is never a contact-proof exception", () => 
     accountHostContactEndpointIsBound("bsky.network", "https://bsky.social"),
     false,
   );
+  // Blacksky's accounts live at a different address, but it still has to
+  // prove it controls the one that's listed.
+  assertEquals(
+    compiledAccountHostServiceEndpoint("blacksky.community"),
+    "https://blacksky.app",
+  );
+  assertEquals(
+    accountHostContactEndpoint("blacksky.community"),
+    "https://blacksky.community",
+  );
+  assertEquals(
+    accountHostContactEndpointIsBound(
+      "blacksky.community",
+      "https://blacksky.app",
+    ),
+    false,
+  );
 });
 
 Deno.test("host contact endpoint rejects unsafe and malformed hostnames", () => {

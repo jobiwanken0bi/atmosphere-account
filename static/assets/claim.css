@@ -1,0 +1,106 @@
+/* Claiming and registering a host. */
+
+.claim .screen-body > .notice {
+  margin-bottom: 1.2rem;
+}
+.claim .product {
+  margin-bottom: 0.9rem;
+}
+.claim .product h1 {
+  font-size: 1.5rem;
+}
+.claim-lead {
+  margin: 0 0.85rem 1.5rem;
+  color: #33476a;
+  line-height: 1.5;
+  text-shadow: 0 1px #fffc;
+  text-wrap: pretty;
+}
+
+.claim-ways {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.claim-ways > legend {
+  margin-top: 0;
+  padding: 0;
+}
+/* A way that can't be used right now says why instead. */
+.claim-way-off {
+  flex-wrap: wrap;
+  color: #55657d;
+}
+.claim-way-off > .cell-main {
+  flex: 1 1 10rem;
+}
+
+/* Names and addresses can be long, so the label keeps its width. */
+.claim-facts .cell:not(.cell-go) > .cell-main {
+  flex: none;
+  max-width: 45%;
+}
+.claim-facts .cell-value {
+  flex: 1;
+}
+.claim-account > .cell-value {
+  flex: none;
+}
+
+/* A DNS record, with a button beside each part you need to copy. */
+.claim-record dt {
+  flex: none;
+  width: 3rem;
+}
+.claim-record dd {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.8rem;
+  min-width: 0;
+}
+.claim-record code {
+  min-width: 0;
+  color: var(--value);
+  font-size: 0.9rem;
+  font-weight: 480;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.claim-record .gel {
+  flex: none;
+  min-width: 5.4rem;
+}
+.claim-preview {
+  margin-top: 1.2rem;
+}
+
+/* Registering: tap anywhere on the row to choose a picture. */
+.claim-picture > input[type="file"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.claim-picture > .app-icon {
+  --s: 3rem;
+}
+.claim .list + form {
+  margin-top: 1.9rem;
+}
+.claim-outcome:not(:active > *) {
+  color: var(--value);
+}
+
+@media (max-width: 480px) {
+  .claim-record .cell:has(.gel) {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.1rem;
+  }
+}

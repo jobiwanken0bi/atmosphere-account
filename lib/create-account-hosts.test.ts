@@ -4,6 +4,7 @@ import {
 } from "./account-hosts.ts";
 import {
   HOST_CAPABILITY_OAUTH_ACCOUNT_CREATION,
+  hostSignupPage,
   isCreateAccountHostEligible as eligible,
   sortCreateAccountHostOptions,
   supportsOAuthAccountCreation,
@@ -145,4 +146,23 @@ Deno.test("signup choices put popular open hosts before invite hosts, including 
   );
   assertEquals(sorted[2].recommendationLabel, "Recommended by Test app");
   assertEquals(choices[0].host, "invite-big.example");
+});
+
+Deno.test("an unclaimed host can't choose where people are sent to sign up", () => {
+  const host = {
+    ...listSeededAccountHostFallback()[0],
+    host: "pds.touchgrass.network",
+    source: "observed" as const,
+    verificationStatus: "observed" as const,
+    signupStatus: "open" as const,
+    signupUrl: "https://somewhere-else.com/join",
+  };
+  // The page we found ourselves, whole.
+  assertEquals(hostSignupPage(host), "https://touchgrass.network/#/register");
+  assertEquals(hostSignupPage({ ...host, host: "host.example.com" }), null);
+  assertEquals(
+    hostSignupPage({ ...host, verificationStatus: "claimed" }),
+    "https://somewhere-else.com/join",
+  );
+  assertEquals(hostSignupPage({ ...host, signupStatus: "closed" }), null);
 });

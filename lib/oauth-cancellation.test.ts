@@ -130,14 +130,31 @@ Deno.test("review cancellation markers are isolated by review id", () => {
   );
 });
 
-Deno.test("canceling viewer authorization cannot replay the preference", () => {
-  const exit = oauthAuthorizationExitHref(
-    "/account?tab=profile&resume_viewer=1",
-    "account",
+Deno.test("not now leaves a login instead of asking for it again", () => {
+  const exit = (path: string) => oauthAuthorizationExitHref(path, "account");
+  assertEquals(
+    exit("/hosts/pds.example/claim?publish=1"),
+    "/hosts/pds.example",
   );
-  assertEquals(exit, "/account?tab=profile&oauth_cancelled=microblog-viewer");
-  assertEquals(oauthCancellationLocation(exit, "microblog-viewer"), {
-    wasCancelled: true,
-    cleanLocation: "/account?tab=profile",
-  });
+  assertEquals(exit("/hosts/pds.example/manage"), "/hosts/pds.example");
+  assertEquals(
+    exit("/hosts/pds.example/claim?publish=1&from=detected"),
+    "/hosts/claim",
+  );
+  assertEquals(exit("/admin/login-apps"), "/");
+  assertEquals(
+    oauthAuthorizationExitHref("/account", "account", true),
+    "/account",
+  );
+  assertEquals(exit("/account"), "/");
+  assertEquals(exit("/account/developer/apps"), "/");
+  assertEquals(
+    exit("/hosts/claim?domain=pds.example"),
+    "/hosts/claim?domain=pds.example",
+  );
+  // An unfinished edit still gets to hear that it was called off.
+  assertEquals(
+    exit("/hosts/pds.example/manage?resume_host_profile=1"),
+    "/hosts/pds.example/manage?oauth_cancelled=host-profile",
+  );
 });

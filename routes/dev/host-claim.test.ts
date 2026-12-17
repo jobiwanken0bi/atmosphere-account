@@ -24,7 +24,6 @@ Deno.test("host claim lab exposes the complete deterministic scenario set", () =
     const expected of [
       "new-account",
       "existing-app",
-      "app-link",
       "already-owner",
       "claimed-other",
       "dns-preview",
@@ -44,48 +43,48 @@ Deno.test("host claim lab exposes the complete deterministic scenario set", () =
   assertEquals(scenarioAccount("claimed-other"), "regular");
 });
 
-Deno.test("host claim lab destinations enter real claim and manage routes", async () => {
+Deno.test("host claim lab destinations enter real claim and manage routes", () => {
   assertEquals(
-    await scenarioDestination("new-account"),
+    scenarioDestination("new-account"),
     "/hosts/claim-lab.test/claim?publish=1",
   );
   assertEquals(
-    await scenarioDestination("existing-app"),
+    scenarioDestination("existing-app"),
     "/hosts/field-notes-pds.test/claim?publish=1",
   );
   assertEquals(
-    await scenarioDestination("already-owner"),
+    scenarioDestination("already-owner"),
     "/hosts/harbor-host.test/claim?publish=1",
   );
   assertEquals(
-    await scenarioDestination("claimed-other"),
+    scenarioDestination("claimed-other"),
     "/hosts/harbor-host.test/claim?publish=1",
   );
   assertStringIncludes(
-    await scenarioDestination("dns-preview"),
+    scenarioDestination("dns-preview"),
     "/hosts/claim?domain=dns-claim-preview.atmosphereaccount.com",
   );
   assertEquals(
-    await scenarioDestination("email-available"),
+    scenarioDestination("email-available"),
     "/hosts/email-claim-preview.atmosphereaccount.com/claim?publish=1",
   );
   assertEquals(
-    await scenarioDestination("email-unavailable"),
+    scenarioDestination("email-unavailable"),
     "/hosts/email-unavailable-preview.atmosphereaccount.com/claim?publish=1",
   );
   assertEquals(
-    await scenarioDestination("email-recovery"),
+    scenarioDestination("email-recovery"),
     "/hosts/email-recovery-preview.atmosphereaccount.com/claim?publish=1",
   );
   assertEquals(
-    await scenarioDestination("transfer-preview"),
+    scenarioDestination("transfer-preview"),
     "/hosts/transfer-lab.atmosphereaccount.com/manage",
   );
 });
 
-Deno.test("host claim lab back navigation includes a visible arrow", async () => {
+Deno.test("host claim lab has a way back to the hosts", async () => {
   const source = await Deno.readTextFile(
     new URL("./host-claim.tsx", import.meta.url),
   );
-  assertStringIncludes(source, "← Back to hosts");
+  assertStringIncludes(source, '<a href="/hosts" class="back">Hosts</a>');
 });

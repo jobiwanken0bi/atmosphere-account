@@ -9,12 +9,12 @@ export type ContentVisualIconName =
   | "comment"
   | "feed"
   | "follow"
-  | "gallery"
   | "game"
   | "globe"
   | "id-card"
   | "like"
   | "list"
+  | "lock"
   | "music"
   | "new"
   | "pen"
@@ -24,6 +24,7 @@ export type ContentVisualIconName =
   | "post"
   | "profile"
   | "reader"
+  | "receipt"
   | "review"
   | "video"
   | "wave";
@@ -137,14 +138,6 @@ function renderIcon(name: ContentVisualIconName) {
           <path d="M17 8v6M14 11h6" />
         </>
       );
-    case "gallery":
-      return (
-        <>
-          <rect x="4" y="5" width="16" height="14" rx="3" />
-          <circle cx="9" cy="10" r="1.4" />
-          <path d="M5 17l4.5-4 3 2.6 2.2-2 4.3 3.4" />
-        </>
-      );
     case "game":
       return (
         <>
@@ -180,6 +173,13 @@ function renderIcon(name: ContentVisualIconName) {
         <>
           <path d="M9 6h11M9 12h11M9 18h11" />
           <path d="M4 6h1M4 12h1M4 18h1" />
+        </>
+      );
+    case "lock":
+      return (
+        <>
+          <rect x="5" y="10.5" width="14" height="10" rx="3" />
+          <path d="M8 10.5V8a4 4 0 0 1 8 0v2.5M12 14.5v2" />
         </>
       );
     case "music":
@@ -249,6 +249,13 @@ function renderIcon(name: ContentVisualIconName) {
         <>
           <path d="M5 5.5A3.5 3.5 0 0 1 8.5 4H20v15H8.5A3.5 3.5 0 0 0 5 20.5z" />
           <path d="M5 5.5v15M9 8h7M9 11h6M9 14h4" />
+        </>
+      );
+    case "receipt":
+      return (
+        <>
+          <path d="M6 4h12v16l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5L6 20z" />
+          <path d="M9 9h6M9 13h4" />
         </>
       );
     case "review":

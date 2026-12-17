@@ -136,7 +136,9 @@ Deno.test("host signup discovery binds exact endpoints and curated Bluesky entry
     );
   }
   assertEquals(
-    accountCreationServiceEndpoint(listSeededAccountHostFallback()[0]),
+    accountCreationServiceEndpoint(
+      listSeededAccountHostFallback({ query: "bsky.network" })[0],
+    ),
     "https://bsky.social",
   );
 });

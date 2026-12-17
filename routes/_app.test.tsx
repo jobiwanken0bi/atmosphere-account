@@ -1,6 +1,6 @@
 import { h } from "preact";
 import { renderToString } from "preact-render-to-string";
-import App, { needsEagerSigninEnhancer } from "./_app.tsx";
+import App, { needsEagerSigninEnhancer, screenName } from "./_app.tsx";
 
 function assertEquals(actual: unknown, expected: unknown): void {
   if (JSON.stringify(actual) !== JSON.stringify(expected)) {
@@ -81,12 +81,10 @@ Deno.test("global app eagerly loads sign-in enhancement only for initial forms",
     const pathname of [
       "/signin",
       "/login/select",
-      "/account",
     ]
   ) {
     assertEquals(needsEagerSigninEnhancer(pathname), true);
   }
-  assertEquals(needsEagerSigninEnhancer("/account", true), false);
 
   for (
     const pathname of [
@@ -152,13 +150,34 @@ Deno.test("global static assets carry Fresh immutable-cache locks", () => {
 Deno.test("the explainer loads the app wave and homepage styles only on home", () => {
   const home = renderAppShell("/");
   assertIncludes(home, "/app-wave.js?__frsh_c=");
+  assertIncludes(home, "/grab.js?__frsh_c=");
+  assertIncludes(home, "/spaces.js?__frsh_c=");
+  assertIncludes(home, "/handle-wheel.js?__frsh_c=");
   assertIncludes(home, "/assets/home.css?__frsh_c=");
-  assertOmits(home, "/assets/pages.css");
-  assertIncludes(home, "/assets/dm-sans-latin.woff2");
+  assertOmits(home, "/assets/screens.css");
+  // The preload only helps if the font asks for exactly the same address.
+  const font = home.match(/as="font"[^>]*href="([^"]+)"/)![1];
+  assertIncludes(font, "/assets/dm-sans-latin.woff2?__frsh_c=");
+  assertIncludes(home, `src:url('${font}')`);
   for (const route of ["/hosts", "/login/select", "/docs", "/account"]) {
     const html = renderAppShell(route);
-    assertIncludes(html, "/assets/pages.css?__frsh_c=");
+    assertIncludes(html, "/assets/kit.css?__frsh_c=");
+    assertIncludes(html, "/assets/screens.css?__frsh_c=");
     assertOmits(html, "/assets/home.css");
     assertOmits(html, "/app-wave.js");
+    assertOmits(html, "/grab.js");
+    assertOmits(html, "/spaces.js");
+    assertOmits(html, "/handle-wheel.js");
+    assertEquals(html.includes("/hosts.js"), route === "/hosts");
   }
+});
+
+Deno.test("the browser's tab says which screen it's on", () => {
+  const name = (path: string) =>
+    screenName(new URL(path, "https://atmosphereaccount.com"));
+  assertEquals(name("/signin?next=%2Faccount"), "Login");
+  assertEquals(name("/signin?mode=create"), "Create Account");
+  assertEquals(name("/account"), "Manage");
+  assertEquals(name("/hosts/pds.example/manage"), "Manage Host");
+  assertEquals(name("/"), null);
 });

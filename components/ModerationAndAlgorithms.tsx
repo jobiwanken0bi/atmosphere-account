@@ -1,6 +1,8 @@
 import { asset } from "fresh/runtime";
 import { useT } from "../i18n/mod.ts";
+import Cutscene from "./Cutscene.tsx";
 import { Photo } from "./SocialMoments.tsx";
+import Trinket from "./Trinket.tsx";
 
 function Troll() {
   return (
@@ -43,7 +45,7 @@ function AppSwitch() {
   return (
     <span class="app-switch">
       {["bluesky.jpg", "mu-social.jpg"].map((file) => (
-        <span class="switch-tile" key={file}>
+        <span class="switch-tile shine" key={file}>
           <img
             src={`/atmosphere-app-icons/${file}`}
             width="128"
@@ -80,7 +82,7 @@ function AppSwitch() {
 function ChoiceIcon({ name }: { name: "shield" | "mixer" }) {
   return (
     <img
-      src={asset(`/assets/${name}-aero.webp`)}
+      src={asset(`/assets/${name}-aero.avif`)}
       width="192"
       height="192"
       alt=""
@@ -120,16 +122,21 @@ export default function YourChoice() {
         {t.intro}
         <span class="text-face shrug" aria-hidden="true">¯\_(ツ)_/¯</span>
       </p>
-      <div class="choice-list">
-        {choices.map(({ title, body, art }) => (
-          <div key={title} class="choice-card">
-            <span class="choice-art" aria-hidden="true" data-sticker="repeat">
-              {art}
-            </span>
-            <h3 class="text-subsection">{title}</h3>
-            <p class="text-body">{body}</p>
-          </div>
-        ))}
+      <div class="choice-stack">
+        <div class="choice-list">
+          {choices.map(({ title, body, art }) => (
+            <div key={title} class="choice-card">
+              <span class="choice-art" aria-hidden="true" data-sticker="repeat">
+                {art}
+              </span>
+              <h3 class="text-subsection">{title}</h3>
+              <p class="text-body">{body}</p>
+            </div>
+          ))}
+        </div>
+        <Cutscene />
+        <Trinket name="crowd" />
+        <Trinket name="gamepad" />
       </div>
       <p class="text-body-sm">{t.footnote}</p>
     </section>

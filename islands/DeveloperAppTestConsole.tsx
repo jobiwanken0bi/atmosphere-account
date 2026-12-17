@@ -1,4 +1,5 @@
 import { useSignal } from "@preact/signals";
+import { useId } from "preact/hooks";
 import { buildAtmosphereLoginUrl } from "../lib/atmosphere-login-sdk.ts";
 import {
   type AtmosphereLoginButtonMode,
@@ -50,6 +51,7 @@ export default function DeveloperAppTestConsole(
   const verificationInput = useSignal("");
   const verification = useSignal<VerificationResult | null>(null);
   const verifying = useSignal(false);
+  const id = useId().replace(/[^a-zA-Z0-9_-]/g, "");
 
   function pickerUrl(): string {
     if (!returnUri.value) return "";
@@ -185,24 +187,13 @@ export default function DeveloperAppTestConsole(
   });
 
   return (
-    <section class="glass account-developer-test-console">
-      <div class="account-dashboard-section-head">
-        <div>
-          <p class="text-eyebrow">Test picker</p>
-          <h2>Generate and verify a real handoff</h2>
-          <p>
-            Use one of this app's saved return URIs, choose redirect or popup
-            button mode, then paste the callback URL or `selection_token` here
-            to verify the binding.
-          </p>
-        </div>
-      </div>
-
-      <div class="account-developer-test-grid">
-        <label class="profile-form-field">
-          <span class="profile-form-label">Return URI</span>
+    <section>
+      <h2 class="list-title">Test the Picker</h2>
+      <div class="list">
+        <div class="cell cell-drop">
+          <label for={`${id}-return`}>Return URL</label>
           <select
-            class="profile-form-input"
+            id={`${id}-return`}
             value={returnUri.value}
             onChange={(event) =>
               returnUri.value =
@@ -212,176 +203,170 @@ export default function DeveloperAppTestConsole(
               <option value={uri} key={uri}>{uri}</option>
             ))}
           </select>
-        </label>
-
-        <label class="profile-form-field">
-          <span class="profile-form-label">State</span>
-          <span class="login-console-state-row">
-            <input
-              class="profile-form-input"
-              type="text"
-              value={state.value}
-              onInput={(event) =>
-                state.value = (event.currentTarget as HTMLInputElement).value}
-            />
-            <button
-              type="button"
-              class="profile-form-button-secondary"
-              onClick={() => (state.value = randomState())}
-            >
-              New state
-            </button>
-          </span>
-        </label>
-
-        <div class="profile-form-field">
-          <span class="profile-form-label">Button mode</span>
+        </div>
+        <div class="cell">
+          <label for={`${id}-state`}>State</label>
+          <input
+            id={`${id}-state`}
+            type="text"
+            autocomplete="off"
+            spellcheck={false}
+            value={state.value}
+            onInput={(event) =>
+              state.value = (event.currentTarget as HTMLInputElement).value}
+          />
+          <button
+            type="button"
+            class="gel gel-silver gel-sm"
+            aria-label="Make a New State"
+            onClick={() => (state.value = randomState())}
+          >
+            New
+          </button>
+        </div>
+        <div class="cell">
+          <span class="cell-main">Opens As</span>
           <div
-            class="login-console-mode-control"
-            role="group"
-            aria-label="Button mode"
+            class="segments acct-mode"
+            role="radiogroup"
+            aria-label="Opens as"
           >
             {PICKER_MODES.map((option) => (
-              <button
-                key={option}
-                type="button"
-                class={`login-console-mode-option ${
-                  mode.value === option ? "is-active" : ""
-                }`}
-                aria-pressed={mode.value === option}
-                onClick={() => (mode.value = option)}
-              >
+              <label key={option}>
+                <input
+                  type="radio"
+                  class="sr-only"
+                  name={`${id}-mode`}
+                  value={option}
+                  checked={mode.value === option}
+                  onChange={() => (mode.value = option)}
+                />
                 {option === "redirect" ? "Redirect" : "Popup"}
-              </button>
+              </label>
             ))}
           </div>
-          <span class="profile-form-hint">
-            Redirect is the default. Popup keeps the app page open and uses the
-            SDK completion event.
-          </span>
         </div>
       </div>
-
-      <div class="login-console-actions">
+      <p class="list-note">
+        Redirect is the default. Popup keeps your app’s page open and tells it
+        when someone has chosen.
+      </p>
+      <div class="acct-actions">
         <a
-          class={`explore-cta-primary ${url ? "" : "is-disabled"}`}
-          href={url || "#"}
+          class="gel"
+          href={url || undefined}
+          aria-disabled={url ? undefined : "true"}
         >
-          Open picker
+          Open Picker
         </a>
         <button
           type="button"
-          class="profile-form-button-secondary profile-form-button-secondary--lg"
+          class="gel gel-silver"
           disabled={!url}
+          aria-live="polite"
           onClick={() => copy(url, "url")}
         >
-          {copied.value === "url" ? "Copied" : "Copy picker URL"}
+          {copied.value === "url" ? "Copied" : "Copy Picker URL"}
         </button>
       </div>
 
-      {url && (
-        <code class="login-console-url" title={url}>
-          {url}
-        </code>
-      )}
-
-      <div class="login-console-snippets">
-        <Snippet
-          label="Expected callback payload"
+      <div class="list acct-apart">
+        {url && <Sample label="Picker URL" text={url} />}
+        <Sample
+          label="What Comes Back"
           text={payload}
           copied={copied.value === "payload"}
           onCopy={() => copy(payload, "payload")}
         />
-        <Snippet
-          label="Button metadata"
+        <Sample
+          label="Button HTML"
           text={buttonMarkup}
           copied={copied.value === "button"}
           onCopy={() => copy(buttonMarkup, "button")}
         />
       </div>
 
-      <div class="account-developer-verifier">
-        <label class="profile-form-field">
-          <span class="profile-form-label">
-            Callback URL or selection_token
-          </span>
+      <h2 class="list-title">Check What Came Back</h2>
+      <div class="list">
+        <div class="cell cell-stack">
+          <label for={`${id}-result`}>Callback URL or selection_token</label>
           <textarea
-            class="profile-form-input login-console-token-input"
-            rows={5}
+            id={`${id}-result`}
+            rows={4}
+            spellcheck={false}
             value={verificationInput.value}
             onInput={(event) =>
               verificationInput.value =
                 (event.currentTarget as HTMLTextAreaElement).value}
-            placeholder={`${returnUri.value}?selection_token=...&client_id=${
-              encodeURIComponent(app.clientId)
-            }&state=${state.value}`}
+            placeholder={`${returnUri.value}?selection_token=…`}
           />
-        </label>
-        <div class="login-console-actions">
-          <button
-            type="button"
-            class="profile-form-button-primary"
-            disabled={verifying.value}
-            onClick={verify}
-          >
-            {verifying.value ? "Verifying…" : "Verify handoff"}
-          </button>
-          {verification.value && (
-            <span
-              class={`login-console-verifier-status ${
-                verification.value.ok
-                  ? "login-console-verifier-status--ok"
-                  : "login-console-verifier-status--error"
-              }`}
-            >
-              {verification.value.message}
-            </span>
-          )}
         </div>
-
-        {verification.value?.checks.length
-          ? (
-            <div class="login-example-checks login-console-checks">
-              {verification.value.checks.map((check) => (
-                <article
-                  class={`login-example-check ${
-                    check.ok
-                      ? "login-example-check--ok"
-                      : "login-example-check--error"
-                  }`}
-                  key={check.label}
-                >
-                  <span>{check.ok ? "Pass" : "Fail"}</span>
-                  <strong>{check.label}</strong>
-                  <p>{check.detail}</p>
-                </article>
-              ))}
-            </div>
-          )
-          : null}
+        {verification.value?.checks.map((check) => (
+          <div
+            class="cell acct-check"
+            data-status={check.ok ? "pass" : "fail"}
+            key={check.label}
+          >
+            <span class="cell-main">
+              <span class="sr-only">{check.ok ? "Pass: " : "Fail: "}</span>
+              {check.label}
+              <small>{check.detail}</small>
+            </span>
+          </div>
+        ))}
       </div>
+      <div role="status">
+        {verification.value && (
+          <p
+            class={`acct-result notice ${
+              verification.value.ok ? "notice-good" : "notice-bad"
+            }`}
+          >
+            {verification.value.message}
+          </p>
+        )}
+      </div>
+      <button
+        type="button"
+        class="gel gel-silver gel-block acct-again"
+        disabled={verifying.value}
+        onClick={verify}
+      >
+        {verifying.value ? "Checking…" : "Check Token"}
+      </button>
     </section>
   );
 }
 
-function Snippet(
+/** A piece of code, folded away until someone wants it. */
+function Sample(
   { label, text, copied, onCopy }: {
     label: string;
     text: string;
-    copied: boolean;
-    onCopy: () => void;
+    copied?: boolean;
+    onCopy?: () => void;
   },
 ) {
   return (
-    <div class="api-playground-snippet">
-      <div class="api-playground-snippet-header">
-        <span class="api-playground-label">{label}</span>
-        <button type="button" class="api-playground-copy" onClick={onCopy}>
-          {copied ? "Copied" : "Copy"}
-        </button>
+    <details class="more acct-choice">
+      <summary class="cell">
+        <span class="cell-main">{label}</span>
+      </summary>
+      <div class="acct-sample">
+        {onCopy && (
+          <button
+            type="button"
+            class="gel gel-slate gel-sm"
+            aria-label={copied ? "Copied" : `Copy ${label}`}
+            aria-live="polite"
+            onClick={onCopy}
+          >
+            {copied ? "Copied" : "Copy"}
+          </button>
+        )}
+        <pre><code>{text}</code></pre>
       </div>
-      <pre class="api-playground-pre"><code>{text}</code></pre>
-    </div>
+    </details>
   );
 }
 

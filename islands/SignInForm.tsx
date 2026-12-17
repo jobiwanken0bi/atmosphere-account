@@ -7,13 +7,10 @@ import {
   SignInReturn,
 } from "../components/SignInHandoff.tsx";
 import AtmosphereHandle from "../components/AtmosphereHandle.tsx";
-import AccountHostDetailsDialog, {
-  AccountHostMark,
-  AccountHostMetadata,
-} from "../components/hosts/AccountHostDetailsDialog.tsx";
+import HostPicture from "../components/hosts/HostPicture.tsx";
 import AccountEntryDisclosure from "../components/AccountEntryDisclosure.tsx";
 import { useT } from "../i18n/mod.ts";
-import { useEffect, useId, useRef, useState } from "preact/hooks";
+import { useId, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { CreateAccountHostOption } from "../lib/create-account-hosts.ts";
 import type { OAuthCapability } from "../lib/oauth-scopes.ts";
 import {
@@ -22,6 +19,9 @@ import {
   type OAuthAction,
 } from "../lib/oauth-action.ts";
 import { isPlainLinkActivation } from "../lib/link-activation.ts";
+import { savedAccountPicture } from "../lib/avatar.ts";
+import { WELCOME_PATH } from "../lib/welcome.ts";
+import { RemoveSavedAccounts } from "../components/SavedAccounts.tsx";
 
 export type SignInMode = "signin" | "create";
 
@@ -36,7 +36,12 @@ interface Props {
    */
   intent?: "user" | "project";
   rememberedAccounts?: Array<
-    { did: string; handle: string; accountHost?: HostHint | null }
+    {
+      did: string;
+      handle: string;
+      pictureUrl?: string;
+      accountHost?: HostHint | null;
+    }
   >;
   /** Registered app shown by the picker, never inferred from the next URL. */
   returnAppName?: string;
@@ -49,6 +54,8 @@ interface Props {
   createAccountHosts?: CreateAccountHostOption[];
   createAccountHostsEndpoint?: string;
   createAccountError?: string | null;
+  /** They changed their mind, which isn't an error. */
+  createAccountCancelled?: boolean;
   createAccountHostsUnavailable?: boolean;
   createAccountStartUnavailable?: boolean;
   /** Product capabilities required by the action that opened this form. */
@@ -60,6 +67,8 @@ interface Props {
   chooseAnotherAccount?: boolean;
   manualAccountEntry?: boolean;
   allowAccountCreation?: boolean;
+  /** The page has an Edit button for its saved accounts. */
+  editable?: boolean;
   submitLabel?: string;
   forceReauthorization?: boolean;
   lockInitialHandle?: boolean;
@@ -80,6 +89,7 @@ export default function SignInForm(
     createAccountHosts = [],
     createAccountHostsEndpoint,
     createAccountError = null,
+    createAccountCancelled = false,
     createAccountHostsUnavailable = false,
     createAccountStartUnavailable = false,
     capabilities = ["identity"],
@@ -89,6 +99,7 @@ export default function SignInForm(
     chooseAnotherAccount = false,
     manualAccountEntry = false,
     allowAccountCreation = true,
+    editable = false,
     submitLabel,
     forceReauthorization = false,
     lockInitialHandle = false,
@@ -115,24 +126,15 @@ export default function SignInForm(
     isOAuthActionCapabilityRequest(normalizedAction, capabilities);
   const loginSelectionContinuation = continuation ??
     (isLoginSelectionReturnTo(returnTo) ? "login_selection" : undefined);
-  const needsHost = forceReauthorization || !!loginSelectionContinuation;
-  const loginHref = signinFallbackHref({
+  const here = {
     returnTo,
     intent,
     capabilities,
-    action,
+    action: normalizedAction,
     targetName,
     continuation: loginSelectionContinuation,
-  });
-  const existingAccountHref = signinFallbackHref({
-    returnTo,
-    intent,
-    capabilities,
-    action,
-    targetName,
-    continuation: loginSelectionContinuation,
-    chooseAnotherAccount: true,
-  });
+  };
+  const loginHref = signinFallbackHref(here);
   const createAccountHref = canCreateAccount
     ? accountCreationFallbackHref(loginHref)
     : null;
@@ -142,33 +144,42 @@ export default function SignInForm(
       <div class={`signin-flow signin-flow--rich signin-flow--create`}>
         {createAccountError && (
           <p
-            class="profile-form-status profile-form-status--error signin-inline-error"
-            role="alert"
+            class={createAccountCancelled ? "notice" : "notice notice-bad"}
+            role={createAccountCancelled ? "status" : "alert"}
           >
             {createAccountError}
           </p>
         )}
-        <div class="signin-rich-header signin-create-host-heading">
-          <h2>Choose an account host</h2>
-          <p>
-            You’ll enter any password or invite code on your host’s site, then
-            return {loginSelectionContinuation
+        <p class="screen-intro">
+          <span>Choose a host to look after your account.</span>{" "}
+          <span>
+            You’ll sign up there, and most bring you right back{" "}
+            {loginSelectionContinuation
               ? (
                 <>
                   to <bdi>{returnAppName ?? "the app"}</bdi>
                 </>
               )
-              : "here"} automatically.
-          </p>
-        </div>
+              : "here"}.
+          </span>
+          {returnTo === WELCOME_PATH && (
+            <>
+              {" "}
+              <span>Already on Bluesky? You’ve got one.</span>
+            </>
+          )}
+        </p>
         <CreateAccountHostChooser
-          returnAppName={loginSelectionContinuation
-            ? returnAppName ?? "the app"
-            : undefined}
           initialHosts={createAccountHosts}
           initialError={createAccountHostsUnavailable}
           disabled={createAccountStartUnavailable}
           endpoint={createAccountHostsEndpoint}
+          directoryLink={normalizedAction === "account" &&
+            !loginSelectionContinuation &&
+            (!returnTo || returnTo === WELCOME_PATH)}
+          profileFrom={loginSelectionContinuation
+            ? undefined
+            : createAccountHref ?? undefined}
           returnTo={returnTo}
           intent={intent}
           capabilities={capabilities}
@@ -177,41 +188,12 @@ export default function SignInForm(
           continuation={loginSelectionContinuation}
           onAuthorizationStart={onAuthorizationStart}
         />
-        <div
-          class="signin-create-explainer"
-          role="group"
-          aria-label="About your account"
-        >
-          <article class="signin-create-explainer-card">
-            <div class="signin-create-explainer-heading">
-              <span class="signin-create-explainer-icon" aria-hidden="true">
-                ⌂
-              </span>
-              <h2>Your host</h2>
-            </div>
-            <p>
-              Your host is where your account lives. You can use the same
-              account with any <a href={ATSTORE_URL} rel="noreferrer">app</a>
-              {" "}
-              in the Atmosphere.
-            </p>
-          </article>
-          <article class="signin-create-explainer-card">
-            <div class="signin-create-explainer-heading">
-              <span class="signin-create-explainer-icon" aria-hidden="true">
-                ↗
-              </span>
-              <h2>Your account</h2>
-            </div>
-            <p>
-              Your account is yours to move to another host. You can even use
-              your own domain as your handle, like <strong>you.com</strong>.
-            </p>
-          </article>
-        </div>
-        <p class="signin-existing-account-link">
-          Already have an account?{" "}
-          <a href={existingAccountHref}>Login with Atmosphere</a>
+        <p class="list-note signin-create-note">
+          Your account works with every{" "}
+          <a href={ATSTORE_URL} rel="noreferrer">app</a>{" "}
+          in the Atmosphere, and you can move it to another host later. You can
+          even use your own domain as your handle, like{" "}
+          <strong>you.com</strong>.
         </p>
       </div>
     );
@@ -227,26 +209,36 @@ export default function SignInForm(
       <section>
         {hasRememberedAccounts && (
           <div class="signin-subview signin-saved-view">
+            <h2 class="list-title">Saved Accounts</h2>
+            {editable && (
+              <RemoveSavedAccounts
+                accounts={rememberedAccounts.map((account) => ({
+                  did: account.did,
+                  handle: account.handle,
+                  pictureUrl: pictureFor(account),
+                  host: account.accountHost?.host,
+                  hostName: account.accountHost?.displayName,
+                }))}
+                returnTo={`${
+                  chooseAnotherAccount ? existingAccountHref(here) : loginHref
+                }&edit=1`}
+              />
+            )}
             <div
-              class="signin-account-list"
+              class="list saved-picking"
               role="group"
-              aria-label="Saved accounts"
+              aria-label="Saved Accounts"
             >
-              <p class="signin-account-list-label">Saved accounts</p>
               {rememberedAccounts.map((account, index) => (
                 <form
                   key={account.did}
                   method="POST"
-                  action={needsHost ? "/oauth/login" : "/oauth/switch"}
+                  action="/oauth/login"
                   class="signin-account-switch-form"
                   onSubmit={onAuthorizationStart}
                   data-submit-once="true"
                 >
-                  <input
-                    type="hidden"
-                    name={needsHost ? "handle" : "did"}
-                    value={account.did}
-                  />
+                  <input type="hidden" name="handle" value={account.did} />
                   {returnTo && (
                     <input type="hidden" name="next" value={returnTo} />
                   )}
@@ -278,22 +270,26 @@ export default function SignInForm(
                   ))}
                   <button
                     type="submit"
-                    class="signin-account-row"
-                    data-pending-label={needsHost ? "Opening…" : "Continuing…"}
+                    class="cell cell-go signin-account-row"
+                    data-pending-label="Opening…"
                     data-dialog-initial-focus={index === 0 &&
                         !manualInitiallyVisible
                       ? "true"
                       : undefined}
                   >
-                    <span class="signin-account-avatar" aria-hidden="true">
+                    <span
+                      class="signin-account-avatar"
+                      data-initial={account.handle.slice(0, 1)}
+                      aria-hidden="true"
+                    >
                       <span class="signin-account-avatar-fallback">
                         {account.handle.slice(0, 1).toUpperCase()}
                       </span>
                       <img
-                        src={`/api/registry/avatar/${
-                          encodeURIComponent(account.did)
-                        }`}
+                        src={pictureFor(account)}
                         alt=""
+                        width="42"
+                        height="42"
                         loading="lazy"
                         decoding="async"
                         onError={(event) => {
@@ -323,11 +319,8 @@ export default function SignInForm(
                 </form>
               ))}
             </div>
-            {needsHost && (
-              <SignInReturn
-                approval={forceReauthorization}
-                appName={returnAppName}
-              />
+            {forceReauthorization && (
+              <SignInReturn approval appName={returnAppName} />
             )}
           </div>
         )}
@@ -371,19 +364,20 @@ export default function SignInForm(
             {capabilities.map((capability) => (
               <input type="hidden" name="capability" value={capability} />
             ))}
+            <SignInReturn
+              id={returnId}
+              host={lockedHost}
+              appName={returnAppName}
+              approval={forceReauthorization || lockInitialHandle}
+            />
             <div class="signin-form-preview-wrap">
-              <label
-                class={loginSelectionContinuation
-                  ? "sr-only"
-                  : "signin-form-label"}
-                for={handleId}
-              >
-                {rich ? "Atmosphere handle" : t.signin.signInLabel}
+              <label class="sr-only" for={handleId}>
+                {rich ? "Atmosphere Handle" : t.signin.signInLabel}
               </label>
               <div class="signin-form-row">
                 <div class="signin-handle-field">
                   <span class="signin-handle-prefix" aria-hidden="true">
-                    <img src="/union.svg" alt="" />
+                    <img src="/union.svg" alt="" width="20" height="20" />
                   </span>
                   <input
                     id={handleId}
@@ -428,12 +422,6 @@ export default function SignInForm(
                 <SignInOpening host={lockedHost} />
               </div>
             </div>
-            <SignInReturn
-              id={returnId}
-              host={lockedHost}
-              appName={returnAppName}
-              approval={forceReauthorization || lockInitialHandle}
-            />
           </form>
 
           {createAccountHref && (
@@ -444,7 +432,7 @@ export default function SignInForm(
                 if (isPlainLinkActivation(event)) onAuthorizationStart?.();
               }}
             >
-              Create an Atmosphere account
+              Create an Atmosphere Account
             </a>
           )}
         </ManualAccountEntry>
@@ -475,13 +463,24 @@ function isLoginSelectionReturnTo(returnTo?: string): boolean {
   }
 }
 
+type SignupFilter = "all" | "open" | "invite_required";
+interface ListState {
+  query: string;
+  signupFilter: SignupFilter;
+  shown: number;
+  scroll: number;
+}
+const FIRST_HOSTS = 12;
+const MORE_HOSTS = 24;
+
 function CreateAccountHostChooser(
   {
-    returnAppName,
     initialHosts,
     initialError,
     disabled,
     endpoint,
+    directoryLink,
+    profileFrom,
     returnTo,
     intent,
     capabilities,
@@ -490,11 +489,15 @@ function CreateAccountHostChooser(
     continuation,
     onAuthorizationStart,
   }: {
-    returnAppName?: string;
     initialHosts: CreateAccountHostOption[];
     initialError?: boolean;
     disabled?: boolean;
     endpoint?: string;
+    /** Only when leaving this page wouldn't lose what they came to do. */
+    directoryLink?: boolean;
+    /** This page, so a host's page can send people back to it and sign them up
+     * for the same thing. Without it, host pages open in a new tab. */
+    profileFrom?: string;
     returnTo?: string;
     intent?: "user" | "project";
     capabilities: readonly OAuthCapability[];
@@ -504,363 +507,322 @@ function CreateAccountHostChooser(
     onAuthorizationStart?: () => void;
   },
 ) {
-  type SignupFilter = "all" | "open" | "invite_required";
-
   const [query, setQuery] = useState("");
   const [signupFilter, setSignupFilter] = useState<SignupFilter>("all");
-  const [draftSignupFilter, setDraftSignupFilter] = useState<SignupFilter>(
-    "all",
-  );
-  const [hosts, setHosts] = useState(initialHosts);
-  const [hostDetails, setHostDetails] = useState<
-    { host: CreateAccountHostOption; href: string } | null
-  >(null);
-  const t = useT().accountHostChooser;
+  const [allHosts, setAllHosts] = useState(initialHosts);
+  const [shown, setShown] = useState(FIRST_HOSTS);
+  const { accountHostChooser: t, hostsDirectory: directory } = useT();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(!!initialError);
-  const [retryKey, setRetryKey] = useState(0);
-  const firstHostSearch = useRef(true);
   const searchInput = useRef<HTMLInputElement>(null);
-  const filterMenuRef = useRef<HTMLDetailsElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const filterName = useId();
 
-  useEffect(() => {
-    const menu = filterMenuRef.current;
-    if (!menu) return;
-    const closeOnPointerDown = (event: PointerEvent) => {
-      if (event.target instanceof Node && !menu.contains(event.target)) {
-        menu.open = false;
-      }
-    };
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented || !menu.open) {
-        return;
-      }
-      if (
-        [...document.querySelectorAll('[role="dialog"][aria-modal="true"]')]
-          .some((dialog) => dialog.getClientRects().length > 0)
-      ) return;
-      const restoreFocus = menu.contains(document.activeElement) ||
-        document.activeElement === document.body;
-      event.preventDefault();
-      event.stopPropagation();
-      menu.open = false;
-      if (restoreFocus) menu.querySelector("summary")?.focus();
-    };
-    document.addEventListener("pointerdown", closeOnPointerDown);
-    document.addEventListener("keydown", closeOnEscape);
-    menu.setAttribute("data-filter-keyboard-ready", "true");
-    return () => {
-      document.removeEventListener("pointerdown", closeOnPointerDown);
-      document.removeEventListener("keydown", closeOnEscape);
-      menu.removeAttribute("data-filter-keyboard-ready");
-    };
+  // Coming back from a host's page finds the list as it was left.
+  useLayoutEffect(() => {
+    const left = history.state?.hostList as ListState | undefined;
+    if (!left) return;
+    setQuery(left.query);
+    setSignupFilter(left.signupFilter);
+    setShown(left.shown);
+    requestAnimationFrame(() =>
+      scrollTo({ top: left.scroll, behavior: "instant" })
+    );
   }, []);
-
-  useEffect(() => {
-    if (firstHostSearch.current) {
-      firstHostSearch.current = false;
-      return;
-    }
-    if (!endpoint) {
-      const needle = query.trim().toLowerCase();
-      setHosts(initialHosts.filter((host) => {
-        if (
-          signupFilter !== "all" && host.signupStatus !== signupFilter
-        ) {
-          return false;
-        }
-        return !needle || [
-          host.name,
-          host.host,
-          host.description,
-          host.location ?? "",
-        ].some((value) => value.toLowerCase().includes(needle));
-      }));
-      return;
-    }
-
-    const controller = new AbortController();
-    const timer = setTimeout(async () => {
-      setLoading(true);
-      setError(false);
-      try {
-        const url = new URL(endpoint, globalThis.location?.origin);
-        if (query.trim()) url.searchParams.set("q", query.trim());
-        url.searchParams.set(
-          "open",
-          signupFilter === "all" || signupFilter === "open" ? "1" : "0",
-        );
-        url.searchParams.set(
-          "invite",
-          signupFilter === "all" || signupFilter === "invite_required"
-            ? "1"
-            : "0",
-        );
-        const response = await fetch(url, {
-          headers: { accept: "application/json" },
-          signal: controller.signal,
-        });
-        if (!response.ok) {
-          throw new Error(`Host search HTTP ${response.status}`);
-        }
-        const payload = await response.json() as {
-          hosts?: CreateAccountHostOption[];
-        };
-        setHosts(Array.isArray(payload.hosts) ? payload.hosts : []);
-      } catch (err) {
-        if (!(err instanceof DOMException && err.name === "AbortError")) {
-          setError(true);
-        }
-      } finally {
-        if (!controller.signal.aborted) setLoading(false);
-      }
-    }, 220);
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
+  function rememberList() {
+    const hostList: ListState = {
+      query,
+      signupFilter,
+      shown,
+      scroll: Math.round(scrollY),
     };
-  }, [endpoint, query, signupFilter, initialHosts, retryKey]);
+    history.replaceState({ ...history.state, hostList }, "");
+  }
+
+  const needle = query.trim().toLowerCase();
+  const hosts = allHosts.filter((host) =>
+    (signupFilter === "all" || host.signupStatus === signupFilter) &&
+    (!needle || [host.name, host.host, host.description, host.location ?? ""]
+      .some((value) => value.toLowerCase().includes(needle)))
+  );
+  const left = hosts.length - shown;
+
+  async function loadHosts() {
+    if (!endpoint || loading) return;
+    setLoading(true);
+    try {
+      const response = await fetch(endpoint, {
+        headers: { accept: "application/json" },
+      });
+      if (!response.ok) throw new Error(`Hosts HTTP ${response.status}`);
+      const payload = await response.json() as {
+        hosts?: CreateAccountHostOption[];
+      };
+      setAllHosts(Array.isArray(payload.hosts) ? payload.hosts : []);
+      setError(false);
+    } catch {
+      setError(true);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function showMore() {
+    // The button goes once everything is out, so keep the keyboard in the list.
+    if (left <= MORE_HOSTS) {
+      const last = list.current?.querySelectorAll<HTMLElement>(
+        ".signin-host-info-button",
+      );
+      last?.[last.length - 1]?.focus({ preventScroll: true });
+    }
+    setShown(shown + MORE_HOSTS);
+  }
 
   return (
     <div class="signin-host-chooser">
-      <div class="signin-host-toolbar">
-        <label class="signin-host-search">
-          <span class="sr-only">Search account hosts</span>
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="m21 21-4.35-4.35m2.35-5.15A7.5 7.5 0 1 1 4 11.5a7.5 7.5 0 0 1 15 0Z" />
-          </svg>
-          <input
-            type="search"
-            value={query}
-            onInput={(event) => setQuery(event.currentTarget.value)}
-            ref={searchInput}
-            placeholder={t.query}
-            autocomplete="off"
-          />
-        </label>
-        <details
-          class="hosts-filter-menu signin-host-filter-menu"
-          ref={filterMenuRef}
-          onToggle={(event) => {
-            if (event.currentTarget.open) {
-              setDraftSignupFilter(signupFilter);
-            }
-          }}
+      <label class="search">
+        <span class="sr-only">Search account hosts</span>
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.5"
+          stroke-linecap="round"
+          aria-hidden="true"
         >
-          <summary
-            class="hosts-filter-trigger"
-            aria-label={signupFilter === "all" ? "Filters" : "1 active filter"}
-            title="Filters"
-          >
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 24 24"
-              width="18"
-              height="18"
-            >
-              <path
-                d="M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M10 14v6"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.8"
-                stroke-linecap="round"
-              />
-            </svg>
-            {signupFilter !== "all" && (
-              <span class="hosts-filter-count" aria-label="1 active filter">
-                1
-              </span>
-            )}
-          </summary>
-          <div class="hosts-filter-popover signin-host-filter-popover">
-            <label class="hosts-filter-field">
-              <span>Signup</span>
-              <select
-                value={draftSignupFilter}
-                onChange={(event) =>
-                  setDraftSignupFilter(
-                    event.currentTarget.value as SignupFilter,
-                  )}
-              >
-                <option value="all">All signup options</option>
-                <option value="open">Open signup</option>
-                <option value="invite_required">Invite required</option>
-              </select>
-            </label>
-            <button
-              type="button"
-              class="hosts-filter-apply"
-              onClick={() => {
-                setSignupFilter(draftSignupFilter);
-                filterMenuRef.current?.removeAttribute("open");
-                filterMenuRef.current?.querySelector("summary")?.focus();
+          <circle cx="10" cy="10" r="6.75" />
+          <path d="m15.2 15.2 5.3 5.3" />
+        </svg>
+        <input
+          type="search"
+          value={query}
+          onInput={(event) => {
+            setQuery(event.currentTarget.value);
+            setShown(FIRST_HOSTS);
+          }}
+          ref={searchInput}
+          placeholder={t.query}
+          autocomplete="off"
+          autocapitalize="none"
+          spellcheck={false}
+        />
+      </label>
+      <div class="segments" role="radiogroup" aria-label={t.filter}>
+        {([
+          ["all", directory.signupAll],
+          ["open", directory.signupOpen],
+          ["invite_required", directory.signupInvite],
+        ] as const).map(([value, label]) => (
+          <label key={value}>
+            <input
+              type="radio"
+              class="sr-only"
+              name={filterName}
+              value={value}
+              checked={signupFilter === value}
+              onChange={() => {
+                setSignupFilter(value);
+                setShown(FIRST_HOSTS);
               }}
-            >
-              Apply
-            </button>
-          </div>
-        </details>
+            />
+            {label}
+          </label>
+        ))}
       </div>
-      <div class="signin-host-results-status" aria-live="polite">
-        {loading
-          ? "Searching hosts…"
-          : error
-          ? hosts.length > 0
-            ? "Showing saved hosts; live search is temporarily unavailable."
-            : "The host directory is temporarily unavailable."
-          : `${hosts.length} ${hosts.length === 1 ? "host" : "hosts"}`}
+      <div class="signin-host-results">
+        <span class="signin-host-results-status" aria-live="polite">
+          {loading
+            ? "Loading hosts…"
+            : error
+            ? "The host list is temporarily unavailable."
+            : directory.count(hosts.length)}
+        </span>
+        {directoryLink && <a href="/hosts">{t.viewAll}</a>}
       </div>
-      {error && (
+      {error && endpoint && (
         <button
           type="button"
-          class="signin-host-retry"
-          onClick={() => setRetryKey((value) => value + 1)}
+          class="gel gel-silver signin-host-retry"
+          disabled={loading}
+          onClick={loadHosts}
         >
-          Try loading hosts again
+          {directory.retry}
         </button>
       )}
-      <div class="signin-host-list" aria-busy={loading ? "true" : "false"}>
-        {!loading && !error && hosts.length === 0 && (
-          <div class="signin-host-empty">
-            {query.trim() || signupFilter !== "all"
-              ? (
-                <>
-                  <p>{t.empty}</p>
-                  <button
-                    class="signin-host-retry"
-                    type="button"
-                    onClick={() => {
-                      setQuery("");
-                      setSignupFilter("all");
-                      setDraftSignupFilter("all");
-                      searchInput.current?.focus();
-                    }}
-                  >
-                    {t.reset}
-                  </button>
-                </>
-              )
-              : (
-                <>
-                  <p>{t.noOptions}</p>
-                  <a href="/hosts" target="_blank" rel="noopener noreferrer">
-                    {t.browseHosts} ↗
-                  </a>
-                </>
-              )}
-          </div>
-        )}
-        {hosts.map((host) => {
-          const href = createAccountHostHref(
-            host,
-            returnTo,
-            intent,
-            capabilities,
-            action,
-            targetName,
-            continuation,
-          );
-          return (
-            <div
-              key={host.host}
-              class={`signin-host-option${disabled ? " is-disabled" : ""}${
-                host.recommended ? " is-recommended" : ""
-              }`}
-            >
-              {disabled
+      {(!error || hosts.length > 0) && (
+        <div
+          class="list signin-host-list"
+          aria-busy={loading ? "true" : "false"}
+          ref={list}
+          onClickCapture={rememberList}
+        >
+          {!loading && !error && hosts.length === 0 && (
+            <div class="signin-host-empty">
+              {query.trim() || signupFilter !== "all"
                 ? (
-                  <div
-                    class="signin-host-row is-disabled"
-                    role="link"
-                    aria-disabled="true"
-                  >
-                    <AccountHostMark host={host} />
-                    <span class="signin-host-copy">
-                      <span class="signin-host-identity">
-                        <strong>
-                          <span class="signin-host-name">{host.name}</span>
-                        </strong>
-                        <span class="signin-host-domain">{host.host}</span>
-                      </span>
-                    </span>
-                  </div>
+                  <>
+                    <p>{t.empty}</p>
+                    <button
+                      class="gel gel-silver"
+                      type="button"
+                      onClick={() => {
+                        setQuery("");
+                        setSignupFilter("all");
+                        searchInput.current?.focus();
+                      }}
+                    >
+                      {t.reset}
+                    </button>
+                  </>
                 )
                 : (
-                  <a
-                    class={`signin-host-row${
-                      host.oauthAccountCreation ? " is-direct" : ""
-                    }`}
-                    href={href}
-                    data-opening={host.oauthAccountCreation
-                      ? `Opening ${host.name}…`
-                      : undefined}
-                    target={host.oauthAccountCreation ? undefined : "_blank"}
-                    rel={host.oauthAccountCreation
-                      ? "nofollow"
-                      : "noopener noreferrer"}
-                    onClick={(event) => {
-                      if (
-                        !host.oauthAccountCreation ||
-                        !isPlainLinkActivation(event)
-                      ) return;
-                      onAuthorizationStart?.();
-                    }}
-                  >
-                    <AccountHostMark host={host} />
-                    <span class="signin-host-copy">
-                      <span class="signin-host-identity">
-                        <strong data-opening-slot>
-                          <span class="signin-host-name">{host.name}</span>
-                        </strong>
-                        <span class="signin-host-domain" title={host.host}>
-                          {host.host}
-                        </span>
-                      </span>
-                    </span>
-                    <span
-                      class="signin-account-status signin-host-action"
-                      aria-hidden="true"
+                  <>
+                    <p>{t.noOptions}</p>
+                    <a
+                      class="gel gel-silver"
+                      href="/hosts"
+                      target="_blank"
+                      rel="noopener noreferrer"
                     >
-                      <svg
-                        class="signin-host-action-arrow"
-                        viewBox="0 0 24 24"
-                        aria-hidden="true"
-                      >
-                        <path d="M5 12h14m-6-6 6 6-6 6" />
-                      </svg>
-                    </span>
-                  </a>
+                      {t.browseHosts}
+                    </a>
+                  </>
                 )}
-              <div class="signin-host-option-footer">
-                <AccountHostMetadata host={host} />
-                <button
-                  type="button"
-                  disabled={disabled}
-                  class="signin-host-info-button"
-                  aria-label={t.aboutHost(host.name)}
-                  aria-haspopup="dialog"
-                  onClick={() => setHostDetails({ host, href })}
-                >
-                  <svg viewBox="0 0 24 24" aria-hidden="true">
-                    <circle cx="12" cy="12" r="9" />
-                    <path d="M12 11v6m0-10v.01" />
-                  </svg>
-                </button>
-              </div>
             </div>
-          );
-        })}
-      </div>
-      {hostDetails && (
-        <AccountHostDetailsDialog
-          host={hostDetails.host}
-          returnAppName={returnAppName}
-          href={hostDetails.href}
-          onClose={() => setHostDetails(null)}
-          onAuthorizationStart={onAuthorizationStart}
-        />
+          )}
+          {hosts.slice(0, shown).map((host, index) => {
+            const href = createAccountHostHref(
+              host,
+              returnTo,
+              intent,
+              capabilities,
+              action,
+              targetName,
+              continuation,
+            );
+            const label = [
+              host.name,
+              host.recommendationLabel,
+              host.signupStatus === "invite_required"
+                ? directory.signupInvite
+                : directory.signupOpen,
+              host.location,
+              !host.oauthAccountCreation && "opens in a new tab",
+            ].filter(Boolean).join(", ");
+            return (
+              <div
+                key={host.host}
+                class={`signin-host-option${disabled ? " is-disabled" : ""}${
+                  host.recommended ? " is-recommended" : ""
+                }`}
+              >
+                {disabled
+                  ? (
+                    <div
+                      class="signin-host-row"
+                      role="link"
+                      aria-disabled="true"
+                      aria-label={label}
+                    >
+                      <CreateAccountHostRow host={host} lazy={index > 7} />
+                    </div>
+                  )
+                  : (
+                    <a
+                      class={`signin-host-row${
+                        host.oauthAccountCreation ? " is-direct" : ""
+                      }`}
+                      href={href}
+                      aria-label={label}
+                      data-opening={host.oauthAccountCreation
+                        ? `Opening ${host.name}…`
+                        : undefined}
+                      target={host.oauthAccountCreation ? undefined : "_blank"}
+                      rel={host.oauthAccountCreation
+                        ? "nofollow"
+                        : "noopener noreferrer"}
+                      onClick={(event) => {
+                        if (
+                          !host.oauthAccountCreation ||
+                          !isPlainLinkActivation(event)
+                        ) return;
+                        onAuthorizationStart?.();
+                      }}
+                    >
+                      <CreateAccountHostRow host={host} lazy={index > 7} />
+                    </a>
+                  )}
+                <a
+                  class="signin-host-info-button"
+                  href={`/hosts/${encodeURIComponent(host.host)}${
+                    profileFrom
+                      ? `?${new URLSearchParams({ from: profileFrom })}`
+                      : ""
+                  }`}
+                  target={profileFrom ? undefined : "_blank"}
+                  aria-label={t.aboutHost(host.name)}
+                  title={t.aboutHost(host.name)}
+                />
+              </div>
+            );
+          })}
+        </div>
+      )}
+      {left > 0 && (
+        <button type="button" class="gel gel-silver" onClick={showMore}>
+          {directory.showMore(Math.min(left, MORE_HOSTS))}
+        </button>
       )}
     </div>
+  );
+}
+
+/** The same places on every row: who it is and who it's for on the left, then
+ * whether you can join and where it keeps your data. */
+function CreateAccountHostRow(
+  { host, lazy }: { host: CreateAccountHostOption; lazy: boolean },
+) {
+  const t = useT().hostsDirectory;
+  return (
+    <>
+      <HostPicture
+        host={host.host}
+        kind={host.kind}
+        pictures={[host.avatarUrl, ...(host.spareAvatarUrls ?? [])].filter((
+          url,
+        ): url is string => !!url)}
+        lazy={lazy}
+      />
+      <span class="signin-host-title">
+        <strong data-opening-slot>
+          <span
+            class={`signin-host-name${
+              host.oauthAccountCreation ? "" : " is-away"
+            }`}
+          >
+            {host.name}
+          </span>
+        </strong>
+        {host.recommendationLabel
+          ? (
+            <span class="signin-host-recommendation">
+              {host.recommendationLabel}
+            </span>
+          )
+          : host.name !== host.host && (
+            <span class="signin-host-domain">{host.host}</span>
+          )}
+      </span>
+      <span class="signin-host-about">{host.description}</span>
+      <span class="signin-host-meta">
+        <span class="light" data-signup={host.signupStatus}>
+          {host.signupStatus === "invite_required"
+            ? t.signupInvite
+            : t.signupOpen}
+        </span>
+        {host.location && <span class="pin">{host.location}</span>}
+      </span>
+    </>
   );
 }
 
@@ -895,6 +857,27 @@ export function createAccountHostHref(
   if (targetName?.trim()) params.set("name", targetName.trim().slice(0, 120));
   if (continuation) params.set("continuation", continuation);
   return `/oauth/create?${params.toString()}`;
+}
+
+function pictureFor(account: { did: string; pictureUrl?: string }): string {
+  return account.pictureUrl ?? savedAccountPicture(account);
+}
+
+/** Where "I already have an account" goes from the create screen. */
+export function existingAccountHref(
+  input: Omit<
+    Parameters<typeof signinFallbackHref>[0],
+    "chooseAnotherAccount" | "manualAccountEntry"
+  >,
+): string {
+  return signinFallbackHref({
+    ...input,
+    continuation: input.continuation ??
+      (isLoginSelectionReturnTo(input.returnTo)
+        ? "login_selection"
+        : undefined),
+    chooseAnotherAccount: true,
+  });
 }
 
 export function accountCreationFallbackHref(fallbackHref: string): string {

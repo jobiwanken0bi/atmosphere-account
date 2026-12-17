@@ -26,33 +26,12 @@ import {
 
 const ACCOUNT = {
   user: { did: "did:plc:app", handle: "app.example" },
-  hasManagedAppProfile: true,
-  hasManagedHostProfiles: false,
-  hasManagedProfiles: true,
   accountType: "project" as const,
   avatarUrl: null,
   publicProfileHandle: null,
   accountHost: null,
   rememberedAccounts: [],
 };
-
-Deno.test("developer layout reserves a separate column for app identity", async () => {
-  const styles = await Deno.readTextFile(
-    new URL("../../../static/assets/pages.css", import.meta.url),
-  );
-  assertStringIncludes(
-    styles,
-    `.account-developer-hero {
-  grid-template-columns: auto minmax(0, 1fr);`,
-  );
-  assertStringIncludes(
-    styles,
-    `.account-dashboard-text-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;`,
-  );
-});
 
 const PROFILE = {
   did: "did:plc:app",
@@ -113,11 +92,11 @@ Deno.test("developer settings derive app identity and treat client IDs as enviro
     />,
   );
 
-  assertStringIncludes(html, "Login environments");
+  assertStringIncludes(html, "Login Environments");
   assertStringIncludes(html, 'id="main-content"');
-  assertStringIncludes(html, "New login environment");
+  assertStringIncludes(html, "Add an Environment");
   assertStringIncludes(html, "staging.example.app");
-  assertStringIncludes(html, "All environments share one login identity");
+  assertStringIncludes(html, "environments share one login identity");
   assertStringIncludes(html, "Login environment deleted.");
   assertStringIncludes(html, 'name="client_id"');
   assertStringIncludes(html, 'name="allowed_return_uris"');
@@ -147,6 +126,12 @@ Deno.test("preferred host is only offered when the app has an eligible host", ()
   );
   assertStringIncludes(html, 'name="preferred_account_host"');
   assertStringIncludes(html, "Example Host (pds.example)");
+  // Without this the saved choice looks empty, and saving clears it.
+  assertEquals(html.match(/<option[^>]* selected[^>]*>/g)?.length, 1);
+  assertStringIncludes(
+    html.match(/<option[^>]* selected[^>]*>/)?.[0] ?? "",
+    'value="pds.example"',
+  );
 });
 
 Deno.test("legacy no-app cleanup does not expose app registration", () => {
@@ -157,17 +142,9 @@ Deno.test("legacy no-app cleanup does not expose app registration", () => {
     />,
   );
 
-  assertStringIncludes(html, "These login environments are unlinked");
+  assertStringIncludes(html, "These Login Environments Are Unlinked");
   assertStringIncludes(html, 'id="main-content"');
-  assertStringIncludes(
-    html,
-    'href="/account" class="account-dashboard-text-link"',
-  );
-  assertStringIncludes(
-    html,
-    'href="/account" class="profile-form-button-primary"',
-  );
-  assertStringIncludes(html, "Back to account");
+  assertStringIncludes(html, 'href="/account" class="back"');
   assertStringIncludes(html, 'method="post" action="/oauth/add-account"');
   assertStringIncludes(
     html,
@@ -176,11 +153,7 @@ Deno.test("legacy no-app cleanup does not expose app registration", () => {
   assertStringIncludes(html, 'name="action" value="developer"');
   assertStringIncludes(html, 'name="capability" value="identity"');
   assertEquals(html.includes('name="intent"'), false);
-  assertStringIncludes(
-    html,
-    "profile-form-button-secondary profile-form-button-secondary--lg",
-  );
-  assertStringIncludes(html, "Use another account");
+  assertStringIncludes(html, "Use Another Account");
   assertEquals(html.includes('href="/apps/manage?new=1"'), false);
   assertEquals(html.includes('name="client_id"'), false);
 });
@@ -196,7 +169,7 @@ Deno.test("developer setup collects a login identity without requesting listing 
   for (
     const field of ["name", "homepage", "logo", "identity_version", "owner"]
   ) assertStringIncludes(html, 'name="' + field + '"');
-  assertStringIncludes(html, "Continue to client setup");
+  assertStringIncludes(html, "Continue to Client Setup");
   assertEquals(html.includes('href="/apps'), false);
   assertEquals(html.includes('name="capability"'), false);
 });
@@ -229,12 +202,13 @@ Deno.test("owners can remove an unavailable orphan environment from recovery", (
     />,
   );
 
-  assertStringIncludes(html, "Unlinked login environments");
+  assertStringIncludes(html, "Unlinked Login Environments");
   assertStringIncludes(html, orphan.clientId);
   assertStringIncludes(html, 'name="action" value="delete-orphan"');
   assertStringIncludes(html, 'name="confirm_client_id"');
   assertStringIncludes(html, "Delete environment");
-  assertEquals(html.includes("Manage environment"), false);
+  assertStringIncludes(html, "gel-red");
+  assertEquals(html.includes('class="cell cell-go" href="/account'), false);
 });
 
 Deno.test("environment detail keeps app identity read-only", () => {
@@ -258,10 +232,10 @@ Deno.test("environment detail keeps app identity read-only", () => {
     />,
   );
 
-  assertStringIncludes(html, "Edit login environment");
+  assertStringIncludes(html, "Edit Login Environment");
   assertStringIncludes(html, 'id="main-content"');
-  assertStringIncludes(html, "Its name, homepage, and logo come");
-  assertStringIncludes(html, "Edit login identity");
+  assertStringIncludes(html, "The name, homepage and logo come from");
+  assertStringIncludes(html, "Edit Login Identity");
   assertStringIncludes(html, 'name="allowed_return_uris"');
   assertStringIncludes(
     html,
@@ -269,8 +243,8 @@ Deno.test("environment detail keeps app identity read-only", () => {
   );
   assertStringIncludes(html, 'data-pending-label="Saving changes…"');
   assertStringIncludes(html, 'data-pending-label="Requesting review…"');
-  assertStringIncludes(html, "Danger zone");
-  assertStringIncludes(html, "Delete environment");
+  assertStringIncludes(html, "gel-red");
+  assertStringIncludes(html, "Delete Environment");
   assertStringIncludes(html, 'method="post"');
   assertStringIncludes(html, 'name="action" value="delete"');
   assertStringIncludes(html, 'name="confirm_client_id"');
@@ -346,7 +320,7 @@ Deno.test("moderated apps keep owner management while login is unavailable", () 
     />,
   );
 
-  assertStringIncludes(html, "Edit login environment");
+  assertStringIncludes(html, "Edit Login Environment");
   assertStringIncludes(html, 'name="allowed_return_uris"');
   assertStringIncludes(html, "Login unavailable");
   assertStringIncludes(html, "owner can still manage");

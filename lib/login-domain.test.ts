@@ -14,6 +14,7 @@ Deno.test("login domain serves generated picker assets in place", () => {
   assertEquals(isAllowedLoginHostPathForTest("/login-handoff.js"), true);
   assertEquals(isAllowedLoginHostPathForTest("/submit-once.js"), true);
   assertEquals(isAllowedLoginHostPathForTest("/nav-scroll.js"), true);
+  assertEquals(isAllowedLoginHostPathForTest("/account-images.js"), true);
   assertEquals(isAllowedLoginHostPathForTest("/submit-once.js/other"), false);
   assertEquals(isAllowedLoginHostPathForTest("/oauth/create"), true);
   assertEquals(isAllowedLoginHostPathForTest("/passkeys"), false);

@@ -53,51 +53,35 @@ export default function AdminTakedownRow(p: Props) {
 
   if (status.value.kind === "done") {
     return (
-      <div class="admin-report-row admin-report-row--done">
-        <div class="admin-report-meta">
-          <span>
-            <strong>@{p.handle}</strong>
-          </span>
-          <span>
-            <span class="admin-status-badge admin-status-badge--approved">
-              {p.copy.restored}
-            </span>
-          </span>
-        </div>
+      <div class="cell">
+        <span class="cell-main">@{p.handle}</span>
+        <span class="cell-value" role="status">{p.copy.restored}</span>
       </div>
     );
   }
 
   const at = new Date(p.at).toISOString().slice(0, 10);
   return (
-    <div class="admin-report-row">
-      <div class="admin-report-meta">
-        <span>
-          <strong>{p.name}</strong>
-          <span class="admin-featured-handle">@{p.handle}</span>
-        </span>
-        <span>
-          {p.copy.atLabel}: <strong>{at}</strong>
-        </span>
-        <span>
-          {p.copy.byLabel}: <strong>{p.by}</strong>
-        </span>
-      </div>
-      <p class="admin-report-details">
-        <strong>{p.copy.reasonLabel}:</strong> {p.reason}
-      </p>
-      <div class="admin-report-actions">
-        <button
-          type="button"
-          class="profile-form-button-secondary"
-          onClick={restore}
-          disabled={status.value.kind === "submitting"}
-        >
-          {p.copy.restore}
-        </button>
-      </div>
+    <div class="cell acct-desk-row">
+      <span class="cell-main">
+        {p.name}
+        <small>@{p.handle}</small>
+        <small>{p.copy.reasonLabel}: {p.reason}</small>
+        <small>{p.copy.atLabel} {at}</small>
+        <small>
+          {p.copy.byLabel} <span class="acct-code">{p.by}</span>
+        </small>
+      </span>
+      <button
+        type="button"
+        class="gel gel-silver gel-sm"
+        onClick={restore}
+        disabled={status.value.kind === "submitting"}
+      >
+        {p.copy.restore}
+      </button>
       {status.value.kind === "error" && (
-        <p class="admin-icon-row-error">
+        <p class="cell-error" role="alert">
           {p.copy.error}: {status.value.text}
         </p>
       )}

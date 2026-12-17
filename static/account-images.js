@@ -1,7 +1,14 @@
 // Images can have failed before the module executes or appear after a
-// preference change. Let the surrounding control retain its label and size.
+// preference change. Try any spare first, then let the surrounding control
+// retain its label and size.
 function showInitial(image) {
   if (!(image instanceof HTMLImageElement)) return;
+  const [spare, ...rest] = (image.dataset.spares ?? "").split(" ");
+  if (spare) {
+    image.dataset.spares = rest.join(" ");
+    image.src = spare;
+    return;
+  }
   const mark = image.parentElement;
   if (!mark?.dataset.initial) return;
   mark.classList.add("media-missing");

@@ -98,20 +98,22 @@ open the picker.
 
 “Add another account” expands the full Login with Atmosphere flow inside the
 picker, so the requesting app and return path remain in place. Its Create
-Account tab searches the grouped account-host directory by host name, domain,
-description, or location. Only hosts that explicitly advertise direct OAuth
-account creation in their standard OAuth `prompt_values_supported` metadata are
-offered. Directory maintenance discovers and caches this support independently
-of host-owned profile/capability records. Public reads use cached evidence only;
-`deno task host:signup:discover --force` refreshes it explicitly. Evidence is
-bound to the exact current service endpoint, rechecked daily, and expires after
-48 hours; negative results retry after 15 minutes. The background discovery step
-has a separate 45-second budget and non-abort failures do not prevent existing
-profile maintenance. Open signup and invite-required status come from directory
-enrollment metadata (or `describeServer` for otherwise unknown trusted hosts),
-never from `prompt=create` alone. Login with Atmosphere starts OAuth from that
-host with `prompt=create`; the host owns signup, invite-code entry, credentials,
-and recovery, then returns the new account to the picker. The picker immediately
+Account page searches the grouped account-host directory by host name, domain,
+description, or location. Hosts that advertise direct OAuth account creation in
+their standard OAuth `prompt_values_supported` metadata return the new account
+to the app. Hosts that only have their own sign-up page are marked with an
+arrow, open in a new tab, and don't return. Directory maintenance discovers and
+caches this support independently of host-owned profile/capability records.
+Public reads use cached evidence only; `deno task host:signup:discover --force`
+refreshes it explicitly. Evidence is bound to the exact current service
+endpoint, rechecked daily, and expires after 48 hours; negative results retry
+after 15 minutes. The background discovery step has a separate 45-second budget
+and non-abort failures do not prevent existing profile maintenance. Open signup
+and invite-required status come from directory enrollment metadata (or
+`describeServer` for otherwise unknown trusted hosts), never from
+`prompt=create` alone. Login with Atmosphere starts OAuth from that host with
+`prompt=create`; the host owns signup, invite-code entry, credentials, and
+recovery, then returns the new account to the picker. The picker immediately
 hands the account back to the requesting app, which starts its own AT Protocol
 OAuth flow. Login with Atmosphere requests only the authentication-level
 `atproto` scope for this picker leg. Picker results must also be recently active
@@ -160,10 +162,9 @@ otherwise the site never guesses which app they belong to.
 
 A registered app may set an optional `preferredAccountHost`. The host is pinned
 first and labelled “Recommended by [app]”, but users can choose any other host.
-This field is accepted only when the host is joinable and either managed by the
-app's DID or connected to the app through a current, verified relationship.
-Ownership, relationship approval, signup URL, and joinable status are checked
-again when the picker opens. A request URL cannot nominate a preferred host.
+This field is accepted only when the host is joinable and managed by the app's
+DID. Ownership, signup URL, and joinable status are checked again when the
+picker opens. A request URL cannot nominate a preferred host.
 
 For local visual testing, `GET /dev/login-picker` seeds four fictional saved
 accounts with profile portraits and opens the redirect picker. The route and its
@@ -217,10 +218,11 @@ app and the user's account host.
 
 Users manage the resulting PDS OAuth grants, devices, passwords, account
 security, backups, recovery, deletion, and migration at their host-owned PDS
-account page, usually `/account` on their PDS service endpoint. This site can
-show picker history and apps that used Login with Atmosphere; it must not imply
-it can revoke every PDS-issued grant or operate PDS account controls. The
-reference interface is documented in the official
+account page, usually `/account` on their PDS service endpoint. Choosing an
+account in the picker doesn't log anyone in to this site, and this site keeps no
+record of which apps they choose. Saved accounts live in a signed cookie in the
+person's browser, and Edit in the picker removes them. The reference interface
+is documented in the official
 [AT Protocol account-management guide](https://atproto.com/guides/account-management).
 
 ## Server Helper

@@ -65,43 +65,48 @@ export default function AdminIconAccessGrant({ copy }: Props) {
   const submitting = status.value.kind === "submitting";
 
   return (
-    <form class="admin-verify-form glass" onSubmit={onSubmit}>
-      <label class="signin-form-label" for="admin-verify-identifier">
-        {copy.inputLabel}
-      </label>
-      <div class="admin-verify-form-row">
-        <input
-          id="admin-verify-identifier"
-          type="text"
-          class="signin-form-input"
-          placeholder={copy.placeholder}
-          value={identifier.value}
-          onInput={(event) => {
-            identifier.value = (event.currentTarget as HTMLInputElement).value;
-            if (status.value.kind !== "submitting") {
-              status.value = { kind: "idle" };
-            }
-          }}
-        />
-        <button
-          type="submit"
-          class="profile-form-button-primary"
-          disabled={submitting || !identifier.value.trim()}
-        >
-          {submitting ? "…" : copy.submit}
-        </button>
+    <form onSubmit={onSubmit}>
+      <div class="list">
+        <div class="cell cell-drop">
+          <label for="admin-verify-identifier">{copy.inputLabel}</label>
+          <input
+            id="admin-verify-identifier"
+            type="text"
+            autocomplete="off"
+            autocapitalize="none"
+            spellcheck={false}
+            placeholder={copy.placeholder}
+            value={identifier.value}
+            onInput={(event) => {
+              identifier.value =
+                (event.currentTarget as HTMLInputElement).value;
+              if (status.value.kind !== "submitting") {
+                status.value = { kind: "idle" };
+              }
+            }}
+          />
+          <button
+            type="submit"
+            class="gel gel-sm"
+            disabled={submitting || !identifier.value.trim()}
+          >
+            {submitting ? "…" : copy.submit}
+          </button>
+        </div>
       </div>
-      <p class="signin-form-hint">{copy.help}</p>
-      {status.value.kind === "success" && (
-        <p class="profile-form-status profile-form-status--ok">
-          {status.value.name} (@{status.value.handle}) {copy.successSuffix}
-        </p>
-      )}
-      {status.value.kind === "error" && (
-        <p class="profile-form-status profile-form-status--error">
-          {copy.error}: {status.value.text}
-        </p>
-      )}
+      <p class="list-note">{copy.help}</p>
+      <div role="status">
+        {status.value.kind === "success" && (
+          <p class="notice notice-good acct-result">
+            {status.value.name} (@{status.value.handle}) {copy.successSuffix}
+          </p>
+        )}
+        {status.value.kind === "error" && (
+          <p class="notice notice-bad acct-result">
+            {copy.error}: {status.value.text}
+          </p>
+        )}
+      </div>
     </form>
   );
 }

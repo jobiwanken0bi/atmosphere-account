@@ -15,7 +15,7 @@ export const handler = define.handlers({
     const body = {
       client_id: oauth.clientId,
       application_type: "web",
-      client_name: "Atmosphere Account Registry",
+      client_name: "Atmosphere Account",
       client_uri: `${oauth.origin}/`,
       logo_uri: `${oauth.origin}/union.svg`,
       tos_uri: `${siteOrigin()}/terms`,

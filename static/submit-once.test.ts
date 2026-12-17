@@ -46,12 +46,10 @@ Deno.test("submit-once enhancer restores forms after failure or page return", as
   }
 });
 
-Deno.test("high-latency host and relationship forms opt into submit-once", async () => {
+Deno.test("high-latency host forms opt into submit-once", async () => {
   const files = [
     "../routes/hosts/[host]/claim.tsx",
     "../routes/hosts/[host]/manage.tsx",
-    "../routes/hosts/[host]/manage/apps.tsx",
-    "../routes/relationships/confirm.tsx",
   ];
   for (const path of files) {
     const source = await Deno.readTextFile(new URL(path, import.meta.url));
@@ -70,11 +68,10 @@ Deno.test("submit-once stays a progressive enhancement over native forms", async
   );
   for (
     const expected of [
-      '<form\n                method="post"',
-      'data-submit-once="true"',
+      '<form method="post" data-submit-once="true">',
       'type="submit"',
       'data-pending-label="Adding environment…"',
-      "<span data-submit-once-label>Add environment</span>",
+      "<span data-submit-once-label>Add Environment</span>",
     ]
   ) {
     if (!source.includes(expected)) {

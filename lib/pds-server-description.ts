@@ -1,3 +1,4 @@
+import { hostCatalogEntry } from "./host-catalog.ts";
 import { normalizeServiceEndpoint } from "./identity.ts";
 import {
   isPrivateNetworkHostname,
@@ -26,13 +27,24 @@ export function pdsServerDescriptionForAccountHost(
   description: PdsServerDescription | null,
 ): PdsServerDescription | null {
   if (!description) return null;
-  if (
-    accountHost.trim().toLowerCase() === "bsky.network" &&
-    description.phoneVerificationRequired === true
-  ) {
+  const host = accountHost.trim().toLowerCase();
+  if (host === "bsky.network" && description.phoneVerificationRequired) {
     return { ...description, phoneVerificationRequired: false };
   }
-  return description;
+  // An account of Spark's can sit on Bluesky's server, whose invites, handles
+  // and terms are Bluesky's.
+  if (
+    host !== "bsky.network" &&
+    description.did?.endsWith(".host.bsky.network")
+  ) return null;
+  // The server knows nothing of a sign-up page that its host runs elsewhere.
+  const signupStatus = hostCatalogEntry(host)?.signupStatus;
+  return signupStatus
+    ? {
+      ...description,
+      inviteCodeRequired: signupStatus === "invite_required",
+    }
+    : description;
 }
 
 const DESCRIBE_SERVER_PATH = "/xrpc/com.atproto.server.describeServer";

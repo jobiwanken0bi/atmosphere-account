@@ -1,93 +1,24 @@
 import type { AccountHost, HostSignupStatus } from "./account-hosts.ts";
 
-export interface HostFriendlyProfile {
-  summary: string;
-  bestFor: string;
-  location: string;
-  locationDetail: string;
-  handleLabel: string;
-  handleDetail: string;
-  signupLabel: string;
-  signupDetail: string;
+/** Sentences we once stored until we knew more. They describe our records, not
+ * the host, so nobody should have to read them. */
+export const PLACEHOLDER_HOST_DESCRIPTIONS = [
+  "An account host observed in the public relay inventory.",
+  "An account host observed from public account activity.",
+];
+const PLACEHOLDER_ENDING = /listed while .* details are confirmed\.$/;
+
+export function isPlaceholderHostDescription(text: string): boolean {
+  const written = text.trim();
+  return !written || PLACEHOLDER_HOST_DESCRIPTIONS.includes(written) ||
+    PLACEHOLDER_ENDING.test(written);
 }
 
-export function hostFriendlyProfile(host: AccountHost): HostFriendlyProfile {
-  const key = host.host.toLowerCase();
-  const fallback = fallbackProfile(host);
-  const known: Record<string, Partial<HostFriendlyProfile>> = {
-    "bsky.network": {
-      summary:
-        "A familiar, general-purpose home for people using Bluesky and other Atmosphere apps.",
-      bestFor: "A familiar default for Bluesky users.",
-      handleLabel: "bsky.social",
-      handleDetail:
-        "Many people start with a Bluesky handle, but you can use your own domain.",
-    },
-    "eurosky.social": {
-      summary:
-        "A Europe-based host for people who want their Atmosphere account closer to European communities.",
-      bestFor: "People who want a Europe-based account host.",
-      handleLabel: "eurosky.social",
-      handleDetail:
-        "You can start with a Eurosky handle, but you can use your own domain.",
-    },
-    "selfhosted.social": {
-      summary:
-        "An independent community-run host for people who prefer a smaller account home.",
-      bestFor: "People who prefer independent or community-run hosting.",
-    },
-    "blacksky.community": {
-      summary:
-        "A community host connected to Blacksky, listed while more host details are confirmed.",
-      bestFor: "People participating in the Blacksky community.",
-    },
-    "sprk.so": {
-      summary:
-        "A Spark account host listed while more host details are confirmed.",
-      bestFor: "People using Spark and related Atmosphere tools.",
-    },
-    "tangled.org": {
-      summary:
-        "A host connected to Tangled, with a public signup page for new accounts.",
-      bestFor: "People using Tangled and developer-focused communities.",
-    },
-    "pckt.cafe": {
-      summary:
-        "A host connected to Pckt, listed while more host details are confirmed.",
-      bestFor: "People using Pckt and writing-friendly Atmosphere apps.",
-    },
-    "margin.cafe": {
-      summary:
-        "A host connected to Margin, with login available through the Margin account site.",
-      bestFor: "People using Margin and related Atmosphere communities.",
-    },
-    "npmx.social": {
-      summary:
-        "A developer-friendly host connected to NPMX, with a public PDS signup page.",
-      bestFor: "People using NPMX and developer-focused Atmosphere apps.",
-    },
-  };
-  const profile = { ...fallback, ...(known[key] ?? {}) };
-  const publishedDescription = host.description.trim();
-  const dataLocation = host.dataLocation?.trim();
-  const inferredLocation = host.inferredLocation?.trim();
-  return {
-    ...profile,
-    // The management form describes this as the public listing description,
-    // so an operator-published value must take precedence over the curated
-    // copy used to make otherwise sparse seeded profiles friendlier.
-    summary: publishedDescription || profile.summary,
-    location: dataLocation || inferredLocation
-      ? dataLocation || `Network: ${inferredLocation}`
-      : "Location not listed",
-    locationDetail: dataLocation
-      ? `This host says account data is primarily hosted in ${dataLocation}.`
-      : inferredLocation
-      ? `Atmosphere inferred this from the host's PDS network endpoint. It is not proof of where account data is stored.`
-      : "This host has not shared where account data is physically hosted yet.",
-    signupLabel: signupFriendlyLabel(host.signupStatus),
-    signupDetail: signupFriendlyDetail(host.signupStatus),
-  };
+/** One or two plain sentences: the operator's own words, or what we found. */
+export function hostSummary(host: Pick<AccountHost, "description">): string {
+  return isPlaceholderHostDescription(host.description)
+    ? "This host hasn’t shared a description yet."
+    : host.description.trim();
 }
 
 /** The canonical domain that identifies a host in the public directory. */
@@ -111,50 +42,28 @@ export function hostPdsDomain(
   return host.host;
 }
 
-function fallbackProfile(host: AccountHost): HostFriendlyProfile {
-  const handleDomain = friendlyHandleDomain(host);
-  return {
-    summary: host.description ||
-      "An account host for your Atmosphere account.",
-    bestFor: "People who recognize and trust this host.",
-    location: "Location not listed",
-    locationDetail:
-      "This host has not shared where account data is physically hosted yet.",
-    handleLabel: handleDomain,
-    handleDetail:
-      `You can use a handle ending in ${handleDomain}, or use your own domain.`,
-    signupLabel: signupFriendlyLabel(host.signupStatus),
-    signupDetail: signupFriendlyDetail(host.signupStatus),
-  };
-}
-
-function friendlyHandleDomain(host: AccountHost): string {
-  if (host.host === "bsky.network") return "bsky.social";
-  return host.host;
-}
-
 export function signupFriendlyLabel(status: HostSignupStatus): string {
   switch (status) {
     case "open":
-      return "Open signup";
+      return "Open to everyone";
     case "invite_required":
-      return "Invite required";
+      return "Invite only";
     case "closed":
       return "Closed for now";
     default:
-      return "Signup unclear";
+      return "Not confirmed";
   }
 }
 
 export function signupFriendlyDetail(status: HostSignupStatus): string {
   switch (status) {
     case "open":
-      return "You can usually create an account directly with this host.";
+      return "You can create an account here.";
     case "invite_required":
-      return "You may need an invite or approval before joining.";
+      return "You’ll need an invite to create an account here.";
     case "closed":
-      return "This host is not currently accepting new accounts.";
+      return "This host isn’t taking new accounts right now.";
     default:
-      return "Atmosphere has not confirmed the signup process yet.";
+      return "We haven’t confirmed how to join this host.";
   }
 }

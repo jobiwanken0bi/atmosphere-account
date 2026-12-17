@@ -39,7 +39,7 @@ export default function AppWave() {
           {[0, 12].map((start) => (
             <div key={start} class="app-trail">
               {atmosphereApps.slice(start, start + 12).map((app) => (
-                <span key={app.name} title={app.name}>
+                <span class="shine" key={app.name} title={app.name}>
                   <img
                     src={`/atmosphere-app-icons/${app.file}`}
                     alt=""
@@ -55,25 +55,19 @@ export default function AppWave() {
           ))}
           <img
             class="app-center"
-            src={asset("/assets/cloud-crystal.webp")}
+            src={asset("/assets/cloud-crystal.avif")}
             alt=""
             loading="lazy"
             width="480"
             height="480"
           />
         </div>
-        <label class="app-pause" data-loop hidden>
-          <input
-            type="checkbox"
-            class="sr-only"
-            aria-label={t.lottie.pause}
-          />
-        </label>
+        <span class="app-mark" aria-hidden="true" />
       </div>
       <a
         href={ATSTORE_URL}
         rel="noreferrer"
-        class="explore-cta-primary home-section-cta-button app-wave-cta"
+        class="gel home-section-cta-button app-wave-cta"
       >
         {t.lottie.exploreApps}
         <svg

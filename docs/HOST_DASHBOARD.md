@@ -6,20 +6,13 @@ a dashboard owned by this site.
 
 PDS hosts remain responsible for passwords, app grants, sessions, devices,
 rotation keys, repo/blob exports, backups, restores, and migrations. This site
-provides host discovery, friendly naming, account selection history, docs,
-conformance tests, and a route from its account page to host-owned controls.
-This site does not implement the PDS account-management tools itself.
+provides host discovery, friendly naming, docs, conformance tests, and links to
+host-owned account pages. This site does not implement the PDS
+account-management tools itself.
 
-The reference PDS now serves account management at `/account`. For a PDS service
-endpoint like `https://pds.example`, this site derives:
-
-```txt
-https://pds.example/account
-```
-
-Hosts with a custom route can publish an explicit account-management URL in
-`account.atmosphere.host.service`, which takes precedence over the derived URL.
-See the official
+The reference PDS serves account management at `/account`. Publish that address,
+or your own, as `accountManagementUrl` in `account.atmosphere.host.service`. See
+the official
 [AT Protocol account-management guide](https://atproto.com/guides/account-management).
 
 ## Host Service Record
@@ -40,9 +33,10 @@ The routing source of truth is the host service record:
 }
 ```
 
-If `accountManagementUrl` is omitted, this site links to `/account` on the
-declared `serviceEndpoint`. The host homepage remains a marketing or support
-link; it is never used as an account-management fallback.
+If `accountManagementUrl` is omitted, the host's page here shows no account
+link, because about half of hosts have nothing at `/account`. The host homepage
+remains a marketing or support link; it is never used as an account-management
+fallback.
 
 ## Optional Compatibility Manifest
 
@@ -118,22 +112,15 @@ The v0.1 capability keys are:
 Hosts may implement them gradually. This site must show unsupported or unknown
 states honestly and should not imply it can perform host-owned actions.
 
-## Account Page Behavior on This Site
+## Who Logs In Here
 
-This site's `/account` page should:
+People log in to this site to manage a host, or to set up Login with Atmosphere
+for an app. Nobody needs to log in here to use their account. `/account` lists
+what the logged-in account runs, and nothing else.
 
-- show the current account, avatar, handle, and friendly host name,
-- provide one primary "Manage account at host" route derived from the PDS
-  endpoint or supplied as an explicit override,
-- show Login with Atmosphere picker connections,
-- show remembered accounts for this browser,
-- hide technical identifiers behind disclosure UI,
-- never render first-party controls for PDS OAuth grant revocation, devices,
-  passwords, keys, recovery, backup, account deletion, or migration.
-
-Site-specific sections may include picker connections, saved browser accounts,
-developer app registrations, app listings, and reviews. They should be visibly
-separate from host-owned account controls.
+A host's page links to the account page that the host publishes. This site never
+renders first-party controls for PDS OAuth grant revocation, devices, passwords,
+keys, recovery, backup, account deletion, or migration.
 
 ## Conformance Direction
 

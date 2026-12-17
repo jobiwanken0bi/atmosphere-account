@@ -39,19 +39,22 @@ export function SignInReturn({
 }) {
   return (
     <p class="signin-return" id={id} aria-live="polite" aria-atomic="true">
-      {approval ? "You’ll approve access with " : "You’ll sign in with "}
-      <strong>
-        <HostSymbol />
-        <span data-host-name>{host?.displayName ?? "your account host"}</span>
-      </strong>
-      {appName
-        ? (
-          <>
-            {", then return to "}
-            <bdi>{appName}</bdi>.
-          </>
-        )
-        : ", then return here automatically."}
+      <span>
+        {approval ? "You’ll approve access with " : "You’ll sign in with "}
+        <strong>
+          <HostSymbol />
+          <span data-host-name>{host?.displayName ?? "your account host"}</span>
+        </strong>,
+      </span>{" "}
+      <span>
+        {appName
+          ? (
+            <>
+              then return to <bdi>{appName}</bdi>.
+            </>
+          )
+          : "then return here automatically."}
+      </span>
     </p>
   );
 }

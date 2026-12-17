@@ -121,63 +121,41 @@ export function LoginAppReviewPage(
     <div id="page-top">
       <div class="content-layer">
         <Nav account={account} />
-        <main id="main-content" class="admin-section">
-          <div class="container" style={{ maxWidth: "980px" }}>
-            <p>
-              <a href="/admin" class="text-link-button">
-                ← Back to admin
-              </a>
-            </p>
-            <header class="admin-header" style={{ marginTop: "0.75rem" }}>
-              <h1 class="text-section">Login with Atmosphere app reviews</h1>
-              <p class="text-body mt-2">
-                Review app identity, allowed return URIs, and trust notes before
-                promoting an app to Trusted in the picker.
-              </p>
-              <p class="text-body mt-2">
-                {reviewRangeLabel(pagination)}
-              </p>
-            </header>
-
-            {message && (
-              <p class="profile-form-status profile-form-status--ok">
-                {message}
-              </p>
-            )}
-            {error && (
-              <p class="profile-form-status profile-form-status--error">
-                {error}
-              </p>
-            )}
-
-            {rows.length === 0
-              ? (
-                <div class="glass account-dashboard-empty">
-                  <h2>
-                    {pagination.total === 0
-                      ? "No app trust requests"
-                      : "No requests on this page"}
-                  </h2>
-                  <p>
-                    {pagination.total === 0
-                      ? "Developer requests for Trusted status will appear here."
-                      : "The queue changed while this page was loading. Use Previous to continue reviewing."}
-                  </p>
-                </div>
-              )
-              : (
-                <div class="admin-icon-list">
-                  {rows.map(({ app, checks }) => (
-                    <ReviewCard
-                      key={app.clientId}
-                      app={app}
-                      checks={checks}
-                      page={pagination.page}
-                    />
-                  ))}
-                </div>
+        <main id="main-content" class="page page-screen">
+          <div class="screen screen-wide">
+            <div class="screen-bar">
+              <a href="/admin" class="back">Admin</a>
+              <h1>Login App Reviews</h1>
+            </div>
+            <div class="screen-body">
+              {message && (
+                <p role="status" class="notice notice-good">{message}</p>
               )}
-            <LoginAppReviewPaginationNav pagination={pagination} />
+              {error && <p role="alert" class="notice notice-bad">{error}</p>}
+              <p class="list-note">
+                Check who the app is, its return URLs and its notes before
+                marking it Trusted. {reviewRangeLabel(pagination)}
+              </p>
+              {rows.length === 0
+                ? (
+                  <div class="list acct-apart">
+                    <p class="cell acct-empty">
+                      {pagination.total === 0
+                        ? "Nothing to review. Requests from developers show up here."
+                        : "The list changed while this page loaded. Go to the previous page to carry on."}
+                    </p>
+                  </div>
+                )
+                : rows.map(({ app, checks }) => (
+                  <ReviewCard
+                    key={app.clientId}
+                    app={app}
+                    checks={checks}
+                    page={pagination.page}
+                  />
+                ))}
+              <LoginAppReviewPaginationNav pagination={pagination} />
+            </div>
           </div>
         </main>
         <Footer variant="compact" />
@@ -194,67 +172,9 @@ function ReviewCard(
   },
 ) {
   return (
-    <article class="admin-icon-row admin-login-app-row">
-      <div class="admin-icon-row-meta">
-        <p class="admin-icon-row-name">
-          <strong>{app.appName}</strong>
-          <span class={`login-picker-status is-${app.status}`}>
-            {loginAppStatusLabel(app.status)}
-          </span>
-        </p>
-        <p class="admin-icon-row-did">
-          <code>{app.clientId}</code>
-        </p>
-        {app.appUri && (
-          <p class="admin-icon-row-uploaded">
-            <strong>Homepage:</strong>{" "}
-            <a
-              href={app.appUri}
-              target="_blank"
-              rel="noopener noreferrer"
-              class="text-link-button"
-            >
-              {app.appUri} ↗
-            </a>
-          </p>
-        )}
-        {app.contactDid && (
-          <p class="admin-icon-row-uploaded">
-            <strong>Owner:</strong> <code>{app.contactDid}</code>
-          </p>
-        )}
-        <p class="admin-icon-row-uploaded">
-          Requested {formatWhen(app.reviewRequestedAt)}
-        </p>
-        {app.reviewNotes && (
-          <blockquote class="admin-login-app-notes">
-            {app.reviewNotes}
-          </blockquote>
-        )}
-
-        <div class="admin-login-app-checks">
-          {checks.map((check) => (
-            <span
-              key={check.key}
-              class={`admin-login-app-check is-${check.status}`}
-              title={check.body}
-            >
-              {check.label}
-            </span>
-          ))}
-        </div>
-
-        <details class="admin-login-app-details">
-          <summary>Allowed return URIs</summary>
-          <ul>
-            {app.allowedReturnUris.map((uri) => <li key={uri}>{uri}</li>)}
-          </ul>
-        </details>
-      </div>
-      <form
-        method="post"
-        class="admin-icon-row-actions admin-login-app-actions"
-      >
+    <section>
+      <h2 class="list-title">{app.appName}</h2>
+      <form method="post">
         <input type="hidden" name="client_id" value={app.clientId} />
         <input type="hidden" name="page" value={String(page)} />
         <input
@@ -262,47 +182,121 @@ function ReviewCard(
           name="review_revision"
           value={app.reviewRevision ?? ""}
         />
-        <label class="profile-form-field">
-          <span class="profile-form-label">Decision note</span>
-          <textarea
-            class="profile-form-input account-developer-textarea--small"
-            name="reason"
-            rows={3}
-            placeholder="Optional note shown to the developer when rejected or blocked."
-          />
-        </label>
-        <div class="admin-login-app-button-row">
+        <div class="list">
+          <div class="cell">
+            <span class="cell-main">
+              Client ID
+              <small class="acct-code">{app.clientId}</small>
+            </span>
+            <span class="cell-value light" data-status={app.status}>
+              {loginAppStatusLabel(app.status)}
+            </span>
+          </div>
+          {app.appUri && (
+            <a
+              class="cell cell-out"
+              href={app.appUri}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <span class="cell-main">
+                Homepage
+                <small>{app.appUri}</small>
+                <span class="sr-only">(opens in a new tab)</span>
+              </span>
+            </a>
+          )}
+          {app.contactDid && (
+            <div class="cell">
+              <span class="cell-main">
+                Owner
+                <small class="acct-code">{app.contactDid}</small>
+              </span>
+            </div>
+          )}
+          <div class="cell">
+            <span class="cell-main">
+              Requested {formatWhen(app.reviewRequestedAt)}
+              {app.reviewNotes && (
+                <small class="acct-notes">{app.reviewNotes}</small>
+              )}
+            </span>
+          </div>
+          <details class="more acct-choice">
+            <summary class="cell">
+              <span class="cell-main">Return URLs</span>
+              <span class="cell-value">{app.allowedReturnUris.length}</span>
+            </summary>
+            {app.allowedReturnUris.map((uri) => (
+              <p class="cell acct-code" key={uri}>{uri}</p>
+            ))}
+          </details>
+          <details class="more acct-choice">
+            <summary class="cell">
+              <span class="cell-main">Checks</span>
+              <span class="cell-value">{checkSummary(checks)}</span>
+            </summary>
+            {checks.map((check) => (
+              <div
+                key={check.key}
+                class="cell acct-check"
+                data-status={check.status}
+              >
+                <span class="cell-main">
+                  <span class="sr-only">
+                    {check.status === "pass"
+                      ? "Passed: "
+                      : check.status === "warn"
+                      ? "Worth a look: "
+                      : "Failed: "}
+                  </span>
+                  {check.label}
+                  <small>{check.body}</small>
+                </span>
+              </div>
+            ))}
+          </details>
+          <label class="cell cell-stack">
+            <span class="cell-main">Decision Note</span>
+            <textarea
+              name="reason"
+              rows={3}
+              placeholder="Optional. The developer sees this if you reject or block."
+            />
+          </label>
+        </div>
+        <div class="acct-decide">
           <button
             type="submit"
             name="action"
             value="approve"
-            class="profile-form-button-primary"
+            class="gel"
             disabled={!app.identityAvailable ||
               app.loginAvailability !== "available" ||
               !app.reviewRevision}
           >
-            Approve trusted
+            Trust
           </button>
           <button
             type="submit"
             name="action"
             value="reject"
-            class="profile-form-button-secondary"
+            class="gel gel-silver"
           >
             Reject
           </button>
-          <button
-            type="submit"
-            name="action"
-            value="block"
-            class="profile-form-button-danger"
-          >
+          <button type="submit" name="action" value="block" class="gel gel-red">
             Block
           </button>
         </div>
       </form>
-    </article>
+    </section>
   );
+}
+
+function checkSummary(checks: LoginAppIdentityCheck[]): string {
+  const open = checks.filter((check) => check.status !== "pass").length;
+  return open === 0 ? "All passed" : `${open} to look at`;
 }
 
 async function loadReviewPage(requestedPage: number): Promise<{
@@ -392,32 +386,30 @@ export function LoginAppReviewPaginationNav(
 ) {
   if (pagination.pageCount <= 1) return null;
   return (
-    <nav class="app-pagination" aria-label="App review pagination">
+    <nav class="pages" aria-label="App review pages">
       {pagination.page > 1
         ? (
           <a
-            class="app-pagination-link"
+            class="back"
             href={loginAppReviewPageHref(pagination.page - 1)}
             rel="prev"
           >
             Previous
           </a>
         )
-        : <span class="app-pagination-link is-disabled">Previous</span>}
-      <span class="app-pagination-status">
-        Page {pagination.page} of {pagination.pageCount}
-      </span>
+        : <span />}
+      <span>Page {pagination.page} of {pagination.pageCount}</span>
       {pagination.page < pagination.pageCount
         ? (
           <a
-            class="app-pagination-link"
+            class="back back-forward"
             href={loginAppReviewPageHref(pagination.page + 1)}
             rel="next"
           >
             Next
           </a>
         )
-        : <span class="app-pagination-link is-disabled">Next</span>}
+        : <span />}
     </nav>
   );
 }

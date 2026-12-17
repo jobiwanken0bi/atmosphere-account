@@ -41,6 +41,14 @@ import {
   readResponseTextWithLimit,
 } from "./security.ts";
 import { sha256B64u } from "./jose.ts";
+import {
+  hiddenCatalogHosts,
+  HOST_CATALOG,
+  hostCatalogEntry,
+  introducedCatalogHosts,
+  isIntroducedCatalogHost,
+} from "./host-catalog.ts";
+import { PLACEHOLDER_HOST_DESCRIPTIONS } from "./host-friendly.ts";
 
 export type HostSignupStatus =
   | "open"
@@ -160,6 +168,20 @@ const MAX_PUBLIC_HOSTS = 200;
 
 let seededHostsSyncedAt = 0;
 let seededHostsSyncPromise: Promise<void> | null = null;
+
+function withCatalogDetails(seed: SeedHost): SeedHost {
+  const known = hostCatalogEntry(seed.host);
+  return {
+    ...seed,
+    displayName: known?.name ?? seed.displayName,
+    description: known?.description ?? seed.description,
+    dataLocation: known?.dataLocation ?? seed.dataLocation,
+    homepageUrl: known?.homepageUrl ?? seed.homepageUrl,
+    signupUrl: known?.signupUrl ?? seed.signupUrl,
+    signupStatus: known?.signupStatus ?? seed.signupStatus,
+    supportUrl: known?.supportUrl ?? seed.supportUrl,
+  };
+}
 
 interface SeedHost {
   host: string;
@@ -463,7 +485,9 @@ const HOST_PROFILE_MISS_RETRY_MS = 6 * 60 * 60 * 1000;
 // pick up avatars for every known host without waiting for a later request.
 const HOST_PROFILE_REFRESH_BATCH_SIZE = 16;
 
-const SEEDED_HOSTS: SeedHost[] = [
+/** Who may claim a host, and which addresses belong to it, are decided here.
+ * The words people read come from the catalog. */
+const SEEDED_HOSTS: SeedHost[] = ([
   {
     host: "bsky.network",
     displayName: "Bluesky",
@@ -473,7 +497,7 @@ const SEEDED_HOSTS: SeedHost[] = [
     signupUrl: "https://bsky.app/",
     serviceEndpoint: compiledAccountHostServiceEndpoint("bsky.network") ??
       undefined,
-    accountManagementUrl: "https://bsky.app/settings",
+    accountManagementUrl: "https://bsky.social/account",
     profileHandle: "bsky.app",
     claimHandle: "bsky.app",
     signupStatus: "open",
@@ -518,7 +542,7 @@ const SEEDED_HOSTS: SeedHost[] = [
     serviceEndpoint: "https://roomy.chat",
     profileHandle: "roomy.space",
     claimHandle: "roomy.space",
-    signupStatus: "unknown",
+    signupStatus: "invite_required",
     verificationStatus: "observed",
     source: "seeded",
     matchPatterns: ["roomy.chat", "*.roomy.chat"],
@@ -532,7 +556,7 @@ const SEEDED_HOSTS: SeedHost[] = [
     serviceEndpoint: "https://northsky.social",
     profileHandle: "transrights.northsky.social",
     claimHandle: "transrights.northsky.social",
-    signupStatus: "unknown",
+    signupStatus: "invite_required",
     verificationStatus: "observed",
     source: "seeded",
     matchPatterns: ["northsky.social", "*.northsky.social"],
@@ -594,7 +618,7 @@ const SEEDED_HOSTS: SeedHost[] = [
     homepageUrl: "https://blacksky.community",
     profileHandle: "blackskyweb.xyz",
     claimHandle: "blackskyweb.xyz",
-    signupStatus: "unknown",
+    signupStatus: "open",
     verificationStatus: "observed",
     source: "seeded",
     matchPatterns: [
@@ -645,7 +669,7 @@ const SEEDED_HOSTS: SeedHost[] = [
     homepageUrl: "https://pckt.cafe",
     profileHandle: "pckt.blog",
     claimHandle: "pckt.blog",
-    signupStatus: "unknown",
+    signupStatus: "invite_required",
     verificationStatus: "observed",
     source: "seeded",
     matchPatterns: ["pckt.cafe", "*.pckt.cafe"],
@@ -676,7 +700,7 @@ const SEEDED_HOSTS: SeedHost[] = [
     source: "seeded",
     matchPatterns: ["npmx.social", "*.npmx.social"],
   },
-];
+] satisfies SeedHost[]).map(withCatalogDetails);
 
 const LEGACY_SEEDED_HOSTS: Array<{ from: string; to: string }> = [
   { from: "tangled.sh", to: "tangled.org" },
@@ -1049,10 +1073,19 @@ function normalizeHostProfileCandidate(
   return handle;
 }
 
+/** Whose picture to use. An account we've checked ourselves comes first, because
+ * it's often at another address: Bluesky's hosts are bsky.network, but it posts
+ * as bsky.app. Operators speak for themselves once they've claimed a host. */
 export function profileHandleCandidatesForHost(
-  host: Pick<AccountHost, "host" | "profileHandle">,
+  host:
+    & Pick<AccountHost, "host" | "profileHandle">
+    & Partial<Pick<AccountHost, "verificationStatus">>,
 ): string[] {
+  const checked = (host.verificationStatus ?? "observed") === "observed"
+    ? hostCatalogEntry(host.host)?.profileHandle
+    : null;
   const candidates = [
+    normalizeHostProfileCandidate(checked),
     normalizeHostProfileCandidate(host.host),
     normalizeHostProfileCandidate(host.profileHandle),
   ].filter((handle): handle is string => !!handle);
@@ -1080,15 +1113,6 @@ export function pinnedSeededAccountHostClaimHandle(
   return normalizeClaimProfileHandle(
     seed.claimHandle ?? seed.profileHandle ?? seed.host,
   );
-}
-
-/**
- * Compiled hostnames whose legacy OAuth ownership must be revalidated against
- * the pinned AT Protocol identity. The returned list cannot be influenced by
- * mutable database source or claim-pin columns.
- */
-export function pinnedSeededAccountHostNames(): string[] {
-  return SEEDED_HOSTS.map((seed) => normalizeHandle(seed.host));
 }
 
 /**
@@ -1654,6 +1678,76 @@ async function syncSeededHosts(c: DbClient, ts: number): Promise<void> {
   }
 }
 
+/**
+ * Fill in hosts nobody has claimed with what we found out about them. What an
+ * operator wrote always wins: a claimed host keeps everything, and a host that
+ * published its own record only gets its gaps filled. None of this decides who
+ * may claim a host, so `claim_handle` stays out of it. A sign-up page is left in
+ * the catalog too: saving one here would stop the indexer checking whether the
+ * host still takes new people.
+ */
+export async function syncHostCatalog(c: DbClient, ts: number): Promise<void> {
+  const seeded = new Set(SEEDED_HOSTS.map((seed) => seed.host));
+  const noDescription = `(description IN ('', ${
+    PLACEHOLDER_HOST_DESCRIPTIONS.map(sqlText).join(", ")
+  }) OR description LIKE '%listed while % details are confirmed.')`;
+  const blank = (column: string) =>
+    column === "display_name"
+      ? "display_name IN ('', host)"
+      : column === "description"
+      ? noDescription
+      : `COALESCE(${column}, '') = ''`;
+  for (const [host, known] of Object.entries(HOST_CATALOG)) {
+    if (known.description) {
+      // Our old stand-in sentence was never the operator's, claimed or not.
+      await c.execute({
+        sql: `UPDATE account_host SET description = ?, updated_at = ?
+          WHERE host = ? AND ${noDescription}`,
+        args: [known.description, ts, host],
+      });
+    }
+    if (seeded.has(host)) continue;
+    const details = [
+      ["display_name", known.name],
+      ["description", known.description],
+      ["data_location", normalizeDataLocation(known.dataLocation)],
+      ["homepage_url", known.homepageUrl],
+      ["support_url", known.supportUrl],
+      ["profile_handle", known.profileHandle],
+    ].filter((detail): detail is [string, string] => Boolean(detail[1]));
+    if (details.length === 0) continue;
+    if (known.profileHandle) {
+      // A different profile means a different picture to fetch.
+      await c.execute({
+        sql: `UPDATE account_host SET profile_checked_at = NULL
+          WHERE host = ? AND verification_status = 'observed'
+            AND service_record_uri IS NULL
+            AND COALESCE(profile_handle, '') <> ?`,
+        args: [host, known.profileHandle],
+      });
+    }
+    await c.execute({
+      sql: `UPDATE account_host SET
+          ${
+        details.map(([column]) =>
+          `${column} = CASE
+            WHEN service_record_uri IS NULL OR ${blank(column)} THEN ?
+            ELSE ${column}
+          END`
+        ).join(",\n          ")
+      },
+          updated_at = ?
+        WHERE host = ? AND verification_status = 'observed'`,
+      args: [...details.map(([, value]) => value), ts, host],
+    });
+  }
+}
+
+/** Only for text compiled into this file or the catalog. */
+function sqlText(value: string): string {
+  return `'${value.replaceAll("'", "''")}'`;
+}
+
 export async function getAccountHostClaim(
   host: string,
 ): Promise<AccountHostClaim | null> {
@@ -1730,6 +1824,10 @@ export async function hasManagedAccountHost(did: string): Promise<boolean> {
 
 export async function listManagedAccountHosts(
   did: string,
+  options: {
+    /** Told when a host was left out because its owner couldn't be checked. */
+    onUnchecked?: () => void;
+  } = {},
 ): Promise<AccountHost[]> {
   const normalized = did.trim();
   if (!normalized) return [];
@@ -1740,9 +1838,11 @@ export async function listManagedAccountHosts(
   const verified = await Promise.all(rows.map(async (row) => {
     const host = parseHostRow(row);
     const claim = parseManagedHostClaimRow(row);
-    const ownerDid = await verifiedAccountHostOwnerDid(host, claim).catch(
-      () => null,
-    );
+    const ownerDid = await verifiedAccountHostOwnerDid(host, claim, options)
+      .catch(() => {
+        options.onUnchecked?.();
+        return null;
+      });
     return ownerDid === normalized ? host : null;
   }));
   // Management and preferred-host eligibility must be complete. A silent cap
@@ -1840,6 +1940,7 @@ interface AccountHostOwnerVerificationOptions {
     handle: string,
   ) => Promise<{ did: string; handle: string }>;
   isDev?: boolean;
+  onUnchecked?: () => void;
 }
 
 export async function verifiedAccountHostClaimOwnerDid(
@@ -1872,6 +1973,7 @@ export async function verifiedAccountHostClaimOwnerDid(
     options,
   );
   if (!authority) return claim.claimantDid.trim();
+  if (!authority.did) options.onUnchecked?.();
   return authority.did && authority.did === claim.claimantDid.trim()
     ? authority.did
     : null;
@@ -4888,7 +4990,14 @@ function accountHostOrder(sort: AccountHostSort): string {
       ${stable}`;
   }
   if (sort === DEFAULT_ACCOUNT_HOST_SORT) {
-    return `account_host.observed_account_count DESC,
+    return `CASE
+        WHEN account_host.verification_status IN ('verified', 'claimed')
+          OR account_host.host IN (${
+      introducedCatalogHosts().map(sqlText).join(", ")
+    }) THEN 0
+        ELSE 1
+      END,
+      account_host.observed_account_count DESC,
       CASE
         WHEN account_host.verification_status IN ('verified', 'claimed') THEN 0
         ELSE 1
@@ -4910,13 +5019,26 @@ function positiveInteger(
   return Math.min(max, Math.max(1, Math.floor(value)));
 }
 
+/** A host says who it's for, or an operator has claimed it. Thousands of
+ * accounts made by a script shouldn't put a server nobody can explain above
+ * one that can. */
+export function introducedHostRank(
+  host: Pick<AccountHost, "host" | "verificationStatus">,
+): number {
+  return host.verificationStatus !== "observed" ||
+      isIntroducedCatalogHost(host.host)
+    ? 0
+    : 1;
+}
+
 export function sortAccountHostsForDirectory(
   hosts: AccountHost[],
   sort: AccountHostSort,
 ): AccountHost[] {
   return [...hosts].sort((a, b) => {
     if (sort === DEFAULT_ACCOUNT_HOST_SORT) {
-      const recommended = b.observedAccountCount - a.observedAccountCount ||
+      const recommended = introducedHostRank(a) - introducedHostRank(b) ||
+        b.observedAccountCount - a.observedAccountCount ||
         claimedHostRank(a) - claimedHostRank(b) ||
         a.displayName.localeCompare(b.displayName) ||
         a.host.localeCompare(b.host);
@@ -4945,6 +5067,10 @@ export function isAccountHostPubliclyListable(
   at = now(),
 ): boolean {
   if (host.operatorListingOptIn === false) return false;
+  if (
+    host.verificationStatus === "observed" &&
+    hostCatalogEntry(host.host)?.hidden
+  ) return false;
   // Host records are self-asserted metadata. Until the operator claims the
   // host, they must not establish domain authority or directory visibility.
   const hasPublicIntent = host.verificationStatus === "claimed" ||
@@ -4999,6 +5125,12 @@ function publicAccountHostVisibilitySql(): string {
   // useful profile data, but is not proof that its author controls the host.
   return `(
     COALESCE(account_host.operator_listing_opt_in, 1) <> 0
+    AND NOT (
+      account_host.verification_status = 'observed'
+      AND account_host.host IN (${
+    ["", ...hiddenCatalogHosts()].map(sqlText).join(", ")
+  })
+    )
     AND
     (
       (
@@ -5115,6 +5247,7 @@ export interface AccountHostDirectoryMaintenanceResult {
 export async function syncSeededAccountHosts(): Promise<number> {
   await withDb(async (c) => {
     await ensureSeededHosts(c, { force: true });
+    await syncHostCatalog(c, now());
   });
   return SEEDED_HOSTS.length;
 }

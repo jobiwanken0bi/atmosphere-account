@@ -620,15 +620,6 @@ export function grantedScopeForSession(session: SessionData): string {
   return session.scope?.trim() || IDENTITY_OAUTH_SCOPE;
 }
 
-export async function deleteSession(did: string): Promise<void> {
-  await withDb(async (c) => {
-    await c.execute({
-      sql: `DELETE FROM oauth_session WHERE did = ?`,
-      args: [did],
-    });
-  });
-}
-
 interface ExistingScopeUpgradeGrant {
   session: SessionData | null;
   replaceableSessionHash?: string;
@@ -969,7 +960,12 @@ function flowMatchesCallbackClient(
     scope: flow.scope,
   }));
   const flowRedirectUri = flow.redirectUri ?? defaultRedirectUri();
-  return flowClientId === expected.clientId &&
+  // Running locally, the client_id also spells out the scope that was asked
+  // for, so the expected one has to be built the same way to compare.
+  const expectedClientId = oauthClientId(
+    oauthClientConfig({ ...expected, scope: flow.scope }),
+  );
+  return flowClientId === expectedClientId &&
     flowRedirectUri === expected.redirectUri;
 }
 

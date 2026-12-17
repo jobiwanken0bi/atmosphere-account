@@ -1,64 +1,56 @@
 import { ATSTORE_URL } from "../lib/app-discovery.ts";
 import { useT } from "../i18n/mod.ts";
-import AccountMenu from "../islands/AccountMenu.tsx";
-import CloudMark from "./CloudMark.tsx";
+import AtmosphereHandle from "./AtmosphereHandle.tsx";
+import { NavMark, NavName } from "./NavBrand.tsx";
 
 interface NavProps {
   home?: boolean;
-  /**
-   * Account state for the global account control. Anonymous callers render
-   * only the public destinations; authenticated callers also get their menu.
-   */
+  /** Who is logged in, if anyone. Nobody else sees a thing about accounts,
+   * because there's nothing here they'd need to log in for. */
   account?: {
     user: { did: string; handle: string } | null;
-    hasManagedAppProfile?: boolean;
-    hasManagedHostProfiles?: boolean;
-    hasManagedProfiles?: boolean;
-    accountType?: "user" | "project" | null;
     avatarUrl?: string | null;
-    publicProfileHandle?: string | null;
-    accountHost?: {
-      displayName: string;
-      endpoint: string;
-    } | null;
-    /** Other accounts that have signed in on this device, used to
-     *  power the in-menu account switcher. Optional — pages that
-     *  don't have access to the per-request value (e.g. the static
-     *  marketing nav) can omit it. */
-    rememberedAccounts?: { did: string; handle: string }[];
   };
+  /** The page opens on a photo of the sky, so the bar starts out clear. */
+  sky?: boolean;
   disableScrollEffects?: boolean;
   active?: "hosts" | null;
 }
 
+/**
+ * The bar is clear at the top of a page and solid once you scroll. When you come
+ * back to a page partway down, this makes it solid from the first frame, before
+ * static/nav-scroll.js is there to notice. No double quotes or angle brackets,
+ * because they'd be escaped on the way out.
+ */
+const KNOW_SCROLL = [
+  "try{const [n]=performance.getEntriesByType('navigation');",
+  "const y=sessionStorage.getItem('scroll:'+location.pathname+location.search);",
+  "if(/reload|back/.test(n?.type))if(Number(y)>40)",
+  "document.currentScript.parentElement.classList.add('scrolled')}catch{}",
+].join("");
+
 export default function Nav(
-  { account, home = false, disableScrollEffects = false, active = null }:
-    NavProps = {},
+  {
+    account,
+    home = false,
+    sky = false,
+    disableScrollEffects = false,
+    active = null,
+  }: NavProps = {},
 ) {
   const t = useT();
-  const accountProps = account ?? {
-    user: null,
-    hasManagedAppProfile: false,
-    hasManagedHostProfiles: false,
-    hasManagedProfiles: false,
-    accountType: null,
-    avatarUrl: null,
-    publicProfileHandle: null,
-    accountHost: null,
-    rememberedAccounts: [],
-  };
-  const rememberedAccounts = accountProps.rememberedAccounts ?? [];
-  const hasAccountControl = Boolean(accountProps.user) ||
-    rememberedAccounts.length > 0;
+  const user = account?.user;
   const hostsCurrent = active === "hosts"
     ? { "aria-current": "page" as const, "data-current": "true" }
     : {};
   return (
     <nav
-      class="nav"
+      class={home || sky ? "nav nav-sky" : "nav"}
       id="main-nav"
       data-scroll-effects={disableScrollEffects ? "false" : "true"}
     >
+      <script>{KNOW_SCROLL}</script>
       <a class="nav-skip-link" href="#main-content">
         {t.nav.skip}
       </a>
@@ -68,15 +60,9 @@ export default function Nav(
         aria-label={t.nav.brand}
       >
         <span class="nav-symbol">
-          <CloudMark />
+          <NavMark />
         </span>
-        <img
-          class="nav-logo-text"
-          src="/assets/wordmark.svg"
-          width="117"
-          height="20"
-          alt=""
-        />
+        <NavName />
       </a>
       <div class="nav-actions">
         <div class="nav-links">
@@ -110,30 +96,35 @@ export default function Nav(
             </svg>
           </a>
         </div>
-        {
-          /* Stable target for the staged no-store /api/account/nav-state
-           * hydration contract. Keep server-rendering the authoritative menu
-           * until all account-dependent directory CTAs share that boundary;
-           * hydrating only the nav would make neither page variant identical. */
-        }
-        <div
-          id="account-nav-slot"
-          data-account-state-url="/api/account/nav-state"
-        >
-          {hasAccountControl && (
-            <div class="nav-account">
-              <AccountMenu
-                user={accountProps.user}
-                hasManagedProfiles={accountProps.hasManagedProfiles ?? false}
-                accountType={accountProps.accountType ?? null}
-                avatarUrl={accountProps.avatarUrl ?? null}
-                publicProfileHandle={accountProps.publicProfileHandle ?? null}
-                accountHost={accountProps.accountHost ?? null}
-                rememberedAccounts={rememberedAccounts}
-              />
-            </div>
-          )}
-        </div>
+        {user && (
+          <a
+            href="/account"
+            class="nav-me"
+            aria-label={`Manage, logged in as @${user.handle}`}
+          >
+            <span
+              class="nav-me-picture"
+              data-initial={user.handle.slice(0, 1)}
+              aria-hidden="true"
+            >
+              <b>{user.handle.slice(0, 1).toUpperCase()}</b>
+              {account.avatarUrl && (
+                <img
+                  key={user.did}
+                  src={account.avatarUrl}
+                  alt=""
+                  loading="eager"
+                  decoding="async"
+                  width={30}
+                  height={30}
+                />
+              )}
+            </span>
+            <span class="nav-me-name">
+              <AtmosphereHandle handle={user.handle} />
+            </span>
+          </a>
+        )}
       </div>
     </nav>
   );

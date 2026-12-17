@@ -56,84 +56,83 @@ function Page({ account, pending, unverified, granted, locale }: PageProps) {
     <div id="page-top">
       <div class="content-layer">
         <Nav account={account} />
-        <main id="main-content" class="admin-section">
-          <div class="container" style={{ maxWidth: "920px" }}>
-            <p>
-              <a href="/admin" class="text-link-button">
-                ← {t.backToOverview}
-              </a>
-            </p>
-            <header class="admin-header" style={{ marginTop: "0.75rem" }}>
-              <h1 class="text-section">{ti.headline}</h1>
-              <p class="text-body mt-2">{ti.subhead}</p>
-            </header>
+        <main id="main-content" class="page page-screen">
+          <div class="screen screen-wide">
+            <div class="screen-bar">
+              <a href="/admin" class="back">Admin</a>
+              <h1>{ti.headline}</h1>
+            </div>
+            <div class="screen-body">
+              <p class="list-note">{ti.subhead}</p>
+              <h2 class="list-title">{ti.proactiveHeading}</h2>
+              <AdminIconAccessGrant
+                copy={{
+                  inputLabel: ti.proactiveInputLabel,
+                  placeholder: ti.proactivePlaceholder,
+                  help: ti.proactiveHelp,
+                  submit: ti.proactiveSubmit,
+                  successSuffix: ti.proactiveSuccessSuffix,
+                  notFound: ti.proactiveNotFound,
+                  error: t.errorPrefix,
+                }}
+              />
 
-            <h2 class="text-card mt-6">{ti.proactiveHeading}</h2>
-            <AdminIconAccessGrant
-              copy={{
-                inputLabel: ti.proactiveInputLabel,
-                placeholder: ti.proactivePlaceholder,
-                help: ti.proactiveHelp,
-                submit: ti.proactiveSubmit,
-                successSuffix: ti.proactiveSuccessSuffix,
-                notFound: ti.proactiveNotFound,
-                error: t.errorPrefix,
-              }}
-            />
+              <h2 class="list-title">{ti.pendingHeading}</h2>
+              {pending.length === 0
+                ? (
+                  <div class="list">
+                    <p class="cell acct-empty">{ti.emptyPending}</p>
+                  </div>
+                )
+                : (
+                  <div class="list">
+                    {pending.map((row) => (
+                      <AdminIconAccessRow
+                        key={row.did}
+                        did={row.did}
+                        handle={row.handle}
+                        name={row.name}
+                        email={row.email}
+                        requestedAt={row.requestedAt}
+                        copy={{
+                          grant: ti.grant,
+                          deny: ti.deny,
+                          denyPrompt: ti.denyPrompt,
+                          grantedLabel: ti.markedGranted,
+                          deniedLabel: ti.markedDenied,
+                          requestedAtLabel: ti.requestedAtLabel,
+                          emailLabel: ti.emailLabel,
+                          viewProfile: ti.viewProfile,
+                          error: t.errorPrefix,
+                        }}
+                      />
+                    ))}
+                  </div>
+                )}
 
-            <h2 class="text-card mt-6">{ti.pendingHeading}</h2>
-            {pending.length === 0
-              ? <p class="text-body admin-empty">{ti.emptyPending}</p>
-              : (
-                <div class="admin-icon-list">
-                  {pending.map((row) => (
-                    <AdminIconAccessRow
-                      key={row.did}
-                      did={row.did}
-                      handle={row.handle}
-                      name={row.name}
-                      email={row.email}
-                      requestedAt={row.requestedAt}
-                      copy={{
-                        grant: ti.grant,
-                        deny: ti.deny,
-                        denyPrompt: ti.denyPrompt,
-                        grantedLabel: ti.markedGranted,
-                        deniedLabel: ti.markedDenied,
-                        requestedAtLabel: ti.requestedAtLabel,
-                        emailLabel: ti.emailLabel,
-                        viewProfile: ti.viewProfile,
-                        error: t.errorPrefix,
-                      }}
-                    />
-                  ))}
-                </div>
-              )}
-
-            <h2 class="text-card mt-6">{ti.unverifiedHeading}</h2>
-            {unverified.length === 0
-              ? <p class="text-body admin-empty">{ti.emptyUnverified}</p>
-              : (
-                <div class="admin-icon-list">
-                  {unverified.map((row) => (
-                    <div class="admin-icon-row" key={row.did}>
-                      <div class="admin-icon-row-meta">
-                        <p class="admin-icon-row-name">
-                          <strong>{row.name}</strong>
-                          <span class="admin-icon-row-handle">
-                            @{row.handle}
-                          </span>
-                        </p>
-                        <p class="admin-icon-row-did">
-                          <code>{row.did}</code>
-                        </p>
-                        <p class="admin-icon-row-uploaded">
-                          {row.status === "denied"
-                            ? ti.unverifiedDeniedStatus
-                            : ti.unverifiedNeverRequestedStatus}
-                        </p>
-                      </div>
-                      <div class="admin-icon-row-actions">
+              <h2 class="list-title">{ti.unverifiedHeading}</h2>
+              {unverified.length === 0
+                ? (
+                  <div class="list">
+                    <p class="cell acct-empty">{ti.emptyUnverified}</p>
+                  </div>
+                )
+                : (
+                  <div class="list">
+                    {unverified.map((row) => (
+                      <div class="cell acct-desk-row" key={row.did}>
+                        <span class="cell-main">
+                          {row.name}
+                          <small>@{row.handle}</small>
+                          <small class="acct-code">
+                            {row.did}
+                          </small>
+                          <small>
+                            {row.status === "denied"
+                              ? ti.unverifiedDeniedStatus
+                              : ti.unverifiedNeverRequestedStatus}
+                          </small>
+                        </span>
                         <AdminIconAccessVerifyButton
                           did={row.did}
                           label={ti.grant}
@@ -141,41 +140,35 @@ function Page({ account, pending, unverified, granted, locale }: PageProps) {
                           errorPrefix={t.errorPrefix}
                         />
                       </div>
-                    </div>
-                  ))}
-                </div>
-              )}
+                    ))}
+                  </div>
+                )}
 
-            <h2 class="text-card mt-6">{ti.grantedHeading}</h2>
-            {granted.length === 0
-              ? <p class="text-body admin-empty">{ti.emptyGranted}</p>
-              : (
-                <div class="admin-icon-list">
-                  {granted.map((row) => {
-                    const reviewed = new Date(row.reviewedAt).toISOString()
-                      .slice(0, 10);
-                    return (
-                      <div class="admin-icon-row" key={row.did}>
-                        <div class="admin-icon-row-meta">
-                          <p class="admin-icon-row-name">
-                            <strong>{row.name}</strong>
-                            <span class="admin-icon-row-handle">
-                              @{row.handle}
-                            </span>
-                          </p>
-                          <p class="admin-icon-row-did">
-                            <code>{row.did}</code>
-                          </p>
-                          {row.email && (
-                            <p class="admin-icon-row-uploaded">
-                              <strong>{ti.emailLabel}:</strong> {row.email}
-                            </p>
-                          )}
-                          <p class="admin-icon-row-uploaded">
-                            {ti.grantedAtLabel} {reviewed}
-                          </p>
-                        </div>
-                        <div class="admin-icon-row-actions">
+              <h2 class="list-title">{ti.grantedHeading}</h2>
+              {granted.length === 0
+                ? (
+                  <div class="list">
+                    <p class="cell acct-empty">{ti.emptyGranted}</p>
+                  </div>
+                )
+                : (
+                  <div class="list">
+                    {granted.map((row) => {
+                      const reviewed = new Date(row.reviewedAt).toISOString()
+                        .slice(0, 10);
+                      return (
+                        <div class="cell acct-desk-row" key={row.did}>
+                          <span class="cell-main">
+                            {row.name}
+                            <small>@{row.handle}</small>
+                            <small class="acct-code">
+                              {row.did}
+                            </small>
+                            {row.email && (
+                              <small>{ti.emailLabel}: {row.email}</small>
+                            )}
+                            <small>{ti.grantedAtLabel} {reviewed}</small>
+                          </span>
                           <AdminIconAccessRevoke
                             did={row.did}
                             label={ti.revoke}
@@ -184,11 +177,11 @@ function Page({ account, pending, unverified, granted, locale }: PageProps) {
                             errorPrefix={t.errorPrefix}
                           />
                         </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
+                      );
+                    })}
+                  </div>
+                )}
+            </div>
           </div>
         </main>
         <Footer variant="compact" />

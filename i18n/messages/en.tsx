@@ -34,31 +34,7 @@ const en = {
     docs: "Docs",
     protocol: "Protocol",
     account: {
-      menuLabel: "Account menu",
-      signedInAs: "Signed in as",
-      signedOut: "Signed out",
-      chooseAccount: "Choose account",
-      chooseSavedAccounts: (count: number): string =>
-        `Choose from ${count} saved accounts`,
-      continueAs: (handle: string): string => `Continue as @${handle}`,
-      continue: "Continue",
-      accountOptions: "Account options",
-      savedAccountHint:
-        "You’re signed out. Continue with an account saved on this device.",
-      signIn: "Login with Atmosphere",
       hostedBy: (host: string): string => `Hosted by ${host}`,
-      manageAccount: "Manage account",
-      managedProducts: "Hosts and login",
-      signOut: "Sign out",
-      avatarAlt: "Account",
-      switchHeading: "Switch account",
-      yourAccounts: "Saved accounts",
-      switchTo: (handle: string): string => `Switch to @${handle}`,
-      addAccount: "Add another account",
-      useAnotherAccount: "Use another account",
-      forget: "Forget",
-      forgetConfirm: (handle: string): string =>
-        `Forget @${handle} on this device? You’ll need to sign in again to switch back.`,
     },
   },
 
@@ -77,15 +53,13 @@ const en = {
     name: "You",
     handle: "@you.bsky.social",
     playing: "On repeat",
-    pausePhone: "Pause the flip phone",
-    pauseGlobe: "Pause the spinning globe",
-    pauseMaxwell: "Pause the spinning cat",
     track: "Late Checkout",
     found: "found you here too!",
-    hi: "heyyy ✌︎",
+    hi: "heyyy ✌️",
     post: "i miss when the internet felt like this",
     caption: "last wave of the day",
     followed: "3 new followers",
+    away: "brb",
     bio: "taking photos, making playlists, saying hi to dogs.",
     following: "Following",
     followers: "Followers",
@@ -96,11 +70,11 @@ const en = {
     feed: "Feed",
     journal: "Journal",
     photoAlt: "A surfer catching a turquoise wave at sunset.",
-    views: "Preview in different apps",
     album: "Summer on film",
     title: "One more before dark",
     reply: "that sky!!",
     shared: "Shared a photo",
+    selfie: "me, by me",
   },
 
   whatIs: {
@@ -146,27 +120,26 @@ const en = {
       </>
     ),
     problem:
-      "Apps like Instagram, TikTok, and X control your account and your data. When they pile on the ads, they’re betting you won’t start over.",
+      "On Instagram, TikTok, and X, your account isn’t really yours. When the feed gets worse, the ads pile up or a new owner moves in, you’re stuck.",
     alternative: (): VNode => (
       <>
-        On the Atmosphere, you own your account. Switch apps and your content
-        and follows come with you.{" "}
+        On the Atmosphere, it is. Switch apps and your content and follows come
+        with you, so every app has to be worth staying for.{" "}
         <strong>Your friends don’t have to move.</strong>
       </>
     ),
     robot: "I’m not a robot",
+    senator: "Senator, we run ads.",
     offer: "$44B for the group chat?",
     reply: "no ❤️",
     art:
-      "Two memes. Mark Zuckerberg, his face covered in sunscreen, fails an “I’m not a robot” check. Elon Musk offers $44 billion for the group chat. A dog gives him side-eye beside the reply, “no” with a heart.",
+      "Two memes. Mark Zuckerberg, staring blankly, fails an “I’m not a robot” check beside his 2018 answer to Congress, “Senator, we run ads.” A man in a tux signals to cut it out. Elon Musk offers $44 billion for the group chat. A dog gives him side-eye beside the reply, “no” with a heart.",
   },
 
   onePlace: {
     heading: "Everything in one place.",
     body:
-      "Your posts, photos and playlists stay with your account. You can use them in different apps and choose what you share.",
-    examplesLabel:
-      "A few examples — there’s no fixed list. New apps bring new kinds of data, all in one place.",
+      "Your account isn’t just for posts. If an app can make it, your account can hold it, even things nobody’s invented yet. It can all work together, and you choose what to share.",
     items: [
       "Posts",
       "Likes",
@@ -178,7 +151,17 @@ const en = {
       "Blogs",
       "Reviews",
     ],
-    moreTag: "…and many more",
+    privateItems: ["Bookmarks", "Drafts", "Receipts"],
+    keepPrivate: "(you might keep these private)",
+    ideas: ["recipes", "mixtapes", "surf logs", "cat ratings"],
+    next: "whatever’s next",
+    note: (lock: ComponentChildren): VNode => (
+      <>
+        Just a few examples. You’d probably keep the ones with a {lock}{" "}
+        to yourself.
+      </>
+    ),
+    padlock: "padlock",
   },
 
   features: {
@@ -192,7 +175,7 @@ const en = {
       ownAccount: {
         title: "You own your account",
         description:
-          "Your posts and photos live with your account. You can back them up or move to a different account host and keep your identity.",
+          "Your content lives with your account. You can back it up or move to a different account host and keep your identity.",
       },
       anyoneBuilds: {
         title: "Anyone can build",
@@ -266,14 +249,17 @@ const en = {
       name: "Self-host",
       body:
         "Technical users can host their own account. Full control over your data, on your own infrastructure. The Atmosphere is open — anyone can host an account.",
+      note: "do not unplug!!",
     },
     footnote:
-      "No matter which account host you choose, your account works everywhere and you can move to a different host at any time — no data lost.",
+      "Whichever host you choose, your account works across Atmosphere apps. You can move to a new host later and keep your identity, content and follows.",
     handleExplainer: {
       eyebrow: "Your handle travels with you",
       body:
         "By default, your handle ends with your host’s domain, like @you.bsky.social or @you.eurosky.social. You can also use your own domain, like @you.com.",
       preview: "Try a different handle",
+      pickerTitle: "Choose a handle",
+      done: "Done",
       examples: [
         { label: "Bluesky handle", prefix: "you.", suffix: "bsky.social" },
         { label: "Blacksky handle", prefix: "you.", suffix: "blacksky.app" },
@@ -289,114 +275,124 @@ const en = {
   },
 
   accountHostChooser: {
-    reset: "Clear search and filters",
+    reset: "Clear Search",
     empty: "No account hosts match those filters.",
     noOptions: "No signup options are available here right now.",
-    browseHosts: "Browse account hosts",
+    browseHosts: "Browse Account Hosts",
+    viewAll: "View All Hosts",
     query: "Search account hosts…",
+    filter: "Filter by who can join",
     aboutHost: (name: string): string => `About ${name}`,
-    closeDetails: "Close host details",
-    continueLabel: "Continue",
   },
 
   hostsDirectory: {
-    applied: "Active filters",
-    remove: (label: string) => `Remove ${label}`,
-    clearFilters: "Clear all",
-    openOnly: "Show open signup",
-    retry: "Try again",
     metaTitle: "Account hosts",
     metaDescription: "Where your account lives.",
-    eyebrow: "Account hosts",
     headline: "Where your account lives.",
     intro:
-      "Your account host is the home for your Atmosphere account. It keeps your Atmosphere account online so you can use it across apps, and you can move to a new host later, like moving houses, without losing your identity.",
+      "Your host keeps your account online for every app you use. Pick one you trust. You can move to another later and keep your identity.",
     searchLabel: "Search account hosts",
-    searchPlaceholder: "Search account hosts…",
+    searchPlaceholder: "Name, place or domain…",
     search: "Search",
-    filters: "Sort & filter",
-    activeFilters: (count: number): string =>
-      `${count} active ${count === 1 ? "setting" : "settings"}`,
-    sortLabel: "Sort",
-    sortRecommended: "Default",
-    sortAccounts: "Most accounts",
-    sortName: "Name",
-    sortRecent: "Recently observed",
-    signupLabel: "Signup",
-    signupAll: "Any signup status",
-    signupOpen: "Open signup",
-    signupInvite: "Invite required",
-    verificationLabel: "Directory status",
-    verificationAll: "All hosts",
-    verificationVerified: "Verified",
-    verificationClaimed: "Claimed",
-    verificationObserved: "Observed",
-    apply: "Apply",
+    clearSearch: "Clear Search",
+    showAll: "Show All Hosts",
+    retry: "Try Again",
+    sortLabel: "Sort hosts",
+    sortRecommended: "Popular",
+    sortName: "A–Z",
+    signupLabel: "Filter by who can join",
+    signupAll: "All",
+    signupOpen: "Open",
+    signupInvite: "Invite Only",
     count: (count: number): string =>
-      `${count.toLocaleString()} account host${count === 1 ? "" : "s"}`,
-    noQueryMatch: (query: string): string =>
-      `No account hosts match \"${query}\".`,
-    noFilterMatch: "No account hosts match these filters.",
-    loadError: "We couldn't load account hosts. Try refreshing in a moment.",
-    paginationLabel: "Host directory pages",
-    previous: "Previous",
-    next: "Next",
-    page: (page: number, pageCount: number): string =>
-      `Page ${page} of ${pageCount}`,
-    factsLabel: "Host facts",
+      `${count.toLocaleString("en")} ${count === 1 ? "host" : "hosts"}`,
+    matches: (count: number, query: string): string =>
+      `${count.toLocaleString("en")} ${
+        count === 1 ? "host matches" : "hosts match"
+      } “${query}”`,
+    noQueryMatch: (query: string): string => `No hosts match “${query}”.`,
+    noFilterMatch: "No hosts match that.",
+    loadError: "The host list didn’t load. Try again in a moment.",
+    showMore: (count: number): string => `Show ${count} More…`,
+    loadingMore: "Loading…",
+    showing: (shown: number, total: number): string =>
+      `Showing ${shown.toLocaleString("en")} of ${total.toLocaleString("en")}`,
     accounts: (count: number): string =>
-      `${count.toLocaleString()} account${count === 1 ? "" : "s"}`,
-    compactAccountCount: (count: number): string =>
-      new Intl.NumberFormat("en", {
-        notation: "compact",
-        maximumFractionDigits: 1,
-      }).format(count),
-    accountCountUnavailable: "Account count unavailable",
-    appIndicator: "App",
-    appsIndicator: "apps",
-    appIndicatorLabel: "Also listed as an app",
-    operatesApp: (name: string) => `Also operates the ${name} app`,
-    operatesApps: (count: number) => `Also operates ${count} apps`,
-    hostDomain: "Host domain",
-    availabilityLabel: "Host availability",
+      `${count.toLocaleString("en")} account${count === 1 ? "" : "s"}`,
+    compactAccounts: (count: number): string =>
+      `${
+        new Intl.NumberFormat("en", {
+          notation: "compact",
+          maximumFractionDigits: 1,
+        }).format(count)
+      } account${count === 1 ? "" : "s"}`,
+    app: "App",
+    apps: (count: number) => `${count} Apps`,
+    appOnStore: (name: string) => `${name} app on ATStore`,
+    appsOnStore: (count: number, host: string) => `${count} apps from ${host}`,
+    managed: "Managed by its operator",
     temporarilyUnavailable: "Temporarily unavailable",
-    compatibilityChecked: "Compatibility checked",
-    view: "View",
-    missingHostTitle: "Don’t see your PDS?",
+    /** The same words as the filter above the list. */
+    signupShort: {
+      open: "Open",
+      invite_required: "Invite Only",
+      closed: "Closed",
+      unknown: "Unknown",
+    },
+    /** Read out before one of those. */
+    signupSlot: "Sign-ups: ",
+    missingHostTitle: "Run a host that isn’t here?",
     missingHostCopy:
-      "It may have been detected as a personal PDS and kept out of the public directory. If you operate it, claim the detected PDS to have it listed.",
-    claimDetectedHost: "Claim a detected PDS",
+      "Small personal hosts stay out of this list on their own. Claim yours and you decide whether it shows.",
+    claimDetectedHost: "Claim Your Host",
   },
 
-  crossPollination: {
+  samePost: {
+    heading: "Same post, different apps.",
+    intro:
+      "A photo, a playlist, a hot take. Whatever it is, it isn’t stuck in the app you posted it from. Any app can pick it up and show it in its own way.",
+    take: "cereal is soup",
+    event: ["FRI", "13"],
+    captions: {
+      feed: "Feed shows it as a post.",
+      album: "Photos adds it to an album.",
+      journal: "Journal turns it into a page.",
+    },
+  },
+
+  sharing: {
     heading: "Choose who you share with.",
     groups: "Atmosphere Groups",
-    intro: (groupsLink: ComponentChildren): VNode => (
+    intro: (): VNode => (
       <>
-        Share a photo with everyone or just your surf club. With{" "}
-        {groupsLink}, members can use different apps to see the same album.
+        Share with everyone, or put it in a{" "}
+        <strong>Space</strong>: you decide who gets in, and which apps can open
+        it.
       </>
     ),
-    audience: "Where would you post this photo?",
-    public: "Public",
+    groupsIntro: (groupsLink: ComponentChildren): VNode => (
+      <>
+        With{" "}
+        {groupsLink}, the whole club can share one, even if you all use
+        different apps.
+      </>
+    ),
+    question: "Who sees it, and in which apps?",
+    public: "Everyone",
     club: "Surf club",
-    publicNote:
-      "Anyone can see it. Post once and the same photo can show up in a feed, an album and a journal.",
-    clubNote:
-      "This album is for club members. In this example, Feed and Photos have access to it. Journal doesn’t.",
-    unavailable: "Journal can’t see this photo",
-    reason: "This app doesn’t have access to the club’s members-only album.",
-    privacy: "Is everything in a group private?",
-    privacyNote: (): VNode => (
-      <>
-        A group can have several{" "}
-        <strong>Spaces</strong>, each with its own rules. Your club could have a
-        public calendar and a members-only album. An app needs access to the
-        album to show those photos.
-      </>
-    ),
-    personal:
-      "You can also have a Space just for yourself, like a journal. Spaces don’t encrypt posts by default, and anyone with access can save a copy.",
+    self: "Just you",
+    publicNote: "It’s public, so any app can show it to anyone.",
+    clubNote: "Only members can see it, and only in apps you allow.",
+    selfNote: "Only you can see it, and only in apps you allow.",
+    access: {
+      question: "Which apps can open it?",
+      stuck: "Nice try.",
+      on: "ON",
+      off: "OFF",
+    },
+    notInvited: "not on the list",
+    either: "you neither",
+    open: "come on in",
   },
 
   yourChoice: {
@@ -417,18 +413,163 @@ const en = {
       portability: {
         title: "Portability",
         body:
-          "Move between apps and hosts while keeping your connections, posts, and followers — no more starting over. Creators can leave an app without losing their audience; your followers are yours, not rented from a platform.",
+          "Move between apps and hosts while keeping your content, follows and followers — no more starting over. Creators can leave an app without losing their audience; your followers are yours, not rented from a platform.",
       },
     },
+    cutscene: "All your posts are belong to you.",
     footnote:
       "Account ownership, moderation, and algorithmic choice — the system is locked open by design.",
+  },
+
+  faq: {
+    heading: "Frequently asked questions.",
+    intro: "Privacy, moving hosts and what happens when things go wrong.",
+    heckle: "Disregard algorithms, acquire friends",
+    heckler:
+      "Joseph Ducreux’s 1793 self-portrait. He laughs, points at you and says, “Disregard algorithms, acquire friends.”",
+    items: [
+      {
+        id: "bluesky",
+        question: "I already use Bluesky. Do I need a new account?",
+        answer: (): VNode => (
+          <>
+            No. Your Bluesky account is already an Atmosphere account. Use it to
+            sign in to other Atmosphere apps.
+          </>
+        ),
+      },
+      {
+        id: "private",
+        question: "Are my posts private?",
+        answer: (): VNode => (
+          <>
+            Posts, likes and follows are public unless an app tells you
+            otherwise. Use a <a href="#sharing">Space</a>{" "}
+            to share with just a group, keep something to yourself, or let only
+            certain apps see it.
+          </>
+        ),
+      },
+      {
+        id: "spaces",
+        question: "Who can see what’s in a Space?",
+        answer: (): VNode => (
+          <>
+            Everyone you let in, apps included, can see everything inside, so
+            make another Space for a different crowd. What you add still lives
+            in your own account. It’s a guest list, though, not{" "}
+            <a href="#faq-encryption">encryption</a>.
+          </>
+        ),
+      },
+      {
+        id: "more-than-posts",
+        question: "Is it just for posts?",
+        answer: (): VNode => (
+          <>
+            Not at all, and there’s no fixed list. One app might save your
+            playlists, another your receipts, and someone’s probably inventing
+            something new right now. It can all live in your account, where your
+            other apps can pick it up too.
+          </>
+        ),
+      },
+      {
+        id: "encryption",
+        question: "Is it end-to-end encrypted?",
+        answer: (): VNode => (
+          <>
+            No. Spaces decide who can see something, but they don’t lock it the
+            way an encrypted messenger does. Your account host stores it, and
+            anyone you let in can save a copy. For private chats, use an app
+            built for them, like{" "}
+            <a href="https://www.germnetwork.com/" rel="noreferrer">Germ</a>.
+          </>
+        ),
+      },
+      {
+        id: "moving",
+        question: "What comes with me if I switch hosts?",
+        answer: (): VNode => (
+          <>
+            Your identity and your content, along with who you follow and who
+            follows you. Some things, like direct messages, can live with an app
+            instead, so they may not move.
+          </>
+        ),
+      },
+      {
+        id: "shutdown",
+        question: "What if my host shuts down?",
+        answer: (): VNode => (
+          <>
+            With a backup and your own{" "}
+            <a
+              href="https://atproto.com/guides/account-recovery"
+              rel="noreferrer"
+            >
+              recovery key
+            </a>
+            , you can move to a new host and stay you. Without them, you may
+            need your old host’s help, so pick one you trust.
+          </>
+        ),
+      },
+      {
+        id: "deleting",
+        question: "Can I delete everything?",
+        answer: (): VNode => (
+          <>
+            You can delete your account through your host, and apps should stop
+            showing it. Like anywhere online, someone may already have a copy of
+            what you posted publicly.
+          </>
+        ),
+      },
+      {
+        id: "password",
+        question: "Do you get my password?",
+        answer: (): VNode => (
+          <>
+            No. You enter it with your account host, never here. Your host is
+            also where you change it, or stop an app from using your account.
+          </>
+        ),
+      },
+      {
+        id: "crypto",
+        question: "Is this a crypto thing?",
+        answer: (): VNode => (
+          <>
+            No. It isn’t a blockchain and doesn’t use one.
+          </>
+        ),
+      },
+      {
+        id: "catch",
+        question: "Okay, what’s the catch?",
+        answer: (): VNode => (
+          <>
+            It’s early, so some apps still have rough edges. For the full story,
+            watch{" "}
+            <a
+              href="https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              this short video
+            </a>
+            .
+          </>
+        ),
+      },
+    ],
   },
 
   join: {
     lead: "Join",
     tail: "others and counting.",
     fallback: "Join the Atmosphere.",
-    pauseDance: "Pause the dancing GIF",
     createAccount: "Create an account",
     countSource: "Account count from Jaz’s tracker (opens in a new tab)",
   },
@@ -439,20 +580,51 @@ const en = {
     blockedStamp: "Big Tech blocked",
     stamp: "Best viewed with friends",
     openWebStamp: "I love the open web",
+    pauseGifs: "Pause the GIFs",
     artCredits: "Photo and GIF credits",
     artSources: (): VNode => (
       <>
         <p>
-          Mark Zuckerberg in sunscreen, AI-enhanced from a screenshot.{" "}
-          <a href="https://www.usmagazine.com/celebrity-news/pictures/mark-zuckerberg-wears-too-much-sunscreen-on-face-twitter-reacts/">
-            Us Weekly credits the photo series to MEGA.
-          </a>
+          <a href="https://commons.wikimedia.org/wiki/File:Mark_Zuckerberg_F8_2018_Keynote_(41793468502).jpg">
+            Mark Zuckerberg F8 2018 Keynote
+          </a>{" "}
+          by Anthony Quintano
+          (<a href="https://creativecommons.org/licenses/by/2.0/">
+            CC BY 2.0
+          </a>), cropped for the meme.
         </p>
         <p>
           <a href="https://commons.wikimedia.org/wiki/File:DOGE_Elon_Musk_in_2025_(cropped).jpg">
             Elon Musk
           </a>{" "}
           by Molly Riley, The White House (public domain), cropped for the meme.
+        </p>
+        <p>
+          <a href="https://commons.wikimedia.org/wiki/File:Macaca_nigra_self-portrait.jpg">
+            Self-portrait
+          </a>{" "}
+          by a crested macaque in Indonesia, who pressed the shutter (public
+          domain in the US).
+        </p>
+        <p>
+          <a href="https://commons.wikimedia.org/wiki/File:Joseph_Ducreux_-_Self-portrait_of_the_artist_as_a_mocker.jpg">
+            Self-portrait of the artist as a mocker
+          </a>{" "}
+          by Joseph Ducreux, 1793 (public domain), cut out for the FAQ.
+        </p>
+        <p>
+          The old-web GIFs come from GeoCities pages saved in the Internet
+          Archive’s{" "}
+          <a href="https://gifcities.org/">GifCities</a>. Most were never
+          signed, and we’d love to credit whoever made them.
+        </p>
+        <p>
+          The man at the window is from{" "}
+          <a href="https://archive.org/details/Nosferatu1922">Nosferatu</a>
+          , 1922 (CC0).
+        </p>
+        <p>
+          The reaction GIFs belong to the shows, films and people in them.
         </p>
         <p>
           Our spinning cat uses{" "}
@@ -469,15 +641,16 @@ const en = {
       exploreHosts: "Hosts",
       exploreApps: "Apps on ATStore",
       developerResources: "Developer resources",
+      manage: "For Hosts and Developers",
       terms: "Terms",
       privacy: "Privacy",
     },
     quote: (): VNode => (
       <>
-        "You never change things by fighting the existing reality. To change
-        something, build a new model that makes the existing model obsolete."
+        “You never change things by fighting the existing reality. To change
+        something, build a new model that makes the existing model obsolete.”
         <br />
-        <span style={{ opacity: 0.75 }}>— Buckminster Fuller</span>
+        <span style={{ opacity: 0.9 }}>— Buckminster Fuller</span>
       </>
     ),
     backToTop: "Back to top",
@@ -538,7 +711,6 @@ const en = {
 
   lottie: {
     logoAlt: "Atmosphere logo",
-    pause: "Pause the spinning logo and app ribbon",
     networkAlt:
       "The Atmosphere connects apps like Bluesky, Spark, Leaflet and Tangled",
     exploreApps: "Explore apps on ATStore",
@@ -611,7 +783,7 @@ const en = {
   },
 
   signin: {
-    signInLabel: "Atmosphere handle",
+    signInLabel: "Atmosphere Handle",
     handlePlaceholder: "yourhandle.com",
     previewLoading: "Looking up account…",
     previewNotFound: "No account found for that handle.",

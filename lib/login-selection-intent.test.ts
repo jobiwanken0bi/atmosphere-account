@@ -102,6 +102,12 @@ Deno.test("database selection intent store consumes a code atomically", async ()
         });
         return Promise.resolve({ rows: [], rowsAffected: 1 });
       }
+      if (/DELETE FROM login_picker_intent WHERE expires_at/i.test(sql)) {
+        for (const [code, row] of rows) {
+          if (Number(row.expires_at) < Number(args[0])) rows.delete(code);
+        }
+        return Promise.resolve({ rows: [], rowsAffected: 0 });
+      }
       if (/SELECT code_hash, did, client_id/i.test(sql)) {
         const row = rows.get(String(args[0]));
         const available = row && row.consumed_at == null &&
@@ -111,13 +117,12 @@ Deno.test("database selection intent store consumes a code atomically", async ()
           rowsAffected: 0,
         });
       }
-      if (/UPDATE login_picker_intent/i.test(sql)) {
-        const row = rows.get(String(args[1]));
-        if (
-          !row || row.consumed_at != null ||
-          Number(row.expires_at) < Number(args[2])
-        ) return Promise.resolve({ rows: [], rowsAffected: 0 });
-        row.consumed_at = args[0];
+      if (/DELETE FROM login_picker_intent\s+WHERE code_hash/i.test(sql)) {
+        const row = rows.get(String(args[0]));
+        if (!row || Number(row.expires_at) < Number(args[1])) {
+          return Promise.resolve({ rows: [], rowsAffected: 0 });
+        }
+        rows.delete(String(args[0]));
         return Promise.resolve({ rows: [], rowsAffected: 1 });
       }
       throw new Error(`Unexpected SQL: ${sql}`);

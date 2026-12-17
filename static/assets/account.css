@@ -1,0 +1,244 @@
+/* Your account, your apps, the admin desk and the example app. */
+
+/* People are rounded squares, without the shine that icons get. */
+.acct-portrait {
+  --s: 2.5rem;
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--s);
+  height: var(--s);
+  overflow: hidden;
+  border-radius: calc(var(--s) * 0.19);
+  background: linear-gradient(#b9c9de, #7d96b8);
+  box-shadow: 0 0 0 1px #0a1c3833, 0 1px 3px #0a1c3847;
+  color: #fff;
+  text-shadow: 0 -1px #1f355880;
+}
+.acct-portrait > b {
+  font: 700 calc(var(--s) * 0.48) / 1 var(--font-ui);
+}
+.acct-portrait > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.acct-portrait > img[hidden] {
+  display: none;
+}
+
+/* A row that opens something and has a button of its own. The link covers the
+   row; the button sits on top. */
+.acct-row {
+  min-height: 4rem;
+}
+.acct-row > :is(form, .gel) {
+  position: relative;
+  z-index: 1;
+  flex: none;
+}
+/* Red words on a quiet button: you can tell what it does without a row of red
+   buttons shouting it. */
+.acct-remove {
+  --say: #a81f22;
+}
+
+.acct-empty {
+  color: #43536b;
+  font-weight: 480;
+  line-height: 1.45;
+}
+
+.cell-main .acct-warning {
+  color: #9a2a1c;
+}
+
+/* A choice that opens inside its list. */
+.acct-choice {
+  margin: 0;
+}
+.acct-choice > fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: #f5f8fc;
+}
+.acct-choice > summary .cell-value {
+  font-size: 1rem;
+}
+
+/* Addresses and IDs are long: they wrap anywhere, in letters you can tell
+   apart. */
+.acct-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.82rem;
+  overflow-wrap: anywhere;
+}
+.acct-log-out {
+  margin-top: 1.9rem;
+}
+
+/* Developer apps ----------------------------------------------------------- */
+
+.acct-developer .screen-body > .notice {
+  margin-bottom: 1.2rem;
+}
+.acct-developer .product .light {
+  color: #44577a;
+  font-size: 0.95rem;
+  text-shadow: 0 1px #fffc;
+}
+.acct-apart {
+  margin-top: 1.9rem;
+}
+.acct-developer section > form > .gel-block {
+  margin-top: 1.3rem;
+}
+.acct-environment-mark {
+  --tint: #55698a;
+}
+.light[data-status="trusted"] {
+  --light: #35b344;
+}
+.light[data-status="unverified"] {
+  --light: #f0a31a;
+}
+.light[data-status="blocked"] {
+  --light: #d8443f;
+}
+
+/* Done, worth a look, or needs fixing. */
+.acct-check {
+  align-items: flex-start;
+}
+.acct-check::before {
+  content: "";
+  flex: none;
+  width: 1.35rem;
+  height: 1.35rem;
+  margin-top: 0.05rem;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22'%3E%3Ccircle cx='11' cy='11' r='10' fill='%232e8b3a'/%3E%3Cpath fill='none' stroke='%23fff' stroke-width='2.7' d='m6.3 11.3 3.2 3.2 6-6.6'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+.acct-check[data-status="warn"]::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22'%3E%3Ccircle cx='11' cy='11' r='10' fill='%23c9780c'/%3E%3Cpath fill='none' stroke='%23fff' stroke-width='2.7' d='M11 5.5v7M11 14.2v2.7'/%3E%3C/svg%3E");
+}
+.acct-check[data-status="fail"]::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22'%3E%3Ccircle cx='11' cy='11' r='10' fill='%23c42a2b'/%3E%3Cpath fill='none' stroke='%23fff' stroke-width='2.7' d='m7 7 8 8m0-8-8 8'/%3E%3C/svg%3E");
+}
+.acct-check a {
+  display: inline-grid;
+  align-items: center;
+  min-height: 2.75rem;
+  margin-bottom: -0.5rem;
+  font-size: 0.92rem;
+}
+.acct-readiness {
+  margin-bottom: 0.8rem;
+}
+.acct-readiness strong {
+  font-weight: 680;
+}
+.acct-again {
+  margin-top: 1rem;
+}
+.acct-result {
+  margin-top: 1rem;
+  overflow-wrap: anywhere;
+}
+.acct-mode {
+  flex: none;
+  width: 12rem;
+}
+.acct-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.7rem;
+  margin-top: 1rem;
+}
+
+/* Code, on a dark slab. */
+.acct-sample {
+  position: relative;
+  background: #14213a;
+}
+.acct-sample > .gel {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+}
+.acct-sample > pre {
+  max-height: 24rem;
+  margin: 0;
+  padding: 1rem;
+  overflow: auto;
+  color: #e4edfa;
+  font-size: 0.82rem;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 2;
+}
+.acct-sample > .gel + pre {
+  padding-top: 3.6rem;
+}
+
+/* Example app */
+.acct-handle-button {
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* Admin desk --------------------------------------------------------------- */
+
+/* The details on the left, what you can do on the right, or underneath when
+   there's no room. */
+.acct-desk-row {
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  padding-block: 0.75rem;
+}
+.acct-desk-row > .cell-main {
+  flex: 1 1 15rem;
+}
+.acct-desk-row > [data-atmosphere-login]:empty {
+  display: none;
+}
+.acct-desk-row > .cell-error {
+  flex-basis: 100%;
+}
+.acct-notes {
+  white-space: pre-line;
+}
+.acct-decide {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.6rem;
+  margin: 1rem 0 2.4rem;
+}
+
+@media (max-width: 480px) {
+  .acct-row {
+    gap: 0.65rem;
+  }
+  .acct-row > .app-icon {
+    --s: 2.5rem !important;
+  }
+  .acct-row .gel-sm {
+    padding-inline: 0.65rem;
+  }
+  .acct-decide .gel {
+    padding-inline: 0.4rem;
+    font-size: 0.94rem;
+  }
+  .acct-mode {
+    width: 10.5rem;
+  }
+  .acct-actions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -6,15 +6,11 @@ Deno.test("public app and host management surfaces expose a main landmark", asyn
       "./hosts.tsx",
       "./hosts/[host].tsx",
       "./hosts/[host]/manage.tsx",
-      "./hosts/[host]/manage/apps.tsx",
       "./hosts/claim.tsx",
       "./hosts/register.tsx",
       "./hosts/[host]/claim.tsx",
-      "./relationships/confirm.tsx",
       "./account/index.tsx",
       "./account/developer/apps.tsx",
-      "./account/developer/apps/[...clientId].tsx",
-      "./account/apps-hosts.tsx",
       "./examples/atmosphere-login/app.tsx",
       "./examples/atmosphere-login/callback.tsx",
     ]
@@ -22,6 +18,13 @@ Deno.test("public app and host management surfaces expose a main landmark", asyn
     const source = await Deno.readTextFile(new URL(path, import.meta.url));
     assertStringIncludes(source, 'id="main-content"', path);
   }
+  // One environment's page borrows the screen, and its landmark, from apps.tsx.
+  assertStringIncludes(
+    await Deno.readTextFile(
+      new URL("./account/developer/apps/[...clientId].tsx", import.meta.url),
+    ),
+    "<DeveloperScreen",
+  );
 });
 
 Deno.test("shared docs layout exposes the primary content landmark", async () => {

@@ -1,5 +1,6 @@
 import {
   type AccountHost,
+  introducedHostRank,
   isAccountHostPubliclyListable,
   normalizeAccountHostPublicHttpsUrl,
 } from "./account-hosts.ts";
@@ -18,6 +19,8 @@ import {
   type LoginApp,
   resolveVerifiedPreferredAccountHost,
 } from "./atmosphere-login.ts";
+import { hostCatalogEntry, type HostKind } from "./host-catalog.ts";
+import { hostPictures } from "./host-pictures.ts";
 
 export const HOST_CAPABILITY_OAUTH_ACCOUNT_CREATION =
   "account.atmosphere.host.defs#capabilityOAuthAccountCreation";
@@ -33,7 +36,12 @@ export interface CreateAccountHostOption {
   description: string;
   location: string | null;
   avatarUrl: string | null;
+  /** More pictures to try if that one won't load. */
+  spareAvatarUrls?: string[];
+  /** What to draw when there's no picture at all. */
+  kind?: HostKind;
   signupStatus: "open" | "invite_required";
+  /** Signing up comes straight back here. Otherwise `href` is the host's page. */
   oauthAccountCreation: boolean;
   statusLabel: string;
   recommended: boolean;
@@ -87,20 +95,25 @@ export async function listCreateAccountHostOptions(
     const signupStatus = host.signupStatus === "unknown"
       ? detected?.signupStatus
       : host.signupStatus;
-    const signupUrl = normalizeAccountHostPublicHttpsUrl(host.signupUrl) ??
-      accountCreationServiceEndpoint(host);
-    const oauthAccountCreation = detected !== null;
+    const signupPage = hostSignupPage(host);
+    const oauthAccountCreation = isCreateAccountHostEligible(
+      host,
+      at,
+      detected ?? undefined,
+    );
+    const signupUrl = oauthAccountCreation
+      ? signupPage ?? accountCreationServiceEndpoint(host)
+      : signupPage;
     if (
       seen.has(host.host) || !signupUrl ||
       (signupStatus !== "open" && signupStatus !== "invite_required") ||
-      !signupStatuses.includes(signupStatus) ||
-      !oauthAccountCreation ||
-      !isCreateAccountHostEligible(host, at, detected ?? undefined)
+      !signupStatuses.includes(signupStatus)
     ) {
       return [];
     }
     seen.add(host.host);
     const recommended = preferred?.host === host.host;
+    const [avatarUrl = null, ...spareAvatarUrls] = hostPictures(host);
     return [
       {
         name: host.displayName,
@@ -108,7 +121,9 @@ export async function listCreateAccountHostOptions(
         href: signupUrl,
         description: host.description || `Create an account with ${host.host}.`,
         location: host.dataLocation ?? host.inferredLocation,
-        avatarUrl: host.avatarUrl,
+        avatarUrl,
+        spareAvatarUrls,
+        kind: hostCatalogEntry(host.host)?.kind,
         signupStatus,
         oauthAccountCreation,
         statusLabel: signupStatus === "open"
@@ -124,7 +139,32 @@ export async function listCreateAccountHostOptions(
   return sortCreateAccountHostOptions(choices, source);
 }
 
-/** Open signup first, then popularity within each signup group. */
+/** How to join one host, or null when there's nowhere to send people. */
+export async function createAccountOptionForHost(
+  host: string,
+): Promise<CreateAccountHostOption | null> {
+  const options = await listCreateAccountHostOptions({ query: host });
+  return options.find((option) => option.host === host) ?? null;
+}
+
+/**
+ * The sign-up page on the host's own site. Operators choose theirs when they
+ * claim a host. For the rest it's the one we found, never one that an
+ * unclaimed host's record supplied.
+ */
+export function hostSignupPage(
+  host: Pick<
+    AccountHost,
+    "host" | "signupStatus" | "signupUrl" | "source" | "verificationStatus"
+  >,
+): string | null {
+  if (host.signupStatus === "closed") return null;
+  return host.verificationStatus !== "observed" || host.source === "seeded"
+    ? normalizeAccountHostPublicHttpsUrl(host.signupUrl)
+    : hostCatalogEntry(host.host)?.signupUrl ?? null;
+}
+
+/** Open signup first, then hosts that say who they're for, then size. */
 export function sortCreateAccountHostOptions(
   choices: CreateAccountHostOption[],
   hosts: AccountHost[],
@@ -132,9 +172,13 @@ export function sortCreateAccountHostOptions(
   const accountCounts = new Map(
     hosts.map((host) => [host.host, host.observedAccountCount]),
   );
+  const ranks = new Map(
+    hosts.map((host) => [host.host, introducedHostRank(host)]),
+  );
   return [...choices].sort((a, b) =>
     Number(a.signupStatus === "invite_required") -
       Number(b.signupStatus === "invite_required") ||
+    (ranks.get(a.host) ?? 1) - (ranks.get(b.host) ?? 1) ||
     (accountCounts.get(b.host) ?? 0) - (accountCounts.get(a.host) ?? 0) ||
     a.host.localeCompare(b.host)
   );
@@ -156,7 +200,8 @@ export async function loadDirectoryCandidates(
     if (page * Math.max(1, result.pageSize) >= result.total) break;
   }
   return hosts.slice(0, 1000).filter((host) =>
-    isAccountCreationDiscoveryCandidate(host)
+    isAccountCreationDiscoveryCandidate(host) ||
+    (hostSignupPage(host) !== null && isAccountHostPubliclyListable(host))
   );
 }
 

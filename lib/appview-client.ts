@@ -142,7 +142,12 @@ export const appviewEarlyProxyMiddleware = define.middleware(async (ctx) => {
         },
       });
     }
-    console.error("[appview] early proxy failed:", err);
+    // The message can hold the whole address, with someone's handle in it.
+    console.error(
+      `[appview] early proxy failed ${ctx.url.pathname} ${
+        err instanceof Error ? err.name : typeof err
+      }`,
+    );
     return appviewEarlyProxyUnavailable(ctx.url.pathname);
   });
   if (proxied) {
@@ -158,9 +163,6 @@ export const appviewEarlyProxyMiddleware = define.middleware(async (ctx) => {
 export function shouldProxyAppviewBeforeSession(pathname: string): boolean {
   if (isEdgeOwnedOauthDocument(pathname)) return false;
   if (isEdgeRenderedPublicDirectory(pathname)) return false;
-  // Keep the retired shell route local so it can reliably redirect during a
-  // rolling AppView deploy. The canonical management page remains proxied.
-  if (pathname === "/account/products") return false;
   return pathname === "/hosts" || pathname.startsWith("/hosts/") ||
     pathname === "/account" || pathname.startsWith("/account/") ||
     pathname === "/admin" || pathname.startsWith("/admin/") ||
@@ -512,7 +514,7 @@ export async function proxyAppviewApiResponse(
 class AppviewProxyBodyTooLargeError extends Error {}
 
 function shouldBufferAppviewRequestBody(pathname: string): boolean {
-  return pathname === "/login/select" || pathname === "/oauth/switch";
+  return pathname === "/login/select";
 }
 
 async function appviewProxyRequestBody(

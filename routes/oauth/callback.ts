@@ -1,11 +1,9 @@
 /**
- * OAuth redirect target. Exchanges the authorization code for tokens,
- * persists the session, and bounces the user into the account/app dashboard.
+ * OAuth redirect target. Exchanges the authorization code for tokens and saves
+ * the account in this browser, so the login picker can offer it.
  *
- * Also appends the freshly-authenticated account to the per-device
- * `atmo_accounts` cookie so the AccountMenu switcher can offer
- * one-click sign-in for any account that has previously authorised
- * on this browser.
+ * People who came to run something are then logged in. People choosing an
+ * account for an app, or creating one to use in apps, aren't.
  */
 import { define } from "../../utils.ts";
 import { proxyAppviewApiResponse } from "../../lib/appview-client.ts";
@@ -38,6 +36,7 @@ import {
 import { observeAccountHost } from "../../lib/account-hosts.ts";
 import { microblogAccountIdentity } from "../../lib/microblog-account-identity.ts";
 import { isSafeRelativePath } from "../../lib/security.ts";
+import { logsInHere } from "../../lib/welcome.ts";
 import { readLoginRequest } from "../../lib/atmosphere-login.ts";
 import { createLoginSelectionIntent } from "../../lib/login-selection-intent.ts";
 import {
@@ -55,6 +54,7 @@ import {
   clearOAuthFlowBindingCookie,
   readOAuthFlowBindingCookie,
 } from "../../lib/oauth-flow-binding.ts";
+import { normalizeSignInHandleHint } from "../../lib/signin-handle.ts";
 
 const MAX_OAUTH_CALLBACK_QUERY_BYTES = 16_384;
 
@@ -77,7 +77,8 @@ export function oauthRetryLocation(context: OAuthRetryContext): string {
   });
   if (context.mode) retry.set("mode", context.mode);
   if (context.chooseAnotherAccount) retry.set("choose", "another");
-  if (context.handle) retry.set("handle", context.handle);
+  const handle = normalizeSignInHandleHint(context.handle ?? null);
+  if (handle) retry.set("handle", handle);
   if (context.intent) retry.set("intent", context.intent);
   if (context.action) retry.set("action", context.action);
   if (context.targetName) retry.set("name", context.targetName);
@@ -117,7 +118,6 @@ export function oauthCompletedFailureLocation(
     permission: "failed",
     capabilities: result.capabilities ?? ["identity"],
     intent: result.intent,
-    mode: result.mode,
     chooseAnotherAccount: true,
     action: result.action,
     targetName: result.targetName,
@@ -239,114 +239,7 @@ export const handler = define.handlers({
         browserBinding,
       );
       completedResult = result;
-      await observeAccountHost(result.pdsUrl).catch(() => {});
-
-      /** Append to the per-device remembered list so the next visit
-       *  can offer this account in the switcher even if the active
-       *  session cookie has been cleared. */
-      const remembered = await readRememberedAccountsFromHeader(
-        ctx.req.headers.get("cookie"),
-      );
-      const rememberedCookies = await addRememberedAccountCookies(remembered, {
-        did: result.did,
-        handle: result.handle,
-        pdsUrl: result.pdsUrl,
-      });
-
-      const [bskyProfile, existingAppUser] = await Promise
-        .all([
-          getBskyProfile(result.pdsUrl, result.did).catch(() => null),
-          getAppUser(result.did).catch(() => null),
-        ]);
-
-      /**
-       * Auto-classify newly signed-in DIDs based on the sign-in intent
-       * carried through the OAuth flow:
-       *  - `intent === "project"` (clicked "Register an app")
-       *      → mark as project, take them to the project dashboard.
-       *  - `intent === "user"` or unset (header sign-in, review CTAs)
-       *      → mark as user in the local account cache and use the account's
-       *        microblog profile for its display identity.
-       *
-       * If the DID already has a type (re-sign-in or upgrade flows),
-       * the intent is ignored and the existing classification stands.
-       */
-      let accountType: AccountType | null = existingAppUser?.accountType ??
-        await getEffectiveAccountType(result.did).catch(() => null);
-      if (accountType == null) {
-        accountType = result.intent === "project" ? "project" : "user";
-      }
-      const identityProfile = microblogAccountIdentity(bskyProfile);
-
-      if (!existingAppUser) {
-        await setAppUserType({
-          did: result.did,
-          handle: result.handle,
-          displayName: identityProfile?.displayName ?? null,
-          bio: identityProfile?.bio ?? null,
-          avatarCid: identityProfile?.avatarCid ?? null,
-          avatarMime: identityProfile?.avatarMime ?? null,
-          accountType,
-        }).catch(() => {});
-      } else {
-        await updateAppUserProfile({
-          did: result.did,
-          handle: result.handle,
-          ...identityProfile,
-        }).catch(() => {});
-      }
-      const returnTo = isSafeRelativePath(result.returnTo)
-        ? result.returnTo
-        : null;
-      const defaultLanding = accountType === "project"
-        ? "/account/developer/apps"
-        : "/account";
-      let destination = returnTo ?? defaultLanding;
-      if (result.continuation === "login_selection" && returnTo) {
-        try {
-          const requestUrl = new URL(returnTo, ctx.url.origin);
-          const request = readLoginRequest(requestUrl);
-          const selection = await createLoginSelectionIntent(
-            request,
-            result.did,
-          );
-          destination = `/login/select?selection=${
-            encodeURIComponent(selection)
-          }`;
-        } catch {
-          // Preserve the picker request if its one-click continuation expired.
-        }
-      }
-      if (!result.authorizationSufficient || result.scopeConflict) {
-        destination = oauthRetryLocation({
-          next: destination,
-          handle: result.handle,
-          permission: result.scopeConflict ? "concurrent" : "partial",
-          capabilities: result.capabilities ?? ["identity"],
-          intent: result.intent,
-          mode: result.mode,
-          chooseAnotherAccount: result.chooseAnotherAccount,
-          action: result.action,
-          targetName: result.targetName,
-        });
-      }
-      // Mint the replacement before revoking the old app session. Deliver it
-      // only after the old SID has been durably removed.
-      const sessionCookie = buildSessionCookie(
-        await createSession({ did: result.did, handle: result.handle }),
-      );
-      await destroySession(ctx.req);
-      const headers = new Headers({
-        location: destination,
-        "cache-control": "no-store",
-      });
-      headers.append("set-cookie", sessionCookie);
-      for (const cookie of rememberedCookies) {
-        headers.append("set-cookie", cookie);
-      }
-      const clearBinding = clearOAuthFlowBindingCookie(state);
-      if (clearBinding) headers.append("set-cookie", clearBinding);
-      return new Response(null, { status: 303, headers });
+      return await finishCallback(result, ctx.req, state);
     } catch {
       console.error("[oauth] callback failed");
       if (completedResult) {
@@ -386,6 +279,120 @@ export const handler = define.handlers({
     }
   },
 });
+
+/** What finishing touches. Tests hand in their own. */
+const LIVE = {
+  observeAccountHost,
+  getBskyProfile,
+  getAppUser,
+  getEffectiveAccountType,
+  setAppUserType,
+  updateAppUserProfile,
+  createLoginSelectionIntent,
+  createSession,
+  destroySession,
+};
+
+/** The host has vouched for someone. Save the account in their browser, log
+ * them in if that's what they came for, and send them on. */
+export async function finishCallback(
+  result: CallbackResult,
+  req: Request,
+  state: string,
+  via: typeof LIVE = LIVE,
+): Promise<Response> {
+  // First, so logging out on another device can't take the permission the host
+  // has just given this one.
+  const staysLoggedIn = logsInHere(result);
+  const session = staysLoggedIn
+    ? await via.createSession({ did: result.did, handle: result.handle })
+    : null;
+  await via.observeAccountHost(result.pdsUrl).catch(() => {});
+
+  const bskyProfile = await via.getBskyProfile(result.pdsUrl, result.did)
+    .catch(() => null);
+  const identityProfile = microblogAccountIdentity(bskyProfile);
+  const remembered = await readRememberedAccountsFromHeader(
+    req.headers.get("cookie"),
+  );
+  const headers = new Headers({ "cache-control": "no-store" });
+  for (
+    const cookie of await addRememberedAccountCookies(remembered, {
+      did: result.did,
+      handle: result.handle,
+      pdsUrl: result.pdsUrl,
+      avatarCid: identityProfile.avatarCid,
+    })
+  ) headers.append("set-cookie", cookie);
+  const clearBinding = clearOAuthFlowBindingCookie(state);
+  if (clearBinding) headers.append("set-cookie", clearBinding);
+
+  let accountType: AccountType | null = null;
+  if (staysLoggedIn) {
+    /**
+     * People who run an app are marked as a project the first time they
+     * log in with that purpose. After that their type never changes here.
+     */
+    const existingAppUser = await via.getAppUser(result.did).catch(() => null);
+    accountType = existingAppUser?.accountType ??
+      await via.getEffectiveAccountType(result.did).catch(() => null) ??
+      (result.intent === "project" ? "project" : "user");
+    if (!existingAppUser) {
+      await via.setAppUserType({
+        did: result.did,
+        handle: result.handle,
+        displayName: identityProfile.displayName,
+        bio: identityProfile.bio,
+        avatarCid: identityProfile.avatarCid,
+        avatarMime: identityProfile.avatarMime,
+        accountType,
+      }).catch(() => {});
+    } else {
+      await via.updateAppUserProfile({
+        did: result.did,
+        handle: result.handle,
+        ...identityProfile,
+      }).catch(() => {});
+    }
+  }
+  const returnTo = isSafeRelativePath(result.returnTo) ? result.returnTo : null;
+  const defaultLanding = accountType === "project"
+    ? "/account/developer/apps"
+    : "/account";
+  let destination = returnTo ?? defaultLanding;
+  if (result.continuation === "login_selection" && returnTo) {
+    try {
+      const requestUrl = new URL(returnTo, "https://atmosphere.invalid");
+      const request = readLoginRequest(requestUrl);
+      const selection = await via.createLoginSelectionIntent(
+        request,
+        result.did,
+      );
+      destination = `/login/select?selection=${encodeURIComponent(selection)}`;
+    } catch {
+      // Preserve the picker request if its one-click continuation expired.
+    }
+  }
+  if (!result.authorizationSufficient || result.scopeConflict) {
+    destination = oauthRetryLocation({
+      next: destination,
+      handle: result.handle,
+      permission: result.scopeConflict ? "concurrent" : "partial",
+      capabilities: result.capabilities ?? ["identity"],
+      intent: result.intent,
+      chooseAnotherAccount: result.chooseAnotherAccount,
+      action: result.action,
+      targetName: result.targetName,
+    });
+  }
+  headers.set("location", destination);
+  if (session) {
+    // Deliver the new login only after the old one has been durably removed.
+    await via.destroySession(req);
+    headers.append("set-cookie", buildSessionCookie(session));
+  }
+  return new Response(null, { status: 303, headers });
+}
 
 export function oauthCancellationRedirect(
   cancelled: CancelledOAuthFlow,
@@ -430,7 +437,8 @@ export function oauthCancellationRedirect(
   retry.set("action", action);
   if (cancelled.intent) retry.set("intent", cancelled.intent);
   if (cancelled.targetName) retry.set("name", cancelled.targetName);
-  if (cancelled.handle) retry.set("handle", cancelled.handle);
+  const handle = normalizeSignInHandleHint(cancelled.handle ?? null);
+  if (handle) retry.set("handle", handle);
   return `/signin?${retry}`;
 }
 

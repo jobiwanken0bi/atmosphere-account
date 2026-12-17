@@ -30,7 +30,7 @@ function AppProfile() {
         <Photo scene="portrait" />
         <span>{handle}</span>
       </div>
-      <div class="butterfly-tile">
+      <div class="butterfly-tile shine">
         <BlueskyIcon />
       </div>
       <span class="heart-count">
@@ -57,7 +57,7 @@ function SharedHost() {
       <Photo scene="portrait" />
       <Photo scene="dog" />
       <img
-        src={asset("/assets/host-cloud.webp")}
+        src={asset("/assets/host-cloud.avif")}
         width="384"
         height="248"
         alt=""
@@ -69,16 +69,18 @@ function SharedHost() {
 }
 
 function HomeServer() {
+  const { note } = useT().providers.selfHost;
   return (
     <div class="home-server" data-sticker="repeat">
       <img
-        src={asset("/assets/host-server.webp")}
+        src={asset("/assets/host-server.avif")}
         width="384"
         height="288"
         alt=""
         loading="lazy"
         decoding="async"
       />
+      <span class="server-note">{note}</span>
       <div class="server-terminal">
         <i class="window-lights" />
         <svg
@@ -114,6 +116,8 @@ export default function BlueskySection() {
 
   return (
     <section class="section providers" id="account-hosts">
+      <Trinket name="neighborhood" />
+      <Trinket name="nice" />
       <div class="container">
         <div class="provider-welcome">
           <div>
@@ -156,6 +160,12 @@ export default function BlueskySection() {
         </div>
 
         <div class="host-handle-explainer glass" id="handle-preview">
+          {/* Moving day. */}
+          <div class="road" aria-hidden="true">
+            <div class="drive">
+              <Trinket name="moving-truck" />
+            </div>
+          </div>
           <div class="host-handle-explainer-copy">
             <p class="text-eyebrow">{handleExplainer.eyebrow}</p>
             <p class="text-body-sm">{handleExplainer.body}</p>
@@ -170,7 +180,7 @@ export default function BlueskySection() {
         <div class="home-section-cta-row">
           <a
             href="/hosts"
-            class="explore-cta-primary home-section-cta-button"
+            class="gel home-section-cta-button"
           >
             {t.providers.exploreHosts}
             <svg

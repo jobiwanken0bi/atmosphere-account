@@ -1,7 +1,4 @@
 import { useSignal } from "@preact/signals";
-import ManagementActionIcon, {
-  type ManagementActionIconName,
-} from "../components/ManagementActionIcon.tsx";
 import type { OAuthAction } from "../lib/oauth-action.ts";
 import type { OAuthCapability } from "../lib/oauth-scopes.ts";
 import ContextualSignInDialog from "./ContextualSignInDialog.tsx";
@@ -16,9 +13,6 @@ interface Props {
   body: string;
   label: string;
   className: string;
-  leadingPlus?: boolean;
-  trailingArrow?: boolean;
-  leadingIcon?: ManagementActionIconName;
   intent?: "user" | "project";
   rememberedAccounts?: Array<{ did: string; handle: string }>;
   initialHandle?: string;
@@ -53,9 +47,6 @@ export default function ContextualSignInLink(
     body,
     label,
     className,
-    leadingPlus = false,
-    trailingArrow = false,
-    leadingIcon,
     intent,
     rememberedAccounts = [],
     initialHandle,
@@ -75,14 +66,7 @@ export default function ContextualSignInLink(
           open.value = true;
         }}
       >
-        {leadingIcon && <ManagementActionIcon name={leadingIcon} />}
-        {leadingPlus && (
-          <span class="directory-register-button-icon" aria-hidden="true">
-            +
-          </span>
-        )}
         <span>{label}</span>
-        {trailingArrow && <span aria-hidden="true">→</span>}
       </a>
       {open.value && (
         <ContextualSignInDialog
