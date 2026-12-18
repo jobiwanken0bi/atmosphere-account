@@ -36,7 +36,9 @@ Deno.test("review and report dialogs share one branded account-creation path", (
       html,
       'class="screen signin-modal-card"',
     );
+    assertStringIncludes(html, '<div class="window-bar"><button');
     assertStringIncludes(html, "auth-dialog-close");
+    assertStringIncludes(html, '<div class="screen-body"><h2');
     assertStringIncludes(html, 'class="auth-brand-title"');
     assertStringIncludes(html, 'src="/union.svg');
     assertStringIncludes(html, 'aria-label="Close login"');
@@ -98,18 +100,16 @@ Deno.test("review login explains the action while keeping the shared product hea
 });
 
 Deno.test("the dialog's close button is easy to hit and its suggestions aren't cut off", async () => {
-  const css = await Deno.readTextFile(
-    new URL("../static/assets/kit.css", import.meta.url),
-  );
-  // The button looks 2.1rem tall; the space around it answers too.
-  const button = css.match(/\.screen-bar > \.gel \{([^}]+)\}/)?.[1] ?? "";
-  const reach = css.match(/\.screen-bar > \.gel::after \{([^}]+)\}/)?.[1] ?? "";
-  const height = Number(button.match(/min-height: ([\d.]+)rem/)?.[1]);
-  const extra = Number(reach.match(/inset: -([\d.]+)rem/)?.[1]);
-  assertEquals((height + 2 * extra) * 16 >= 44, true);
   const screens = await Deno.readTextFile(
     new URL("../static/assets/screens.css", import.meta.url),
   );
+  // The space around the small glossy button answers a tap too.
+  const button = screens.match(/\.window-bar > \.gel \{([^}]+)\}/)?.[1] ?? "";
+  const reach = screens.match(/\.window-bar > \.gel::after \{([^}]+)\}/)?.[1] ??
+    "";
+  const height = Number(button.match(/min-height: ([\d.]+)rem/)?.[1]);
+  const extra = Number(reach.match(/inset: -([\d.]+)rem/)?.[1]);
+  assertEquals((height + 2 * extra) * 16 >= 44, true);
   const backdrop = screens.match(/\n\.modal-backdrop \{([^}]+)\}/)?.[1] ?? "";
   const card = screens.match(/\n\.signin-modal-card \{([^}]+)\}/)?.[1] ?? "";
   assertStringIncludes(backdrop, "overflow-y: auto");

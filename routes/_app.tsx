@@ -1,5 +1,8 @@
 import { define } from "../utils.ts";
 import { asset } from "fresh/runtime";
+import { IS_STAGING, siteOrigin } from "../lib/env.ts";
+import { previewId, staticPreview } from "../lib/social-previews.ts";
+import { SKY_PHOTO } from "../components/Sky.tsx";
 import { getMessages, I18nProvider, localeDirection } from "../i18n/mod.ts";
 
 /**
@@ -29,16 +32,6 @@ const FONT_FACES =
   `@font-face{font-family:'DM Sans';font-style:normal;font-weight:100 1000;font-display:swap;src:url('${DM_SANS}') format('woff2')}` +
   standIn("100 560", "local('Arial'),local('Roboto')", 105) +
   standIn("561 1000", "local('Arial Bold'),local('Roboto Bold')", 101);
-
-/** Open Graph / social crawlers prefer absolute image URLs. Set FRESH_PUBLIC_SITE_URL on the web service (e.g. https://atmosphereaccount.com). */
-function socialImageUrl(path: string): string {
-  // Already absolute — return as-is so callers that pass a full URL
-  // (e.g. pageMeta.imageUrl built with ctx.url.origin) don't get double-prefixed.
-  if (path.startsWith("http://") || path.startsWith("https://")) return path;
-  const base = Deno.env.get("FRESH_PUBLIC_SITE_URL")?.replace(/\/$/, "");
-  if (base) return `${base}${path.startsWith("/") ? path : `/${path}`}`;
-  return path;
-}
 
 /** What the slate bar says, for the browser's tab. Pages people share set their
  * own title instead. */
@@ -100,37 +93,23 @@ export default define.page(function App(ctx) {
     url.pathname.startsWith("/signin") ||
     url.pathname.startsWith("/login") ||
     url.pathname.startsWith("/users");
-  const socialImagePath = url.pathname.startsWith("/docs") ||
-      url.pathname.startsWith("/developer-resources")
-    ? "/og-developer.png"
-    : url.pathname.startsWith("/hosts")
-    ? "/og-hosts.png"
-    : "/og-hero.png";
-  const defaultSocialImageAlt = url.pathname.startsWith("/docs") ||
-      url.pathname.startsWith("/developer-resources")
-    ? "Atmosphere developer resources: tools to make the Atmosphere easier to understand."
-    : url.pathname.startsWith("/hosts")
-    ? "Atmosphere account hosts: where your account lives."
-    : t.meta.ogImageAlt;
-  /**
-   * Per-page OG overrides set by route handlers via `ctx.state.pageMeta`.
-   * Used by project pages so the project's banner becomes the share-card
-   * image (instead of the generic `/og-explore.png`) and the title /
-   * description match the project. We still fall back to the site-wide
-   * defaults for any field a page doesn't override.
-   */
   const pageMeta = state.pageMeta ?? {};
   const name = screenName(url);
+  const key = pageMeta.preview ?? previewId(url);
+  const preview = staticPreview(key);
+  const socialTitle = pageMeta.title ??
+    (key === "home" ? t.meta.ogTitle : `${preview.label} — Atmosphere Account`);
   const pageTitle = pageMeta.title ??
     (name ? `${name} — Atmosphere Account` : t.meta.title);
   const pageDescription = pageMeta.description ?? t.meta.description;
   const pageOgType = pageMeta.ogType ?? "website";
-  const pageOgImage = pageMeta.imageUrl
-    ? socialImageUrl(pageMeta.imageUrl)
-    : socialImageUrl(asset(socialImagePath));
+  // Crawlers need absolute URLs. Keep explicit public host cards intact.
+  const pageOgImage =
+    new URL(pageMeta.imageUrl ?? asset(preview.path), siteOrigin()).href;
   const pageOgImageType = pageMeta.imageType ??
-    (pageMeta.imageUrl ? "image/jpeg" : "image/png");
-  const pageOgImageAlt = pageMeta.imageAlt ?? defaultSocialImageAlt;
+    (pageMeta.imageUrl ? "image/jpeg" : preview.type);
+  const pageOgImageAlt = pageMeta.imageAlt ??
+    (key === "home" ? t.meta.ogImageAlt : preview.alt);
   const pageOgImageWidth = pageMeta.imageWidth ?? 1200;
   const pageOgImageHeight = pageMeta.imageHeight ?? 630;
   return (
@@ -138,6 +117,7 @@ export default define.page(function App(ctx) {
       <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        {IS_STAGING && <meta name="robots" content="noindex, nofollow" />}
         {
           /* Light-only design: opt out of browser auto-dark so the sky gradient
             and native controls don't get force-darkened on dark-mode devices. */
@@ -145,7 +125,7 @@ export default define.page(function App(ctx) {
         <meta name="color-scheme" content="light" />
         <title>{pageTitle}</title>
         <meta name="description" content={pageDescription} />
-        <meta property="og:title" content={pageMeta.title ?? t.meta.ogTitle} />
+        <meta property="og:title" content={socialTitle} />
         <meta
           property="og:description"
           content={pageMeta.description ?? t.meta.ogDescription}
@@ -166,7 +146,7 @@ export default define.page(function App(ctx) {
         )}
         <meta
           name="twitter:title"
-          content={pageMeta.title ?? t.meta.ogTitle}
+          content={socialTitle}
         />
         <meta
           name="twitter:description"
@@ -183,6 +163,7 @@ export default define.page(function App(ctx) {
         <meta property="og:image:alt" content={pageOgImageAlt} />
         <meta name="twitter:card" content="summary_large_image" />
         <meta name="twitter:image" content={pageOgImage} />
+        <meta name="twitter:image:alt" content={pageOgImageAlt} />
         <link rel="icon" href={asset("/favicon.ico")} sizes="any" />
         <link rel="icon" type="image/svg+xml" href={asset("/union.svg")} />
         <link rel="apple-touch-icon" href={asset("/union.svg")} />
@@ -193,7 +174,8 @@ export default define.page(function App(ctx) {
           href={DM_SANS}
           crossOrigin="anonymous"
         />
-        <style>{FONT_FACES}</style>
+        {/* Share the hero's cache key with every piece of sky trim. */}
+        <style>{FONT_FACES}{`:root{--sky-photo:url('${SKY_PHOTO}')}`}</style>
         <link rel="stylesheet" href={asset("/styles.css")} />
         <link rel="stylesheet" href={asset("/assets/kit.css")} />
         <link

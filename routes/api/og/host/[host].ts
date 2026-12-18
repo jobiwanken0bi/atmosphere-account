@@ -4,6 +4,7 @@ import {
   getHostDetailFromAppview,
 } from "../../../../lib/appview-client.ts";
 import {
+  HOST_SOCIAL_CARD_VERSION,
   loadAtmosphereHandleIconDataUrl,
   renderHostSocialCardPng,
 } from "../../../../lib/host-social-card.ts";
@@ -16,6 +17,8 @@ import { withRateLimit } from "../../../../lib/rate-limit.ts";
 import { isPrivateNetworkUrl } from "../../../../lib/security.ts";
 import { assertPublicDnsHostname } from "../../../../lib/identity.ts";
 import { hostDirectoryDomain } from "../../../../lib/host-friendly.ts";
+import { bundledHostMark } from "../../../../lib/host-marks.ts";
+import { hostPictures } from "../../../../lib/host-pictures.ts";
 import { squarePng } from "../../../../lib/image-processing.ts";
 
 const MAX_AVATAR_BYTES = 2_000_000;
@@ -33,9 +36,7 @@ export const handler = define.handlers({
     if (!host) return new Response("not found", { status: 404 });
 
     const [avatarDataUrl, handleIconDataUrl] = await Promise.all([
-      host.avatarUrl
-        ? loadAvatarDataUrl(host.avatarUrl, ctx.url.origin).catch(() => null)
-        : null,
+      previewAvatar(host, ctx.url.origin).catch(() => null),
       loadAtmosphereHandleIconDataUrl(),
     ]);
     const png = await renderHostSocialCardPng({
@@ -57,11 +58,29 @@ export const handler = define.handlers({
         "x-content-type-options": "nosniff",
         "access-control-allow-origin": "*",
         "cross-origin-resource-policy": "cross-origin",
-        etag: `"host-${host.updatedAt}"`,
+        etag: `"host-${HOST_SOCIAL_CARD_VERSION}-${host.updatedAt}"`,
       },
     });
   }),
 });
+
+// Use the directory's first choice without requesting our own static files
+// over HTTP. Only file names from the bundled map may touch the filesystem.
+async function previewAvatar(
+  host: Parameters<typeof hostPictures>[0],
+  origin: string,
+) {
+  const bundled = bundledHostMark(host.host);
+  const [source] = hostPictures(host);
+  if (source && source !== `/atmosphere-app-icons/${bundled}`) {
+    const avatar = await loadAvatarDataUrl(source, origin).catch(() => null);
+    if (avatar) return avatar;
+  }
+  if (!bundled) return null;
+  const bytes = await Deno.readFile(`static/atmosphere-app-icons/${bundled}`);
+  const png = await squarePng(bytes, 280);
+  return `data:image/png;base64,${png.toBase64()}`;
+}
 
 async function loadAvatarDataUrl(
   source: string,

@@ -30,7 +30,7 @@ if (rows && "showPopover" in wheel) {
   // Once it stops, whatever is under the glass is the answer. Safari has no
   // scrollend event in older versions, so wait for the scrolling to go quiet.
   const settle = () => {
-    if (drag) return;
+    if (drag || !wheel.matches(":popover-open")) return;
     // A slow phone can pause partway through a turn.
     if (goal !== null && Math.abs(rows.scrollTop - goal) > 1) return;
     goal = null;
@@ -38,9 +38,22 @@ if (rows && "showPopover" in wheel) {
     choose(nearest(rows.scrollTop));
   };
   rows.addEventListener("scroll", () => {
+    if (!wheel.matches(":popover-open")) return;
     clearTimeout(settling);
     settling = setTimeout(settle, 120);
   }, { passive: true });
+  // Commit a manual spin while the rows still have height. A click or key
+  // already chose its target, even if the wheel is still rolling to it.
+  wheel.addEventListener("beforetoggle", ({ newState }) => {
+    if (newState !== "closed") return;
+    clearTimeout(settling);
+    if (goal === null && rowHeight()) {
+      choices[nearest(rows.scrollTop)].checked = true;
+    }
+    goal = null;
+    drag = null;
+    rows.classList.remove("is-turning");
+  });
   // A finger on the wheel wins over a turn that's still finishing.
   for (const touch of ["wheel", "touchstart"]) {
     rows.addEventListener(touch, () => goal = null, { passive: true });
@@ -50,9 +63,23 @@ if (rows && "showPopover" in wheel) {
     ({ target }) => roll(choices.indexOf(target)),
   );
   rows.addEventListener("keydown", (event) => {
-    if (event.key !== "Enter") return;
+    if (event.key === "Enter") {
+      event.preventDefault();
+      wheel.hidePopover();
+      return;
+    }
+    // Some browsers stop at the first and last radio. Complete the turn
+    // before Enter can close the wheel, leaving normal navigation native.
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
+      return;
+    }
+    const up = event.key === "ArrowUp" && event.target === choices[0];
+    const down = event.key === "ArrowDown" && event.target === choices.at(-1);
+    if (!up && !down) return;
     event.preventDefault();
-    wheel.hidePopover();
+    const index = up ? choices.length - 1 : 0;
+    choose(index);
+    roll(index, "instant");
   });
 
   wheel.addEventListener("toggle", ({ newState }) => {

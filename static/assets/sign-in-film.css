@@ -204,6 +204,14 @@
 @media (prefers-reduced-motion: no-preference) {
   .film-preview .film-phone {
     transition: transform 0.38s var(--settle);
+    animation: film-ring 12s ease-in-out 1.3s infinite;
+  }
+  /* Settle before the zoom measures the phone. Restart with a quiet
+     interval when the preview comes back into view. */
+  .is-still .film-preview .film-phone,
+  .film-preview:is(.is-away, :hover, :focus, :active) .film-phone,
+  .signin-film:has(.film-theatre[open]) .film-preview .film-phone {
+    animation: none;
   }
   .film-preview:is(:focus-visible, :hover) .film-phone {
     transform: rotate(-3deg) scale(1.065);
@@ -213,6 +221,30 @@
   }
   .film-theatre.closing::backdrop {
     animation: film-dim 0.29s reverse both;
+  }
+}
+/* Two short vibrations. The earpiece travels farther than the base.
+   Keep the preview's tilt and hover transform independent of the ring. */
+@keyframes film-ring {
+  0%, 4%, 5.5%, 9.5%, 100% {
+    translate: none;
+    rotate: none;
+  }
+  0.5%, 1.5%, 2.5%, 6%, 7%, 8% {
+    translate: 1.6% -0.9%;
+    rotate: 2.3deg;
+  }
+  1%, 2%, 6.5%, 7.5% {
+    translate: -1.6% -0.5%;
+    rotate: -2.3deg;
+  }
+  3%, 8.5% {
+    translate: -1% -0.3%;
+    rotate: -1.4deg;
+  }
+  3.5%, 9% {
+    translate: 0.45% 0;
+    rotate: 0.6deg;
   }
 }
 @keyframes film-dim {

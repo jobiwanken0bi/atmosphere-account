@@ -4,6 +4,7 @@ import { WELCOME_PATH } from "../lib/welcome.ts";
 import Nav from "../components/Nav.tsx";
 import { EditSavedAccounts } from "../components/SavedAccounts.tsx";
 import Sky from "../components/Sky.tsx";
+import { WindowBack, WindowBar } from "../components/SkyFrame.tsx";
 import Footer from "../components/Footer.tsx";
 import SignInForm, {
   type CreateAccountHostOption,
@@ -410,27 +411,19 @@ export function SignInPageContent(
             data-signin-page-copy="true"
             data-initial-mode={mode}
           >
-            <div class="screen-bar">
-              {backNavigation && (
-                <a
+            <WindowBar
+              navigation={backNavigation && (
+                <WindowBack
                   href={backNavigation.href}
-                  class="back"
-                  aria-label={backNavigation.label}
-                >
-                  {SHORT_BACK_LABELS[backNavigation.label] ?? "Back"}
-                </a>
+                  label={backNavigation.label}
+                  text={SHORT_BACK_LABELS[backNavigation.label] ?? "Back"}
+                />
               )}
-              {signedInUser
-                ? (
-                  <span class="screen-title" aria-hidden="true">
-                    Permission
-                  </span>
-                )
-                : <h1>{createMode ? "Create Account" : "Login"}</h1>}
+            >
               {showsSavedAccounts && <EditSavedAccounts editing={editing} />}
               {createMode && next !== WELCOME_PATH && (
                 <a
-                  class="gel gel-slate gel-sm"
+                  class="gel gel-silver gel-sm"
                   href={existingAccountHref({
                     returnTo: next,
                     intent,
@@ -444,8 +437,11 @@ export function SignInPageContent(
                   Login
                 </a>
               )}
-            </div>
+            </WindowBar>
             <div class="screen-body">
+              {!signedInUser && (
+                <h1>{createMode ? "Create Account" : "Login"}</h1>
+              )}
               {signedInUser
                 ? (
                   <header class="screen-hero">

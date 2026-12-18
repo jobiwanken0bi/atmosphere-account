@@ -58,6 +58,49 @@ Deno.test("app shell uses page-specific preview titles and descriptions", () => 
   assertIncludes(html, 'property="og:image:type" content="image/png"');
 });
 
+Deno.test("link previews are absolute, consistent and independent of personal state", () => {
+  const html = renderAppShell(
+    "/signin?mode=create&client_id=private.example",
+    true,
+    true,
+  );
+  const url = html.match(/property="og:image" content="([^"]+)"/)![1];
+  assertEquals(new URL(url).pathname, "/og/create.jpg");
+  assertIncludes(url, "?__frsh_c=");
+  assertIncludes(html, `name="twitter:image" content="${url}"`);
+  assertIncludes(
+    html,
+    'name="twitter:image:alt" content="Atmosphere — Create an account"',
+  );
+  assertIncludes(html, 'property="og:image:type" content="image/jpeg"');
+  assertOmits(html, "private.example");
+  assertOmits(html, "remembered.example");
+  assertIncludes(renderAppShell("/signin"), "/og/signin.jpg");
+  assertIncludes(
+    renderAppShell("/missing", false, false, { preview: "not-found" }),
+    "/og/not-found.jpg",
+  );
+});
+
+Deno.test("host overrides and individual docs titles survive the shared layouts", () => {
+  const host = "https://atmosphereaccount.com/api/og/host/test.example?v=3";
+  const html = renderAppShell("/hosts/test.example", false, false, {
+    imageUrl: host,
+    imageType: "image/png",
+    imageAlt: "Example Host",
+  });
+  assertIncludes(html, `property="og:image" content="${host}"`);
+  assertIncludes(html, 'name="twitter:image:alt" content="Example Host"');
+  assertOmits(html, "og-hosts.png");
+  const docs = renderAppShell("/docs/sdk-reference", false, false, {
+    title: "SDK reference",
+    description: "Use the SDK.",
+  });
+  assertIncludes(docs, "/og-developer.png?");
+  assertIncludes(docs, 'property="og:title" content="SDK reference"');
+  assertIncludes(docs, 'name="twitter:description" content="Use the SDK."');
+});
+
 Deno.test("app shell emits a Standard.site document verification backlink", () => {
   const uri = "at://did:plc:product/site.standard.document/3m4standardxx";
   const html = renderAppShell(

@@ -342,6 +342,7 @@
 /* Plain paper: nothing to play with, everything easy to read. */
 .paper {
   max-width: 50rem;
+  overflow-wrap: anywhere;
   margin-inline: auto;
   padding: clamp(1.4rem, 5vw, 3.6rem);
   border: 1px solid #b6c3d4;
@@ -413,6 +414,11 @@
   }
 }
 @media (max-width: 1120px) {
+  .docs-toc-links a {
+    display: flex;
+    align-items: center;
+    min-height: 2.75rem;
+  }
   .docs-content-grid {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -440,6 +446,11 @@
 }
 /* On a phone the index is a row you swipe. */
 @media (max-width: 860px) {
+  .docs-sidebar-home {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+  }
   .docs-shell {
     grid-template-columns: minmax(0, 1fr);
   }

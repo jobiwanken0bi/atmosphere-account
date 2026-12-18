@@ -40,7 +40,8 @@ export default function Footer({ variant = "default" }: FooterProps = {}) {
     </nav>
   );
   const backToTop = (
-    <a href="#page-top" class="back-to-top mt-4">
+    <a href="#page-top" class="gel gel-silver gel-sm back-to-top mt-4">
+      {t.footer.backToTop}
       <svg
         width="18"
         height="18"
@@ -52,9 +53,8 @@ export default function Footer({ variant = "default" }: FooterProps = {}) {
         stroke-linejoin="round"
         aria-hidden="true"
       >
-        <path d="M18 15l-6-6-6 6" />
+        <path d="M12 20V4M5 11l7-7 7 7" />
       </svg>
-      {t.footer.backToTop}
     </a>
   );
 

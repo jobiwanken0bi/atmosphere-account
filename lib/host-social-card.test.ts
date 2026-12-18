@@ -2,6 +2,7 @@ import {
   buildHostSocialCardSvg,
   buildHostSocialPageMeta,
   loadHostSocialFont,
+  renderHostSocialCardPng,
 } from "./host-social-card.ts";
 
 function assertIncludes(value: string, expected: string): void {
@@ -56,11 +57,24 @@ Deno.test("host page metadata uses the generated card and agreed preview text", 
   }
   if (
     meta.imageUrl !==
-      "https://atmosphereaccount.com/api/og/host/pds.example.social?v=2"
+      "https://atmosphereaccount.com/api/og/host/pds.example.social?v=3"
   ) {
     throw new Error(`Unexpected image URL: ${meta.imageUrl}`);
   }
   if (meta.imageType !== "image/png") throw new Error("Unexpected image type");
+});
+
+Deno.test("a long host name breaks on a domain boundary and renders with the shared frame", async () => {
+  const domain = "users.unusuals.worldofchampionsnetwork.com.ng";
+  const input = { name: domain, domain };
+  const svg = buildHostSocialCardSvg(input);
+  assertIncludes(svg, ">users.unusuals.</text>");
+  assertIncludes(svg, ">worldofchampionsnetwork.com.ng</text>");
+  const png = await renderHostSocialCardPng(input);
+  const data = new DataView(png.buffer, png.byteOffset, png.byteLength);
+  if (data.getUint32(16) !== 1200 || data.getUint32(20) !== 630) {
+    throw new Error("Unexpected dimensions for a host preview");
+  }
 });
 
 Deno.test("production host cards render text as portable vector paths", async () => {

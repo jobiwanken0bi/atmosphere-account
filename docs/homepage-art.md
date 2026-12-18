@@ -71,6 +71,7 @@ globe. The anime close-up is an original drawing, not a clip from a show.
 | `trinkets/eight-ball.avif`   | A fortune-telling ball that answers yes, no or lol  |
 | `trinkets/gamepad.avif`      | A clear purple game controller                      |
 | `trinkets/glitter.webp`      | A glitter heart, like an old profile graphic        |
+| `trinkets/multipail.webp`    | A blue MultiPail catches a heart and spins around   |
 | `trinkets/omg-no.webp`       | An old pop-up and a cursor that changes its mind    |
 | `trinkets/pointer.webp`      | A tapping pixel hand                                |
 | `trinkets/smiley.avif`       | A glossy smiley that looks around and winks         |
@@ -79,8 +80,13 @@ globe. The anime close-up is an original drawing, not a clip from a show.
 | `trinkets/walk-dog.webp`     | The dog from the photos, walking                    |
 | `trinkets/walk-friend.webp`  | The friend with the orange headphones, walking      |
 
-The bubble (`bubble-film.avif`, `bubble-glass.avif`, `bubble-shine.avif` and
-`bubble-pop.webp`) is rendered from code, like the other glossy objects. It’s a
-hollow glass ball, ray traced. The little Earth (`earth.avif`) for “Everyone” is
-drawn the same way. The gold “not for sale” tag is an original addition to the
-winged heart.
+The pixel bucket beside the surf photo is an original 3D render based on the
+[MultiPail product photos](https://paintlifesupply.com/products/multipail-paint-bucket).
+
+The soap bubble uses thin-film interference to color its edge. The photo, people
+and apps sit between the far reflection (`bubble-glass.avif`) and the near one
+(`bubble-shine.avif`). A rotating layer (`bubble-film.avif`) adds a slow swirl
+of color. When the bubble pops, the opening travels through all three layers and
+the droplets reuse the two reflections. The little Earth (`earth.avif`) for
+“Everyone” is also rendered in 3D. The gold “not for sale” tag is an original
+addition to the winged heart.

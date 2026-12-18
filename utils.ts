@@ -3,6 +3,7 @@ import type { Locale } from "./i18n/locales.ts";
 import type { RememberedAccount } from "./lib/remembered-accounts.ts";
 import type { AccountType } from "./lib/account-types.ts";
 import type { HostVerificationStatus } from "./lib/account-hosts.ts";
+import type { PreviewId } from "./lib/social-previews.ts";
 
 export interface SessionUser {
   did: string;
@@ -12,10 +13,11 @@ export interface SessionUser {
 /**
  * Per-page social/Open Graph overrides. Routes can set `state.pageMeta`
  * inside their handler to make `_app.tsx` emit page-specific OG tags
- * (page title, description, share image). Used by project pages so the
- * project's banner becomes the link-card preview when the URL is shared.
+ * (page title, description, share image).
  */
 export interface PageMeta {
+  /** Override the route's artwork, for instance when rendering an error. */
+  preview?: PreviewId;
   /** Replaces the document <title>. */
   title?: string;
   /** Replaces meta[name=description] and og:description. */
@@ -24,7 +26,7 @@ export interface PageMeta {
   imageUrl?: string;
   /** Alt text for the share image. */
   imageAlt?: string;
-  /** MIME type for og:image:type (static site cards default to "image/png"). */
+  /** MIME type for a custom image. Static cards declare their own format. */
   imageType?: string;
   /** OG image dimensions, when known. Defaults match the site-wide OG image. */
   imageWidth?: number;

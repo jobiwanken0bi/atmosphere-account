@@ -1,4 +1,5 @@
 import { type AccountHost, type AccountHostLookup } from "./account-hosts.ts";
+import { hostCatalogEntry } from "./host-catalog.ts";
 import { isPrivateNetworkHostname } from "./security.ts";
 
 export interface HostAccountRouteState {
@@ -53,6 +54,21 @@ export function buildHostAccountRoute(input: {
     manifestUrl: safePublicHostUrl(input.host?.capabilityManifestUrl),
     source,
   };
+}
+
+/** Use the operator's published homepage. For unclaimed hosts, the catalog
+ * can point to an introduction even when the index still lists the app. */
+export function hostWebsiteUrl(
+  host: Pick<
+    AccountHost,
+    "host" | "verificationStatus" | "serviceRecordUri" | "homepageUrl"
+  >,
+): string | null {
+  const website = safePublicHostUrl(host.homepageUrl);
+  if (host.verificationStatus !== "observed" || host.serviceRecordUri) {
+    return website;
+  }
+  return safePublicHostUrl(hostCatalogEntry(host.host)?.homepageUrl) ?? website;
 }
 
 /**

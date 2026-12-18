@@ -1,5 +1,8 @@
 import type { AccountHost } from "./account-hosts.ts";
-import { buildHostAccountRoute } from "./host-account-routing.ts";
+import {
+  buildHostAccountRoute,
+  hostWebsiteUrl,
+} from "./host-account-routing.ts";
 
 function assert(
   condition: unknown,
@@ -62,6 +65,55 @@ function host(overrides: Partial<AccountHost> = {}): AccountHost {
     ...overrides,
   };
 }
+
+Deno.test("the Website action uses the host introduction and preserves operator choices", () => {
+  const bluesky = host({
+    host: "bsky.network",
+    verificationStatus: "observed",
+    homepageUrl: "https://bsky.app",
+    signupUrl: "https://bsky.app/",
+  });
+  assertEquals(hostWebsiteUrl(bluesky), "https://bsky.social/about");
+  for (
+    const changes of [
+      { verificationStatus: "claimed" as const },
+      { verificationStatus: "verified" as const },
+      { serviceRecordUri: "at://operator.example/host/profile" },
+    ]
+  ) {
+    assertEquals(
+      hostWebsiteUrl({
+        ...bluesky,
+        ...changes,
+        homepageUrl: "https://host.example.org/about",
+      }),
+      "https://host.example.org/about",
+    );
+    assertEquals(
+      hostWebsiteUrl({ ...bluesky, ...changes, homepageUrl: null }),
+      null,
+    );
+  }
+});
+
+Deno.test("a missing or invalid website never becomes a signup or server link", () => {
+  for (
+    const homepageUrl of [
+      null,
+      "",
+      "http://example.com/",
+      "https://host.example/about",
+      "https://127.0.0.1/",
+      "javascript:alert(1)",
+    ]
+  ) {
+    assertEquals(hostWebsiteUrl(host({ homepageUrl })), null);
+  }
+  assertEquals(
+    hostWebsiteUrl(host({ verificationStatus: "observed" })),
+    "https://example.host/",
+  );
+});
 
 Deno.test("buildHostAccountRoute derives the reference account page from the PDS endpoint", () => {
   const route = buildHostAccountRoute({ host: host() });

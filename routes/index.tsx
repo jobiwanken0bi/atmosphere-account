@@ -3,6 +3,7 @@ import Nav from "../components/Nav.tsx";
 import Hero from "../components/Hero.tsx";
 import WhatIsAtmosphere from "../components/WhatIsAtmosphere.tsx";
 import OpenWeb from "../components/OpenWeb.tsx";
+import SkyFrame from "../components/SkyFrame.tsx";
 import OnePlace from "../components/OnePlace.tsx";
 import Features from "../components/Features.tsx";
 import BlueskySection from "../components/BlueskySection.tsx";
@@ -34,7 +35,8 @@ export default define.page(async function Home(ctx) {
           <YourChoice />
           <Faq />
           {/* Beside the island, so its updates can't reset the GIF. */}
-          <div class="join-frame">
+          <div class="sky-window join-frame">
+            <SkyFrame />
             <JoinAtmosphere initialSnapshot={accountCount} />
             <Trinket name="disco" />
             <Trinket name="omg" />

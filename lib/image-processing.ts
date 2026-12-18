@@ -79,7 +79,7 @@ export async function renderSvgPng(svg: string): Promise<Uint8Array> {
     const png = await sharp(new TextEncoder().encode(svg), {
       failOn: "error",
       limitInputPixels: 40_000_000,
-    }).png().toBuffer();
+    }).png({ adaptiveFiltering: true }).toBuffer();
     return new Uint8Array(png).slice();
   });
 }

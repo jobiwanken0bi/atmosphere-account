@@ -77,7 +77,10 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
-.host-count a:not(.segments a) {
+.host-count > a {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
   flex: none;
   font-weight: 580;
 }
@@ -89,25 +92,28 @@
 .host-list {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.75rem;
+  gap: 1rem;
   padding: 0;
   list-style: none;
 }
-/* Like a row in the first App Store: the picture on the left, the button at the
-   top right, and everything else always in the same spot. */
+/* The description gets the full card width. The status strip stays lined up
+   even when a host has no location or apps to show. */
 .host-row {
+  --inset: 1.15rem;
   position: relative;
   display: grid;
-  grid-template-areas:
-    "mark name app" "mark domain domain" "mark about about" "mark facts facts";
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-content: start;
-  gap: 0 1rem;
-  padding: 1rem 1.1rem;
-  border: 1px solid #a9b6c7;
-  border-radius: 0.95rem;
-  background: linear-gradient(#fff, #f8fafd);
-  box-shadow: 0 1px #ffffffd9, 0 2px 6px #12345412;
+  grid-template-areas: "mark name" "mark domain" "about about" "facts facts";
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0 0.9rem;
+  padding: 1.05rem var(--inset) 0;
+  border: 1px solid #a6bbd3;
+  border-radius: 1.2rem;
+  background: radial-gradient(ellipse at top left, #e6f4ff, #fbfdff 47%);
+  box-shadow:
+    inset 0 2px 2px #fff,
+    0 1px 2px #1b47771f,
+    0 6px 14px -5px #16447021;
 }
 #more {
   position: absolute;
@@ -123,9 +129,11 @@
   align-items: center;
   gap: 0.35rem;
   min-width: 0;
-  min-height: 1.75rem;
-  font-size: 1.14rem;
-  font-weight: 700;
+  align-self: end;
+  font-size: 1.3rem;
+  font-weight: 680;
+  letter-spacing: -0.035em;
+  line-height: 1.28;
 }
 .host-row h3 a {
   min-width: 0;
@@ -139,11 +147,26 @@
   content: "";
   position: absolute;
   inset: 0;
-  border-radius: inherit;
+  border-radius: 1.2rem;
 }
 .host-row:has(h3 a:hover) {
-  border-color: #6f9ad6;
-  background: linear-gradient(#fff, #eaf3ff);
+  border-color: #659dde;
+  box-shadow:
+    inset 0 2px 2px #fff,
+    0 3px 6px #075fc01a,
+    0 9px 22px -5px #16447030;
+}
+.host-row h3 a:is(:hover, :focus-visible) {
+  color: #0c54b4;
+}
+.host-row:has(h3 a:active) {
+  background: #e5f2ff;
+  box-shadow: inset 0 2px 4px #2861a438;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .host-row {
+    transition: box-shadow var(--press), border-color var(--press);
+  }
 }
 .host-row:has(h3 a:focus-visible) {
   box-shadow: var(--focus);
@@ -155,9 +178,10 @@
 .host-row-domain {
   grid-area: domain;
   display: flex;
+  align-self: start;
   min-height: 1.5em;
-  color: #55657d;
-  font-size: 0.86rem;
+  color: #516888;
+  font-size: 0.91rem;
   line-height: 1.5;
   white-space: nowrap;
 }
@@ -170,40 +194,69 @@
   flex: none;
 }
 .host-row-domain > * + *::before {
-  content: "· ";
-  margin-left: 0.3rem;
+  content: "·";
+  margin-inline: 0.38rem;
 }
-/* Two lines for everyone. The rest is on the host's own page. */
+/* Keep summaries aligned. Phones have room for one more line. */
 .host-row-about {
+  --lines: 2;
   grid-area: about;
   display: -webkit-box;
-  height: calc(2 * 1.42em);
-  margin: 0.35rem 0 0.6rem;
+  height: calc(var(--lines) * 1.42em);
+  margin: 0.75rem 0 0.85rem;
   overflow: hidden;
+  overflow-wrap: anywhere;
   color: #2c3c55;
   font-size: 0.97rem;
   line-height: 1.42;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
+  -webkit-line-clamp: var(--lines);
+  line-clamp: var(--lines);
 }
 .host-row-about[data-empty="true"] {
-  color: #66758a;
+  color: #5b6d84;
 }
 .host-row-facts {
   grid-area: facts;
   display: flex;
-  justify-content: space-between;
-  gap: 1rem;
-  color: #43536b;
-  font-size: 0.88rem;
-  font-weight: 560;
+  align-items: center;
+  gap: 0.95rem;
+  min-height: 2.75rem;
+  margin-inline: calc(-1 * var(--inset));
+  padding-inline: var(--inset) 0.85rem;
+  border-top: 1px solid #c4d6e9;
+  border-radius: 0 0 1.15rem 1.15rem;
+  background:
+    linear-gradient(#f6fbffdf, #e5f1fee6),
+    repeating-linear-gradient(0deg, #b8cbe2 0 1px, white 1px 3px);
+  box-shadow: inset 0 1px #fff, inset 0 -1px 2px #fff9;
+  color: #375273;
+  font-size: 0.86rem;
+  font-weight: 600;
+  text-shadow: 0 1px #fff;
   white-space: nowrap;
+}
+.host-row-facts .light::before {
+  width: 0.85rem;
+  height: 0.85rem;
+  border-color: #10224442;
+  background:
+    radial-gradient(
+      ellipse 46% 32% at 50% 22%,
+      #fff 0%,
+      #fffb 42%,
+      transparent 80%
+    ),
+    linear-gradient(#0001, transparent 52%, #fff7),
+    var(--light);
+  box-shadow: inset 0 1px 1px #1022442b, 0 1px #fff, 0 1px 2px #13264635;
+  vertical-align: -0.12rem;
 }
 .host-row-facts > .pin {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  font-weight: 520;
 }
 /* A little status light. */
 .light::before {
@@ -246,8 +299,9 @@
 .app-tag {
   position: relative;
   z-index: 1;
-  grid-area: app;
   display: inline-flex;
+  flex: none;
+  margin-left: auto;
   align-items: center;
   justify-content: center;
   gap: 0.35rem;
@@ -255,9 +309,9 @@
   height: 1.75rem;
   padding: 0 0.6rem;
   border: 1px solid #97a5b7;
-  border-radius: 0.45rem;
+  border-radius: 2rem;
   background: var(--gel-silver);
-  box-shadow: 0 1px 1px #12345426;
+  box-shadow: inset 0 1px white, 0 1px 2px #12345426;
   color: #2c4f8f;
   font-size: 0.84rem;
   font-weight: 680;
@@ -267,7 +321,7 @@
 .app-tag::before {
   content: "";
   position: absolute;
-  inset: -0.5rem -0.35rem;
+  inset: -0.575rem -0.35rem;
 }
 .app-tag-out::after {
   content: "";
@@ -377,6 +431,71 @@
   font-size: 1.1rem;
 }
 
+/* Host profiles and sign-in windows share the homepage's reaction bar. */
+.screen:has(> .window-bar) {
+  --screen-rim: clamp(7px, 1.3vw, 12px);
+  --screen-fill: linear-gradient(135deg, #fbfdff, #eaf5ff 70%, #f7fcff);
+}
+.screen > .window-bar {
+  --reaction-size: 22px;
+  --bar-height: 2.75rem;
+  gap: 0.4rem;
+  padding-inline: 0.65rem;
+}
+.window-bar > .gel {
+  position: relative;
+  gap: 0.3rem;
+  min-height: 1.75rem;
+  padding: 0.25rem 0.65rem;
+  border-radius: 2rem;
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+.window-bar > .gel:not(:focus-visible, :has(:focus-visible)) {
+  box-shadow: inset 0 1px #fff9, 0 1px 2px #0f27462b, 0 1px 1px #fff;
+}
+.window-bar > .gel:last-child {
+  margin-left: auto;
+}
+/* The glossy buttons look small, but the entire height of the bar is tappable. */
+.window-bar > .gel::after {
+  content: "";
+  position: absolute;
+  inset: -0.55rem 0;
+}
+.window-bar > .gel-red {
+  --rim: #a50e36;
+  --gel: linear-gradient(
+    #ff8ba4,
+    #db2451 46%,
+    #b80c3b 51%,
+    #d81044 80%,
+    #ff7496
+  );
+}
+.window-back::before {
+  content: "";
+  width: 0.46rem;
+  height: 0.46rem;
+  border: solid currentColor;
+  border-width: 0 0 2px 2px;
+  rotate: 45deg;
+}
+.screen:has(> .window-bar) .list {
+  border-color: #b5c8dc;
+  box-shadow: inset 0 1px #fff, 0 2px 4px #214c780c;
+}
+.host-window .product {
+  column-gap: 1rem;
+  margin-bottom: 1.15rem;
+}
+.host-window .list-title {
+  margin: 1.55rem 0.2rem 0.55rem;
+  color: #263d60;
+  font-size: 1.08rem;
+  letter-spacing: -0.025em;
+}
+
 /* One host, laid out like a product page */
 .product {
   display: grid;
@@ -390,17 +509,62 @@
   letter-spacing: -0.035em;
   text-shadow: 0 1px #fff;
 }
+.product-identity {
+  container-type: inline-size;
+}
+.product-identity h1 {
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+@container (max-width: 16rem) {
+  .product-identity h1 {
+    font-size: clamp(1.25rem, 12cqi, 1.875rem);
+  }
+}
 .product-domain, .product-count {
   color: #44577a;
   text-shadow: 0 1px #fffc;
   overflow-wrap: anywhere;
 }
-/* The button sits where an app's price would. */
-.product-action {
+.product-actions {
   grid-column: 3;
+  display: flex;
+  gap: 0.6rem;
+}
+.product-actions > .gel {
+  padding-inline: 1rem;
+}
+.product-website {
+  gap: 0.38rem;
+}
+.product-website svg {
+  width: 1.24rem;
+  height: 1.24rem;
+  filter: drop-shadow(0 1px #fff);
+}
+@media (max-width: 720px) {
+  .product-actions {
+    grid-column: 1 / -1;
+    margin-top: 0.7rem;
+  }
+  .product-actions > .gel {
+    flex: 1 1 auto;
+    padding-inline: 0.7rem;
+  }
+}
+@media (max-width: 380px) {
+  .product-actions {
+    gap: 0.45rem;
+  }
+  .product-actions > .gel {
+    padding-inline: 0.45rem;
+    font-size: 0.9rem;
+    gap: 0.28rem;
+  }
 }
 .product-about {
-  padding: 0.95rem 1rem;
+  margin-inline: 0.16rem;
+  overflow-wrap: anywhere;
   color: #26364f;
   font-size: 1.06rem;
   line-height: 1.5;
@@ -447,17 +611,62 @@
   .host-list {
     grid-template-columns: minmax(0, 1fr);
   }
+  .page-sky .search {
+    min-height: 3.35rem;
+  }
+  .page-sky .search .gel, .host-count .segments a {
+    min-height: 2.75rem;
+  }
+  .page-sky .search .gel {
+    padding-inline: 0.75rem;
+  }
+}
+@media (max-width: 360px) {
+  .page-sky .search > svg {
+    display: none;
+  }
+  .page-sky .search input {
+    padding-inline: 1rem 0.35rem;
+  }
 }
 @media (max-width: 560px) {
-  /* The words get the whole width, under the picture. */
+  .host-count:has(> a) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .host-count:has(> a) .segments {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
   .host-row {
-    grid-template-areas:
-      "mark name app" "mark domain domain" "about about about" "facts facts facts";
-    gap: 0 0.85rem;
-    padding: 0.9rem;
+    --inset: 0.95rem;
+    gap: 0 0.75rem;
+    padding-top: 0.95rem;
   }
   .host-row > .app-icon {
-    --s: 3.4rem !important;
+    --s: 3.2rem !important;
+  }
+  .host-row h3 {
+    font-size: 1.2rem;
+  }
+  .host-row h3 a {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .host-row-domain {
+    font-size: 0.84rem;
+  }
+  .host-row-about {
+    --lines: 3;
+    margin-block: 0.65rem 0.75rem;
+  }
+  .host-row-facts {
+    gap: 0.65rem;
+    padding-right: 0.65rem;
+    font-size: 0.82rem;
   }
   .missing-host .cell {
     flex-direction: column;
@@ -466,12 +675,27 @@
   .product > .app-icon {
     --s: 4.8rem !important;
   }
-  .product {
+  .product, .host-window .product {
     gap: 0.3rem 0.95rem;
   }
-  .product-action {
-    grid-column: 1 / -1;
-    margin-top: 0.7rem;
+  .product h1 {
+    overflow-wrap: anywhere;
+  }
+}
+@media (max-width: 380px) {
+  .host-row-domain {
+    flex-direction: column;
+    line-height: 1.35;
+  }
+  .host-row-domain > * + *::before {
+    display: none;
+  }
+  .screen > .window-bar {
+    gap: 0.28rem;
+    padding-inline: 0.5rem;
+  }
+  .window-bar > .gel {
+    padding-inline: 0.55rem;
   }
 }
 
@@ -481,7 +705,8 @@
 .page-wallpaper {
   position: relative;
   isolation: isolate;
-  padding-top: calc(var(--nav-bar-height) + clamp(1.2rem, 5vh, 3.5rem));
+  --wallpaper-inset: calc(var(--nav-bar-height) + clamp(1.2rem, 5vh, 3.5rem));
+  padding-top: var(--wallpaper-inset);
 }
 .page-wallpaper > .sky {
   mask-image: linear-gradient(#000 calc(100% - 9rem), transparent);
@@ -491,13 +716,39 @@
   mask-image: linear-gradient(#000 64%, #000e 72%, #0007 85%, transparent);
 }
 .page-wallpaper > .screen {
-  border-color: #1d4379;
   box-shadow:
-    inset 0 0 0 1px #ffffff80,
-    0 1px 3px #03285e59,
+    var(--sky-bevel),
     0 22px 55px #03285e66;
 }
-/* What the screen is for. The bar above already says its name. */
+/* The rim starts frosted against the deep sky. Reveal its clouds as the
+   wallpaper fades out, even when the host list grows to many screens.
+   Anchor a bank of clouds at the bottom and blend the repeats into blue. */
+.page-wallpaper > [data-signin-page-copy] {
+  --rim-fade: min(100%, var(--sky-photo-height) - var(--wallpaper-inset));
+  --band-height: clamp(24rem, 60vw, 36rem);
+  --cloud-band: center bottom calc(-0.15 * var(--band-height)) / 100% var(
+    --band-height
+  ) repeat-y border-box;
+  background:
+    var(--screen-fill) padding-box,
+    linear-gradient(#e7f8ffdf, #c3e6ffac 53%, transparent) top / 100%
+    var(--rim-fade) no-repeat border-box,
+    linear-gradient(#0b4fb8, transparent 14% 82%, #0b4fb8) var(--cloud-band),
+    var(--clouds) var(--cloud-band) #207dda;
+}
+/* Keep the frosted top of the signup frame clear of the blue inner outline. */
+.page-wallpaper > [data-initial-mode="create"] {
+  --sky-bevel: var(--sky-shadows);
+  --window-divider: #6497c54d;
+}
+[data-signin-page-copy] .screen-body > h1, .auth-brand-title {
+  margin: 0 auto 0.4rem;
+  font-size: clamp(1.45rem, 4vw, 1.8rem);
+  letter-spacing: -0.035em;
+  text-align: center;
+  text-shadow: 0 1px #fff;
+  text-wrap: balance;
+}
 .screen-intro {
   max-width: 31rem;
   margin: 0.1rem auto 1.15rem;
@@ -568,6 +819,13 @@
   color: #55657d;
   font-size: 0.88rem;
   font-weight: 450;
+}
+/* The part after the last dot often distinguishes two saved accounts. */
+:is(.signin-account-copy, .login-picker-account-copy) .atmosphere-handle-text,
+.signin-account-copy > span[data-account-host],
+.login-picker-account-copy > span:not(.signin-link-opening) {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 /* The arrow already says it. Screen readers still hear the word. */
 .signin-account-status:not([aria-busy] *), .login-picker-account-action {
@@ -1239,6 +1497,31 @@
 .login-picker-cancel {
   margin-top: 1.2rem;
 }
+/* Leave room for the handle field below the full trust notice. */
+@media (max-width: 480px) and (max-height: 680px) {
+  .login-picker-section {
+    padding-block: max(0.6rem, env(safe-area-inset-top))
+      max(0.6rem, env(safe-area-inset-bottom));
+  }
+  .login-picker-card {
+    padding-block: 0.9rem;
+  }
+  .login-picker-app {
+    column-gap: 0.7rem;
+    margin-bottom: 0.75rem;
+  }
+  .login-picker-app-mark {
+    --s: 3.25rem;
+  }
+  .login-picker-app h2 {
+    font-size: 1.15rem;
+  }
+  .login-picker-card > .notice {
+    margin-bottom: 0.8rem;
+    padding: 0.65rem 0.75rem;
+    font-size: 0.94rem;
+  }
+}
 
 /* Choosing a host for a new account. */
 .signin-flow--create .screen-intro {
@@ -1251,16 +1534,22 @@
 .signin-host-chooser {
   display: grid;
   gap: 0.75rem;
+  container-type: inline-size;
 }
 .signin-host-results {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
-  gap: 1rem;
-  margin: 0.35rem 0.85rem -0.25rem;
+  gap: 0.65rem;
+  margin: 0.15rem 0.45rem -0.2rem;
   color: #44597b;
-  font-weight: 700;
+  font-size: 0.92rem;
+  font-weight: 640;
+  line-height: 1.35;
   text-shadow: 0 1px #fff;
+}
+.signin-host-results-status {
+  text-wrap: balance;
 }
 /* Small to look at, full size to tap. */
 .signin-host-results > a {
@@ -1271,48 +1560,60 @@
 .signin-host-results > a::after {
   content: "";
   position: absolute;
-  inset: -0.7rem -0.85rem;
+  inset: -0.76rem -0.45rem;
 }
-.signin-host-chooser {
-  container-type: inline-size;
+@container (max-width: 22rem) {
+  .signin-host-results {
+    margin-inline: 0.25rem;
+    font-size: 0.86rem;
+  }
 }
+/* The row and the blue arrow share one signup link. The silver info
+   control is a separate link with its own 44px tap target. */
 .signin-host-option {
+  --action-top: calc(50% - 1.375rem);
+  --action-right: 0.35rem;
   position: relative;
   content-visibility: auto;
-  contain-intrinsic-height: auto 9.4rem;
+  contain-intrinsic-height: auto 4.9rem;
 }
-/* Like the host cards: on a phone the words get the whole width, under the
-   picture, with the arrow up beside the name. */
 .signin-host-row {
   display: grid;
   grid-template:
     "mark title" auto
-    "about about" minmax(2.7em, auto)
-    "facts facts" auto
-    / auto minmax(0, 1fr);
-  gap: 0 0.8rem;
-  padding: 0.8rem 0.85rem;
+    "mark facts" auto
+    / 2.75rem minmax(0, 1fr);
+  align-content: center;
+  align-items: center;
+  min-height: 4.35rem;
+  column-gap: 0.7rem;
+  /* Reserve both 2.75rem targets, including their inset from the edge. */
+  padding: 0.65rem calc(5.625rem + var(--action-right)) 0.65rem 0.8rem;
   color: var(--ink);
+  background: linear-gradient(#fff 60%, #f5f9ff);
+  touch-action: manipulation;
 }
 .signin-host-row > .app-icon {
-  --s: 2.8rem;
+  --s: 2.75rem;
   grid-area: mark;
-  margin-bottom: 0.5rem;
 }
 a.signin-host-row:hover {
-  background: #eaf2fc;
+  background: linear-gradient(#f4faff, #e3f1ff);
 }
-/* On its way there, the spinner takes the arrow's place. */
+a.signin-host-row:is(:hover, :focus-visible) .signin-host-name {
+  color: #0c54b4;
+}
+a.signin-host-row:active {
+  background: #e0efff;
+  box-shadow: inset 0 2px 4px #12345424;
+}
+/* Pending signup replaces the arrow without moving the other controls. */
 .signin-host-row:has(.signin-link-opening)::after {
   position: absolute;
-  top: 1.67rem;
-  right: 1.32rem;
+  top: calc(var(--action-top) + 0.85rem);
+  right: calc(var(--action-right) + 0.85rem);
 }
-@container (min-width: 34rem) {
-  .signin-host-row:has(.signin-link-opening)::after {
-    top: calc(50% - 0.53rem);
-  }
-}
+.signin-host-row:has(.signin-link-opening) .signin-host-arrow,
 .signin-host-row:has(.signin-link-opening) + .signin-host-info-button {
   visibility: hidden;
 }
@@ -1352,7 +1653,6 @@ a.signin-host-row:hover {
   display: grid;
   align-content: center;
   min-width: 0;
-  margin: 0 2.6rem 0.5rem 0;
 }
 .signin-host-title > strong {
   display: grid;
@@ -1362,111 +1662,198 @@ a.signin-host-row:hover {
   line-height: 1.35;
 }
 .signin-host-name, .signin-host-domain, .signin-host-recommendation {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .signin-host-domain {
   color: #5b6b83;
-  font-size: 0.86rem;
+  font-size: 0.8125rem;
 }
 .signin-host-recommendation {
   color: #1d6a2a;
   font-size: 0.86rem;
   font-weight: 620;
 }
-.signin-host-about {
-  grid-area: about;
-  display: -webkit-box;
-  overflow: hidden;
-  color: #43536b;
-  font-size: 0.92rem;
-  line-height: 1.42;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
 .signin-host-meta {
   grid-area: facts;
   display: flex;
-  gap: 0.6rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.7rem;
   min-width: 0;
-  margin-top: 0.35rem;
-  color: #43536b;
-  font-size: 0.87rem;
+  color: #475e7e;
+  font-size: 0.83rem;
   font-weight: 560;
   white-space: nowrap;
 }
-/* Every place starts at the same spot, whoever the host lets in. */
 .signin-host-meta > .light {
   flex: none;
-  min-width: 5.6rem;
+  display: inline-flex;
+  align-items: center;
+  padding: 0.17rem 0.57rem 0.17rem 0.4rem;
+  border: 1px solid #a9d5b1;
+  border-radius: 1rem;
+  background: linear-gradient(#f8fff8, #def4e3);
+  box-shadow: inset 0 1px #fff, 0 1px 2px #234b8421;
+  color: #205e30;
+  font-size: 0.8rem;
+  line-height: 1.35;
+  font-weight: 690;
+  text-shadow: 0 1px #fff;
+}
+.signin-host-meta > .light[data-signup="invite_required"] {
+  border-color: #e3c58c;
+  background: linear-gradient(#fffdf3, #ffedc6);
+  color: #794409;
+}
+.signin-host-meta > .light::before {
+  width: 0.68rem;
+  height: 0.68rem;
+  margin-right: 0.35rem;
 }
 .signin-host-meta > .pin {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: end;
+  line-height: 1.3;
 }
-/* With room to spare, joining and place get a column of their own. */
-@container (min-width: 34rem) {
-  .signin-host-option {
-    contain-intrinsic-height: auto 5.8rem;
+.signin-host-meta > .pin::before {
+  background: #607c9e;
+}
+/* The filters double as a key to the small status badges on phone screens.
+   A lock distinguishes invite-only even without colour. */
+.signin-host-chooser .segments .light {
+  display: none;
+}
+@container (max-width: 29.99rem) {
+  /* Hosts without a display name use their full domain as the title. */
+  .signin-host-title > strong:only-child {
+    font-size: 0.94rem;
+    text-wrap: balance;
   }
-  .signin-host-row {
-    grid-template:
-      "mark title facts" auto
-      "mark about facts" minmax(2.7em, auto)
-      / auto minmax(0, 1fr) 9.5rem;
-    gap: 0 0.95rem;
-    padding-right: 3.4rem;
+  .signin-host-chooser .segments {
+    grid-template-columns: 0.73fr 1fr 1.37fr;
   }
-  .signin-host-row > .app-icon {
-    --s: 3.2rem;
-    margin: 0.1rem 0 0;
-  }
-  .signin-host-title {
+  .signin-host-chooser .segments label {
     display: flex;
-    align-items: baseline;
-    gap: 0.55rem;
+    justify-content: center;
+    gap: 0.35rem;
+    padding-inline: 0.12rem;
+  }
+  .signin-host-chooser .segments .light {
+    display: block;
+  }
+  .signin-host-row .signin-host-meta {
+    display: contents;
+  }
+  .signin-host-row .signin-host-meta > .light {
+    grid-area: mark;
+    justify-self: end;
+    z-index: 1;
+    transform: translate(0.17rem, 1.08rem);
+    padding: 0;
+    border: 2px solid #fff;
+    font-size: 0;
+    box-shadow: 0 1px 2px #102a5478;
+  }
+  .signin-host-chooser .light::before {
+    display: block;
+    width: 0.72rem;
+    height: 0.72rem;
     margin: 0;
   }
-  .signin-host-title > * {
-    flex: 1 4 0;
+  .signin-host-chooser .segments .light::before {
+    box-shadow: 0 0 0 1px #ffffffdf, 0 1px 2px #37567999;
+  }
+  .signin-host-chooser .light[data-signup="invite_required"]::before {
+    width: 0.96rem;
+    height: 0.96rem;
+    background:
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23754800' stroke-width='1.7' d='M5 8V6a3 3 0 0 1 6 0v2'/%3E%3Crect x='3.5' y='7' width='9' height='6.5' rx='1.5' fill='%23754800'/%3E%3C/svg%3E")
+      center / 100%,
+      linear-gradient(#ffe589, #ffb01e);
+  }
+  .signin-host-meta > .pin {
+    grid-area: facts;
+    font-size: 0.8rem;
+    text-align: start;
+  }
+}
+@container (max-width: 19rem) {
+  .signin-host-option {
+    --action-right: 0.125rem;
+  }
+  .signin-host-row {
+    padding-left: 0.55rem;
+    column-gap: 0.5rem;
   }
   .signin-host-title > strong {
-    flex: 0 1 auto;
+    font-size: 1rem;
+  }
+  .signin-host-meta > .pin {
+    font-size: 0.75rem;
+  }
+  .signin-host-meta > .pin::before {
+    margin-right: 0.2rem;
+    width: 0.57rem;
+  }
+}
+/* At larger sizes the status and location get their own columns. */
+@container (min-width: 30rem) {
+  .signin-host-option {
+    --action-right: 0.65rem;
+  }
+  .signin-host-row {
+    grid-template: "mark title facts" auto / auto minmax(0, 1fr) 9rem;
+    column-gap: 0.9rem;
+    padding: 0.85rem 6.4rem 0.85rem 1rem;
+  }
+  .signin-host-row > .app-icon {
+    --s: 3rem;
+  }
+  .signin-host-domain {
+    font-size: 0.88rem;
   }
   .signin-host-meta {
     flex-direction: column;
-    gap: 0.32rem;
-    margin-top: 0.15rem;
+    justify-content: center;
+    gap: 0.3rem;
   }
-  .signin-host-option > .signin-host-info-button {
-    top: calc(50% - 1.45rem);
+  .signin-host-meta > .pin {
+    max-width: 100%;
+    text-align: center;
   }
 }
-/* This one opens on its own site. */
-.signin-host-name.is-away::after {
-  content: "";
-  display: inline-block;
-  width: 0.66rem;
-  height: 0.66rem;
-  margin-left: 0.4rem;
-  background: #5b6b83;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23000' stroke-width='2.3' d='M3 13 13 3M5 3h8v8'/%3E%3C/svg%3E")
-    center / contain no-repeat;
+@container (min-width: 39rem) {
+  .signin-host-row {
+    grid-template-columns: auto minmax(0, 1fr) 15.5rem;
+  }
+  .signin-host-meta {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 6.65rem;
+    gap: 0.55rem;
+  }
+  .signin-host-meta > .light {
+    grid-area: 1 / 2;
+    justify-self: center;
+  }
+  .signin-host-meta > .pin {
+    grid-area: 1 / 1;
+    justify-self: end;
+  }
 }
-/* The round blue arrow from the first iPhone: more about this one. */
-.signin-host-info-button {
+.signin-host-arrow, .signin-host-info-button {
   position: absolute;
-  top: 0.75rem;
-  right: 0.4rem;
-  width: 2.9rem;
-  height: 2.9rem;
+  top: var(--action-top);
+  right: var(--action-right);
+  width: 2.75rem;
+  height: 2.75rem;
 }
-.signin-host-info-button::before {
+.signin-host-arrow::before {
   content: "";
   position: absolute;
-  inset: 0.6rem;
+  inset: 0.53rem;
   border: 2px solid #fff;
   border-radius: 50%;
   background:
@@ -1474,6 +1861,23 @@ a.signin-host-row:hover {
     54% 50% / 0.44rem no-repeat,
     var(--gel-blue);
   box-shadow: 0 0 0 1px #12345433, 0 1px 3px #12345480;
+}
+.signin-host-info-button {
+  right: calc(var(--action-right) + 2.75rem);
+}
+.signin-host-info-button::before {
+  content: "i";
+  position: absolute;
+  display: grid;
+  place-items: center;
+  inset: 0.66rem;
+  border: 1px solid #8ba6cc;
+  border-radius: 50%;
+  background: linear-gradient(#fff, #e7f1ff 49%, #d5e6fa 51%, #f8fbff);
+  box-shadow: inset 0 0 0 1px #fff, 0 1px 2px #12345424;
+  color: #295b9e;
+  font: italic 700 1rem / 1 Georgia, serif;
+  text-shadow: 0 1px #fff;
 }
 .signin-host-info-button:hover::before {
   filter: brightness(1.1);
@@ -1483,6 +1887,33 @@ a.signin-host-row:hover {
 }
 .signin-host-info-button:focus-visible::before {
   box-shadow: 0 0 0 4px #2d7be8;
+}
+.signin-host-preview-title {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  margin-bottom: 1rem;
+  color: #536986;
+  overflow-wrap: anywhere;
+}
+.signin-host-preview-title > .app-icon {
+  --s: 3.8rem;
+}
+.signin-host-preview h2 {
+  font-size: 1.36rem;
+  line-height: 1.25;
+  color: var(--ink);
+}
+.signin-host-preview .screen-body > p {
+  color: #344967;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+.signin-host-preview .signin-host-meta {
+  margin-top: 1.12rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid #bbcee4;
+  box-shadow: inset 0 1px #fff;
 }
 .signin-host-empty {
   display: grid;
@@ -1528,27 +1959,17 @@ a.signin-host-row:hover {
   flex: none;
   max-width: 28rem;
   margin: auto;
-  border-color: #1d3558;
-  box-shadow: 0 24px 70px #06142cb3;
+  box-shadow:
+    var(--sky-bevel),
+    0 24px 70px #06142cb3;
   outline: none;
 }
 /* Suggestions hang past the bottom of the sheet. */
 .signin-modal-card {
   overflow: visible;
 }
-.signin-modal-card > .screen-bar {
-  border-radius: 1.28rem 1.28rem 0 0;
-}
-.modal-backdrop .screen-bar {
-  grid-template-columns: minmax(0, 1fr) auto;
-}
-.modal-backdrop .screen-bar > :is(h2, .screen-title) {
-  grid-column: 1;
-  padding-left: 0.55rem;
-  text-align: start;
-}
-.modal-backdrop .screen-bar > .gel {
-  grid-column: 2;
+.signin-modal-card > .window-bar {
+  border-radius: 1.25rem 1.25rem 0 0;
 }
 .signin-modal-body {
   margin-bottom: 1.1rem;

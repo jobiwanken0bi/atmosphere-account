@@ -54,10 +54,10 @@ globalThis.addEventListener("pagehide", () => {
   }
 });
 
-// If the arrow at the top leads to the list you came from, really go back. That
+// If the back link leads to the list you came from, really go back. That
 // keeps your place, where following the link would start again from the top.
 document.addEventListener("click", (event) => {
-  const link = event.target.closest?.(".screen-bar > .back");
+  const link = event.target.closest?.(".screen-bar > .back, .window-back");
   if (
     !["/hosts", "/signin"].includes(link?.pathname) ||
     event.button || event.metaKey ||
@@ -114,7 +114,7 @@ if (sections.length && "IntersectionObserver" in globalThis) {
   for (
     const loop of document.querySelectorAll(
       ".trinket:not(.walkers *, .road *), .edge-walk, .road, .parade, " +
-        ".typing, .tiny-bubbles, .space-scene, .heart-word",
+        ".typing, .tiny-bubbles, .space-scene, .heart-word, .film-preview",
     )
   ) away.observe(loop);
 }
@@ -147,7 +147,7 @@ if (moments && hero) {
   motion.addEventListener("change", clear);
 }
 
-// The phone, globe and cat can leave the screen at different times.
+// Each draggable hero animation can leave the screen at a different time.
 if (moments && "IntersectionObserver" in globalThis) {
   const visibility = new IntersectionObserver((entries) => {
     for (const entry of entries) {
@@ -263,6 +263,26 @@ function openLinkedAnswer() {
 }
 globalThis.addEventListener("hashchange", openLinkedAnswer);
 openLinkedAnswer();
+
+// Size each stop from the rendered type, including font loads and breakpoints.
+// The reel and its labels keep their natural widths throughout the animation.
+const reel = document.querySelector(".idea-reel");
+if (reel && "ResizeObserver" in globalThis) {
+  const pill = reel.closest(".next-kind");
+  const labels = [...reel.children];
+  const measure = new ResizeObserver(() => {
+    const widths = labels.map((label) => label.getBoundingClientRect().width);
+    const widest = Math.max(...widths);
+    const em = parseFloat(getComputedStyle(reel).fontSize);
+    widths.forEach((width, i) => {
+      pill.style.setProperty(
+        `--inset-${i}`,
+        String((widest - width) / em),
+      );
+    });
+  });
+  for (const label of labels) measure.observe(label);
+}
 
 // Below the hero, give each visible illustration a turn before replaying
 // any of them. A single timer sleeps until the next one is due.

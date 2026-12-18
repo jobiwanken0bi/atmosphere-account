@@ -90,11 +90,28 @@
   color: var(--ink);
   font-weight: 680;
 }
-/* The biggest buttons on the page get a little more room. */
-.landing .home-section-cta-button,
-.landing .landing-join-button,
-.scroll-indicator {
-  box-shadow: inset 0 1px #fff, 0 1px 2px #03245770, 0 5px 16px #04286552;
+/* The larger actions share one glossy face. */
+:is(.home-section-cta-button, .landing-join-button) {
+  min-height: 3.125rem;
+  border-radius: 2rem;
+  padding-inline: clamp(1rem, 3vw, 1.55rem);
+  font-size: 1.06rem;
+  font-weight: 710;
+  --gel: linear-gradient(
+    #86bfff,
+    #2566ca 42%,
+    #104eb5 50%,
+    #2267ce 80%,
+    #65acff
+  );
+  --cut: 0 -1px 1px #062d7b99;
+}
+:is(.home-section-cta-button, .landing-join-button):not(:focus-visible) {
+  box-shadow:
+    inset 0 1px #fffc,
+    inset 0 -2px 4px #0b437d46,
+    0 2px 4px #18386b33,
+    0 6px 15px #134f9a33;
 }
 .landing .home-section-cta-row {
   margin-top: 1.9rem;
@@ -105,7 +122,8 @@
   position: relative;
   display: grid;
   place-items: center;
-  isolation: isolate;
+  /* Keep offscreen artwork from painting over the sky in WebKit. */
+  z-index: 1;
   width: 100%;
   min-height: clamp(44rem, 96svh, 60rem);
   padding: clamp(13rem, 15vw, 15.75rem) 0 clamp(10.5rem, 11vw, 12rem);
@@ -138,8 +156,8 @@
 .scroll-indicator {
   font-size: 1rem;
   padding: 0.74rem 1.32rem;
-  color: #0d386f;
-  text-shadow: none;
+  --say: #0d386f;
+  --cut: none;
   border-color: #ffffffdb;
   background: linear-gradient(#fff, #ffffffee 42%, #d5ecff 51%, #f7fdff);
   box-shadow:
@@ -344,6 +362,69 @@
   width: 1.24em;
   height: 1.24em;
   fill: white;
+}
+/* The window's reaction lights, with the winking smiley in the middle.
+   Each can still be picked up separately. */
+.hero-reactions {
+  position: absolute;
+  top: 52%;
+  left: calc(var(--wall-x) + 10em);
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+}
+.hero-reactions > span {
+  position: relative;
+  filter: drop-shadow(0 3px 3px #04196459);
+}
+.hero-reactions .moment {
+  --light: #ff8291;
+  --body: #ff1d4a;
+  --shade: #bd0037;
+  display: grid;
+  place-items: center;
+  width: 2.34em;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  color: white;
+  background:
+    radial-gradient(ellipse 43% 23% at 52% 94%, var(--light), transparent),
+    radial-gradient(
+    circle at 47% 34%,
+    var(--light),
+    var(--body) 51%,
+    var(--shade) 73%,
+    var(--body) 86%
+  );
+  box-shadow:
+    inset 0 0.06em 0.16em #ffffffcf,
+    inset 0.06em -0.05em 0.08em #ffffff5c;
+}
+.hero-reactions .chat-orb {
+  --light: #89f89c;
+  --body: #15c863;
+  --shade: #008541;
+}
+.hero-reactions .moment::after {
+  content: "";
+  position: absolute;
+  inset: 5% 24% 66% 17%;
+  border-radius: 50%;
+  background: linear-gradient(white, #fff8 44%, transparent);
+  rotate: -11deg;
+}
+.hero-reactions svg {
+  width: 90%;
+  height: auto;
+  fill: currentColor;
+  stroke-width: 1;
+  filter: drop-shadow(0 0.08em 0.09em #0003);
+}
+.hero-reactions .heart-orb svg {
+  scale: 1.1 1;
+}
+.hero-reactions circle {
+  fill: #10824a;
 }
 .messages {
   left: calc(var(--post-x) + 17.9em);
@@ -797,6 +878,22 @@
   .deal-shades.is-playing {
     animation: deal 2.6s 0.65s both;
   }
+  /* A double beat, followed by a reply. Leave a few seconds of quiet. */
+  .heart-orb {
+    animation: heartbeat 7s ease-in-out 1s infinite;
+  }
+  .chat-orb circle {
+    animation: type-dot 7s ease-in-out 3.1s infinite;
+  }
+  .chat-orb svg, .chat-orb circle {
+    animation-play-state: inherit;
+  }
+  .chat-orb circle:nth-of-type(2) {
+    animation-delay: 3.24s;
+  }
+  .chat-orb circle:nth-of-type(3) {
+    animation-delay: 3.38s;
+  }
   .maxwell::before {
     animation: pixel-frames 1.35s steps(24) infinite;
   }
@@ -905,6 +1002,30 @@
   100% {
     transform: translateY(48%) rotate(16deg);
     opacity: 0;
+  }
+}
+@keyframes heartbeat {
+  0%, 10%, 100% {
+    transform: scale(1);
+  }
+  2.4% {
+    transform: scale(1.22);
+  }
+  4.6% {
+    transform: scale(0.96);
+  }
+  6.8% {
+    transform: scale(1.14);
+  }
+}
+@keyframes type-dot {
+  0%, 6%, 12%, 18%, 100% {
+    transform: none;
+    opacity: 0.75;
+  }
+  3%, 9%, 15% {
+    transform: translateY(-2.8px);
+    opacity: 1;
   }
 }
 @keyframes typing {
@@ -1019,6 +1140,9 @@
   .photo-post {
     width: min(14em, 16.1vw);
   }
+  .hero-reactions {
+    left: 14%;
+  }
   .player {
     right: 22.5%;
   }
@@ -1096,6 +1220,11 @@
   .dog-snap {
     margin: 0.5em 0 0;
   }
+  .hero-reactions {
+    top: calc(14% + 9.75em);
+    left: auto;
+    right: 8%;
+  }
   .messages {
     top: 14%;
     left: auto;
@@ -1124,7 +1253,7 @@
     top: 65%;
   }
   .wall-post,
-  .moments :is(.t-anime-eyes, .t-glitter, .t-smiley),
+  .moments :is(.t-anime-eyes, .t-glitter),
   .moments .sticky-note {
     display: none;
   }
@@ -1489,29 +1618,35 @@
     transition: transform 0.42s var(--glide), visibility 0.42s;
   }
   .wheel {
-    --from: 0 100%;
-    translate: var(--from);
+    /* On exit, carry the shadow past the screen before removing the sheet. */
+    --travel: 0 calc(100% + 3rem);
+    --exit-time: 0.22s;
+    translate: var(--travel);
     opacity: var(--fade-from, 1);
     transition:
-      translate 0.34s var(--glide),
-      opacity 0.16s ease-out,
-      overlay 0.34s allow-discrete,
-      display 0.34s allow-discrete;
+      translate var(--exit-time) cubic-bezier(0.32, 0.06, 0.62, 0.86),
+      opacity var(--exit-time) linear,
+      overlay var(--exit-time) allow-discrete,
+      display var(--exit-time) allow-discrete;
   }
   .wheel:popover-open {
     translate: none;
     opacity: 1;
+    transition: translate 0.34s var(--glide), opacity 0.16s ease-out;
   }
   @starting-style {
     .wheel:popover-open {
-      translate: var(--from);
+      translate: var(--enter-from, var(--travel));
       opacity: var(--fade-from, 1);
     }
   }
   @supports (position-area: bottom) {
     @media (min-width: 561px) and (min-height: 520px) {
       .wheel {
-        --from: 0 -0.5rem;
+        /* An anchored picker fades in place, even when flipped above the field. */
+        --travel: none;
+        --enter-from: 0 -0.5rem;
+        --exit-time: 0.14s;
         --fade-from: 0;
       }
     }
@@ -1641,19 +1776,9 @@
   font-size: 0.92em;
   font-weight: 610;
 }
-/* Leave the page's sky visible through the gutters and the surface of each
-   panel. Feature cards and disclosures sit directly on the same background. */
-.landing :is(.about, .one-place, .providers, .flow-section, .landing-join) {
-  width: min(80rem, 100% - 2 * var(--gutter));
-  margin-inline: auto;
-  padding: clamp(3rem, 5.7vw, 5.8rem) clamp(2rem, 6vw, 6.3rem);
-  border-radius: clamp(1.7rem, 3vw, 3.25rem);
-  border: 1px solid #ffffffed;
-  box-shadow: inset 0 2px 2px #fff9, 0 2px 4px #1a4d8008, 0 16px 40px #12477e0a;
-  background: linear-gradient(140deg, #ffffffdf, #ffffff88);
-}
 .landing .about {
-  position: relative;
+  /* This card overlaps the fading edge of the hero. */
+  z-index: 1;
   margin-top: clamp(1rem, 2.6vw, 3.25rem);
 }
 /* Keep the two portraits in the margins on wide screens and group
@@ -1804,6 +1929,8 @@
 }
 .bid-thread .from-them {
   grid-column: 1 / -1;
+  justify-self: center;
+  max-width: 7.75em;
   text-align: left;
   text-wrap: balance;
 }
@@ -1871,12 +1998,55 @@
     width: 20%;
   }
 }
-.landing .one-place {
+/* Clip the inner pane only. The stickers extend past the outer frame. */
+.landing .sky-window {
+  --panel-pad: clamp(3rem, 5.7vw, 5.8rem);
+  --bar-height: clamp(26px, 2.25vw, 32px);
+  --sky-rim: clamp(10px, 1.29vw, 18px);
+  --curve: clamp(26px, 2.85vw, 41px);
   position: relative;
-  text-align: center;
+  isolation: isolate;
+  width: min(80rem, 100% - 2 * var(--gutter));
+  margin-inline: auto;
+  padding: calc(var(--panel-pad) + var(--bar-height)) clamp(2rem, 6vw, 6.3rem)
+    var(--panel-pad);
+  border-radius: var(--curve);
+  background:
+    var(--clouds) center 52% / 100% 110%,
+    linear-gradient(145deg, #0661cf, #1c95f7 46%, #90dcfe) #f3f9ff;
+  box-shadow:
+    inset 0 0 0 1px #0251a37a,
+    inset 0 2px 3px 1px white,
+    inset 0 -3px 4px #002f8e45,
+    inset 0 6px 2px #ffffff4a,
+    inset 5px 0 4px #ffffff6b,
+    inset -5px 0 5px #ffffff4a,
+    0 1px 2px #00234840,
+    0 5px 12px #17366520,
+    0 23px 46px -22px #12376555;
+}
+.window-pane {
+  position: absolute;
+  inset: var(--sky-rim);
+  z-index: -1;
   overflow: clip;
-  padding-inline: 0;
+  border-radius: calc(var(--curve) - var(--sky-rim) + 1px);
+  background: linear-gradient(140deg, #fafcff, #eef8ff);
+  box-shadow: 0 0 0 1px #03417965, 0 5px 14px #08486955, 0 1px 3px #19365e33;
+  pointer-events: none;
+}
+/* Match the background color read by app-wave.js for the refracting logo. */
+.one-place .window-pane {
   background: #f3f9ff;
+}
+.landing .one-place {
+  --panel-pad: var(--sky-rim);
+  padding-inline: var(--sky-rim);
+  text-align: center;
+}
+.apps-body {
+  position: relative;
+  padding: clamp(2.25rem, 4vw, 3.75rem) 0 clamp(2rem, 3.3vw, 3.25rem);
 }
 .one-place-copy {
   max-width: 45rem;
@@ -1888,10 +2058,10 @@
   margin: 1.15rem auto 0;
 }
 .app-stage {
-  --size: clamp(9rem, 21vw, 17rem);
+  --size: clamp(9rem, 18.6vw, 15.5rem);
   position: relative;
-  height: calc(var(--size) + clamp(3rem, 5vw, 4rem));
-  margin: clamp(0.75rem, 2vw, 1.5rem) 0 0;
+  height: calc(var(--size) + clamp(2rem, 3.6vw, 3.5rem));
+  margin: clamp(0.8rem, 1.3vw, 1.25rem) 0 0;
 }
 .app-wave, .app-wave canvas {
   position: absolute;
@@ -1988,8 +2158,10 @@
   direction: rtl;
 }
 .app-wave-cta {
-  margin: 1.7rem auto;
+  position: relative;
+  margin: 1rem auto;
 }
+
 .post-kinds {
   display: flex;
   align-items: center;
@@ -1997,16 +2169,23 @@
   gap: 0.5rem 1.1rem;
   flex-wrap: wrap;
   max-width: 50rem;
-  margin: 1rem auto;
+  margin: 1.5rem auto 1rem;
   padding: 0 1.2rem;
   list-style: none;
 }
-.post-kinds li {
+.post-kinds li, .kind-pair > span {
   display: flex;
   align-items: center;
   gap: 0.36rem;
+}
+.post-kinds li {
   font-weight: 580;
   font-size: 0.95rem;
+}
+.post-kinds .kind-pair {
+  gap: inherit;
+  flex-wrap: wrap;
+  justify-content: center;
 }
 .post-kinds svg {
   width: 1.04rem;
@@ -2026,12 +2205,25 @@
   display: inline-block;
   vertical-align: -0.08rem;
 }
-/* An empty slot for whatever someone builds next. */
+/* Reserve the widest label's space so only the right edge moves. */
+@property --idea-inset {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
 .post-kinds .next-kind {
-  padding: 0.16rem 0.8rem 0.16rem 0.6rem;
+  position: relative;
+  isolation: isolate;
+  padding: 0.25rem 0.9rem 0.25rem 0.7rem;
+  color: #0a54b8;
+}
+.next-kind::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 calc(var(--idea-inset, 0) * 1em) 0 0;
   border: 1.5px dashed #5c9be6;
   border-radius: 2rem;
-  color: #0a54b8;
   background: #ffffff9c;
 }
 .idea-window {
@@ -2041,11 +2233,13 @@
   line-height: var(--row);
   text-align: left;
   white-space: nowrap;
+  mask-image: linear-gradient(transparent, black 16% 84%, transparent);
 }
 .idea-reel, .idea-reel span {
   display: block;
+  width: max-content;
 }
-.one-place > p {
+.apps-body > p {
   max-width: 42rem;
   margin: 0 auto;
   padding-inline: 1.2rem;
@@ -2428,7 +2622,7 @@
   place-items: center;
   padding-bottom: 0.44em;
   color: white;
-  background: url("/assets/clouds.avif") center 74% / cover;
+  background: var(--clouds) center 74% / cover;
   font: italic 700 2.32em / 1 Georgia, "Times New Roman", serif;
   letter-spacing: -0.065em;
   text-shadow: 0 0.05em #1157c8, 0 0.08em 0.2em #05489fc9;
@@ -2596,15 +2790,15 @@
 }
 
 .landing .providers {
-  isolation: isolate;
-  position: relative;
   /* Room for the houses along the top. */
   margin-top: max(var(--gap), 7rem);
   padding-inline: var(--gutter);
+}
+.providers .window-pane {
   background:
     radial-gradient(ellipse at 5% 65%, #9fd8ff75, transparent 60%),
     radial-gradient(ellipse at 92% 72%, #a1eee356, transparent 55%),
-    linear-gradient(135deg, #ede9ff9c, #f7faff8f);
+    linear-gradient(135deg, #eef1ff, #eff9ff);
 }
 .providers .container {
   max-width: 70rem;
@@ -2668,7 +2862,7 @@
   height: 4.38em;
   margin: 0.22em;
   border-radius: 1.12em 1.12em 0.42em 0.42em;
-  background: #5099fc url("/assets/clouds.avif") center 74% / cover;
+  background: #5099fc var(--clouds) center 74% / cover;
 }
 .signup-profile .shot-portrait {
   width: 5.3em;
@@ -2871,6 +3065,7 @@
   font-weight: 670;
 }
 .provider-bluesky-icon-link {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -2878,6 +3073,11 @@
   height: 1.5rem;
   min-width: 1.5rem;
   vertical-align: middle;
+}
+.provider-bluesky-icon-link::after {
+  content: "";
+  position: absolute;
+  inset: -0.625rem;
 }
 .provider-note {
   margin: 1.5rem auto 0;
@@ -2903,7 +3103,6 @@
 }
 /* Who can see it: the choice on the left, and the bubble it fills. */
 .landing .flow-section {
-  position: relative;
   grid-template-areas: "story scene" "controls scene";
   grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
   grid-template-rows: auto auto;
@@ -3036,8 +3235,8 @@
   cursor: pointer;
 }
 .view-choices label:has(:focus-visible) {
-  outline: var(--focus-ring);
-  outline-offset: 3px;
+  outline: 2px solid #fff;
+  outline-offset: -4px;
 }
 .view-choices label,
 :is(.faq-item, .art-credits) summary {
@@ -3105,63 +3304,24 @@
 .audience-preview {
   width: min(100%, 25rem);
 }
+/* The audience selector and app switches share a single surface. */
 .share-box {
-  --round: 0.9rem;
   margin-top: 0.6rem;
-  border: 1px solid #6f86a6;
-  border-radius: var(--round);
+  border: 1px solid #8da1bb;
+  border-radius: 1rem;
   background: linear-gradient(#fff, #f4f8fc);
-  box-shadow: 0 1px 0 #fff, 0 1px 2px #1432571f, 0 5px 14px #12477e14;
-}
-.share-bar {
-  padding: 0.5rem;
-  border-bottom: 1px solid #2f4669;
-  border-radius: calc(var(--round) - 1px) calc(var(--round) - 1px) 0 0;
-  background: linear-gradient(#b5c5da, #7b94b6 49%, #6b86ac 50%, #58749c);
-  box-shadow: inset 0 1px #ffffffb0, 0 1px 3px #12345440;
+  box-shadow: 0 2px 7px #1234541c;
 }
 .share-box .view-choices {
-  --round: 0.55rem;
   width: auto;
-  margin: 0;
-  padding: 0;
-  overflow: clip;
-  border-color: #30486d;
-  background: linear-gradient(#93a9c6, #5f7ca6 48%, #4d6a95 50%, #567399);
-  box-shadow: inset 0 1px #ffffff6b, 0 1px #ffffff57;
-}
-/* The one you picked stays pressed in. */
-.share-box .view-choices::before {
-  inset: 0 auto 0 0;
-  width: calc(100% / 3);
-  border: 0;
-  background: linear-gradient(#1f4f9f, #2a68c8 50%, #2161c0 50%, #3b7dd9);
-  box-shadow: inset 0 2px 5px #0a1f4799, inset 0 0 0 1px #16356a;
-}
-.share-box .view-choices :is(label, input), .share-box .view-choices::before {
-  border-radius: 0;
+  margin: 0.25rem 0.25rem 0;
 }
 .share-box .view-choices label {
   flex-direction: column;
   gap: 0.14rem;
-  min-height: 3.7rem;
-  color: #fff;
+  min-height: 3.9rem;
   font-size: 0.94rem;
   line-height: 1.3;
-  text-shadow: 0 -1px #1f3558cc;
-}
-.share-box .view-choices label + label {
-  border-left: 1px solid #30486d99;
-}
-@media (hover: hover) {
-  .share-box .view-choices label:hover:not(:has(:checked)) {
-    background: #ffffff1f;
-  }
-}
-.share-box .view-choices label:has(:focus-visible) {
-  outline: 3px solid #fff;
-  outline-offset: -5px;
-  border-radius: 0.5rem;
 }
 .who {
   display: flex;
@@ -3210,7 +3370,7 @@
 .app-keys {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  padding: 0.25rem;
+  padding: 0.32rem 0.25rem 0.25rem;
 }
 .app-key {
   position: relative;
@@ -3291,8 +3451,19 @@
     font-size: 0.91rem;
   }
 }
+@container (width < 21rem) {
+  .app-key {
+    column-gap: 0.32rem;
+  }
+  .app-key .app-icon {
+    --s: 2rem;
+  }
+  .share-box .view-choices label {
+    font-size: 0.875rem;
+  }
+}
 /* No room beside it, so the switch goes back underneath. */
-@container (width < 18rem) {
+@container (width < 18.9rem) {
   .app-key {
     grid-template: "icon" auto "name" auto "switch" auto / auto;
     justify-items: center;
@@ -3640,9 +3811,8 @@
   min-height: 0;
   overflow: hidden;
 }
-/* The Space. The photo floats in the middle, whoever's in shares a row at the
-   bottom and its apps dock on the rim. Everyone else waits outside, and comes in
-   through the glass when they're added. If it's for everyone, there's no glass. */
+/* The print, faces and permitted apps sit between the two reflections. Keep the
+   coordinates in scene ems so they stay within the sphere at every size. */
 .space-preview {
   container-type: inline-size;
   grid-area: scene;
@@ -3655,7 +3825,7 @@
   position: relative;
   width: 19.7em;
   height: 14.2em;
-  font-size: min(1.5rem, 100cqi / 19.7);
+  font-size: min(1.68rem, 100cqi / 19.7);
 }
 .orb {
   position: absolute;
@@ -3676,6 +3846,45 @@
   width: 100%;
   height: 100%;
 }
+.orb-film {
+  opacity: 0.35;
+}
+.orb-shine {
+  rotate: var(--glint, 0deg);
+}
+/* Color from the photo, faces and allowed apps reflected in the rim. */
+.orb-front::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 0deg,
+    transparent,
+    var(--feed-light, transparent) 37deg,
+    transparent 57deg,
+    var(--album-light, transparent) 78deg,
+    transparent 96deg,
+    var(--journal-light, transparent) 115deg,
+    transparent 142deg,
+    var(--club-light, transparent) 155deg,
+    #d99165 178deg,
+    var(--club-light, transparent) 208deg,
+    transparent 228deg,
+    #1984a2 260deg,
+    #ffc95f 282deg,
+    #fd938b 304deg,
+    transparent 326deg
+  );
+  mask-image: radial-gradient(
+    closest-side,
+    transparent 82%,
+    #0004 90%,
+    #0001 92.5%,
+    #0006 94.4%,
+    transparent 97%
+  );
+}
 /* A few that got away, drifting up toward the pop-up. */
 .tiny-bubbles i {
   --size: 2.3em;
@@ -3683,11 +3892,12 @@
   left: 6.6em;
   top: -1.7em;
   width: var(--size);
+}
+.tiny-bubbles i, .orb-drop {
   aspect-ratio: 1;
   background:
     url("/assets/bubble-shine.avif") center / contain no-repeat,
-    url("/assets/bubble-glass.avif") center / contain no-repeat,
-    url("/assets/bubble-film.avif") center / contain no-repeat;
+    url("/assets/bubble-glass.avif") center / contain no-repeat;
 }
 .tiny-bubbles i:nth-child(2) {
   --size: 1.35em;
@@ -3699,67 +3909,107 @@
   left: 9.25em;
   top: -0.75em;
 }
-/* Light through the bubble, resting on the card. */
-.orb:not(.orb-front)::before {
+/* A faint pool of light below the floating bubble. */
+.space-scene::before {
   content: "";
   position: absolute;
-  inset: 90% 12% -13%;
+  opacity: 0.48;
+  top: 12.36em;
+  left: 5.2em;
+  width: 9.6em;
+  height: 2.6em;
   border-radius: 50%;
-  background: radial-gradient(
-    closest-side,
-    #58d7ff70,
-    #2f9df347 50%,
-    transparent
+  background:
+    radial-gradient(ellipse 27% 24% at 58% 48%, #ffffffed, transparent),
+    radial-gradient(
+    ellipse 34% 33% at 50% 50%,
+    #7bcdf98c,
+    #90e7ff4d 56%,
+    #fff9 66%,
+    transparent 74%
+  ),
+    radial-gradient(closest-side, #5778ab61, #6a98c747 50%, transparent);
+  filter: blur(0.11em);
+}
+
+/* Open a hole in the film, then roll its lip toward the far edge.
+   Both sides and the glint along the tear share the same moving radius. */
+@property --orb-opening {
+  syntax: "<percentage>";
+  inherits: true;
+  initial-value: -2%;
+}
+.flow-section:has(#share-public:checked) .orb {
+  opacity: 0;
+  scale: 0.3;
+  transition: none;
+}
+.flow-section:has(#share-public:checked) .space-scene::before {
+  opacity: 0;
+}
+.space-scene.is-popping .orb {
+  --tear: circle farthest-corner at 72% 28%;
+  mask-image: radial-gradient(
+    var(--tear),
+    transparent var(--orb-opening),
+    black calc(var(--orb-opening) + 0.6%)
   );
 }
-/* The pop, as 12 pictures in a row. They're drawn wider than the bubble, so the
-   droplets have somewhere to go. */
-.orb-burst {
-  inset: -20.2%;
-  overflow: hidden;
-  opacity: 0;
+.space-scene.is-popping .orb-front::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(
+    var(--tear),
+    transparent var(--orb-opening),
+    white calc(var(--orb-opening) + 0.6%),
+    #7edbffb8 calc(var(--orb-opening) + 0.9%),
+    #f1a1d47a calc(var(--orb-opening) + 1.2%),
+    transparent calc(var(--orb-opening) + 1.6%)
+  );
+  mask-image: radial-gradient(closest-side, black 96%, transparent 98%);
+}
+.orb-drop {
+  position: absolute;
   pointer-events: none;
-}
-.orb-burst img {
-  width: 1200%;
-  max-width: none;
-  height: 100%;
-}
-.flow-section:has(#share-public:checked) .orb::before,
-.flow-section:has(#share-public:checked)
-  :is(.orb-film, .orb-glass, .orb-shine) {
+  left: 10em;
+  top: 6.9em;
+  translate: -50% -50%;
+  border-radius: 50%;
   opacity: 0;
-}
-.flow-section:has(#share-public:checked)
-  :is(.orb-film, .orb-glass, .orb-shine) {
-  scale: 0.3;
+  box-shadow:
+    inset 0.05em 0.07em 0.09em white,
+    inset 0 -0.07em 0.1em #4299ee99,
+    0 0.045em 0.09em #1d70c25c;
 }
 .bubble-thing {
-  inset: 0 0 21%;
-  display: grid;
-  place-items: center;
+  position: absolute;
+  left: 6.26em;
+  top: 3.47em;
+  translate: var(--drift-x, 0px) var(--drift-y, 0px);
 }
-.bubble-thing > * {
-  scale: calc(1.7 * var(--fit, 1));
+.bubble-thing .look-print {
+  width: 4.51em;
+  padding: 0.3em 0.3em 0.94em;
+  border-radius: 0.18em;
+  transform: perspective(14em) rotateY(-15deg) rotateX(9deg);
+  rotate: -8deg;
+  box-shadow: 0 0.08em 0.12em #0637682e, 0 0.45em 0.8em -0.15em #06356551;
 }
-.flow-section:has(#share-public:checked) .bubble-thing > * {
-  scale: calc(2.2 * var(--fit, 1));
+.flow-section:has(#share-public:checked) .bubble-thing {
+  translate: 1.49em -0.42em;
+  scale: 1.18;
 }
-@container (width < 25rem) {
+/* Center the photograph when there are no apps in the Space. */
+.flow-section:is(
+  :has(#share-club:checked):not(:has(.key-club:checked)),
+  :has(#share-self:checked):not(:has(.key-self:checked))
+)
   .bubble-thing {
-    --fit: 0.87;
-  }
+  translate: calc(1.49em + var(--drift-x, 0px)) var(--drift-y, 0px);
 }
-@container (width < 21.5rem) {
-  .bubble-thing {
-    --fit: 0.76;
-  }
-}
-@container (width < 18.5rem) {
-  .bubble-thing {
-    --fit: 0.64;
-  }
-}
+
 /* Each waits at one spot and, once it's in, sits at another. */
 .guest, .bubble-app {
   --in: 0;
@@ -3770,35 +4020,48 @@
   translate: calc(var(--wait-x) + var(--in) * (var(--in-x) - var(--wait-x)))
     calc(var(--wait-y) + var(--in) * (var(--in-y) - var(--wait-y)));
   scale: calc(0.82 + var(--lit) * 0.18);
+  transform: translate(
+    calc(var(--drift-x, 0px) * var(--in) * -0.5),
+    calc(var(--drift-y, 0px) * var(--in) * -0.5)
+  );
   opacity: calc(0.6 + var(--lit) * 0.4);
   filter: grayscale(calc(0.85 - var(--lit) * 0.85));
 }
 .guest {
-  --in-x: calc(8.85em + var(--seat, 0) * 1.84em);
-  --in-y: 9.55em;
+  --in-x: calc(8.85em + var(--seat, 0) * 1.81em);
+  --in-y: 9.87em;
 }
 .flow-section:has(#share-club:checked) .in-club {
   --in: 1;
   --seat: var(--club);
 }
-/* It's always yours. */
-.guest.portrait,
+.flow-section:has(#share-club:checked) :is(.guest.dog, .guest.flowers) {
+  --in-y: 9.5em;
+}
+/* Each switch moves its app and lights the matching patch of film. */
+.flow-section:has(#share-club:checked) {
+  --club-light: #ea8884;
+}
 .flow-section:is(
   :has(#share-club:checked):has(#club-feed:checked),
   :has(#share-self:checked):has(#self-feed:checked)
-)
-  .bubble-app.feed,
+) {
+  --feed-in: 1;
+  --feed-light: #2792ff;
+}
 .flow-section:is(
   :has(#share-club:checked):has(#club-album:checked),
   :has(#share-self:checked):has(#self-album:checked)
-)
-  .bubble-app.album,
+) {
+  --album-in: 1;
+  --album-light: #fc6494;
+}
 .flow-section:is(
   :has(#share-club:checked):has(#club-journal:checked),
   :has(#share-self:checked):has(#self-journal:checked)
-)
-  .bubble-app.journal {
-  --in: 1;
+) {
+  --journal-in: 1;
+  --journal-light: #f5bb28;
 }
 .flow-section:has(#share-public:checked) :is(.guest, .bubble-app) {
   --lit: 1;
@@ -3822,6 +4085,7 @@
   --wait-y: 5.1em;
 }
 .guest.portrait {
+  --in: 1;
   --wait-x: 8.85em;
   --wait-y: 9.55em;
 }
@@ -3840,35 +4104,40 @@
   width: 1.5em;
   height: 1.5em;
 }
+/* Center the allowed apps along an arc inside the bubble. Each visible
+   neighbor moves the others half a slot to make room for it. */
+.bubble-app {
+  --slot: 0;
+  --in-x: calc(12.80em - 0.68em * var(--slot) * var(--slot));
+  --in-y: calc(4.97em + 2.30em * var(--slot));
+}
 .bubble-app .app-icon {
-  --s: 2.5em;
+  --s: 2em;
 }
 .bubble-app.feed {
-  --wait-x: 16.5em;
+  --in: var(--feed-in, 0);
+  --slot: calc(-0.5 * (var(--album-in, 0) + var(--journal-in, 0)));
+  --wait-x: 16.7em;
   --wait-y: 1.2em;
-  --in-x: 13.6em;
-  --in-y: 0.9em;
-  rotate: -4deg;
+  rotate: -5deg;
 }
 .bubble-app.album {
-  --wait-x: 17.1em;
+  --in: var(--album-in, 0);
+  --slot: calc(0.5 * (var(--feed-in, 0) - var(--journal-in, 0)));
+  --wait-x: 17.3em;
   --wait-y: 4.1em;
-  --in-x: 14.85em;
-  --in-y: 4em;
   rotate: 6deg;
 }
 .bubble-app.journal {
-  --wait-x: 16.9em;
+  --in: var(--journal-in, 0);
+  --slot: calc(0.5 * (var(--feed-in, 0) + var(--album-in, 0)));
+  --wait-x: 17.1em;
   --wait-y: 7em;
-  --in-x: 14.45em;
-  --in-y: 7.05em;
-  rotate: 13deg;
+  rotate: 11deg;
 }
 .bubble-app.nosy {
-  --wait-x: 16.2em;
+  --wait-x: 16.4em;
   --wait-y: 9.9em;
-  --in-x: 16.2em;
-  --in-y: 9.9em;
   rotate: 5deg;
 }
 .side-note {
@@ -4364,22 +4633,12 @@
   aspect-ratio: 44 / 42;
   left: 50%;
   top: 0;
-  translate: -50% -74%;
+  translate: -50% -88%;
   --art: url("/assets/heart-mail.png");
 }
-.landing .landing-join {
-  position: relative;
-  text-align: center;
-  margin-bottom: var(--gap);
-}
 .join-frame {
-  position: relative;
-  width: min(80rem, 100% - 2 * var(--gutter));
-  margin: 0 auto var(--gap);
-}
-.landing .join-frame .landing-join {
-  width: auto;
-  margin-bottom: 0;
+  margin-bottom: var(--gap);
+  text-align: center;
 }
 .landing-join-inner {
   max-width: 54rem;
@@ -4584,13 +4843,6 @@
   justify-self: start;
   align-self: start;
   margin: 0;
-  padding-inline: 0;
-  border: 0;
-  color: #425570;
-  font-size: 0.88rem;
-}
-.home-footer .back-to-top:hover {
-  color: #0958bb;
 }
 .art-credits {
   text-align: center;
@@ -4680,12 +4932,15 @@
     --rise: -18%;
   }
 
-  .landing :is(.about, .one-place, .providers, .flow-section, .landing-join) {
+  .landing .sky-window {
+    --sky-rim: 9px;
+    --curve: 25px;
     width: min(38rem, 100% - 1.5rem);
-    padding: clamp(2rem, 6vw, 3rem) clamp(1rem, 4vw, 2rem);
+    background-size: 150% 100%, 100% 100%;
   }
-  .landing .join-frame {
-    width: min(38rem, 100% - 1.5rem);
+  .landing .sky-window:not(.one-place) {
+    --panel-pad: clamp(2.1rem, 6vw, 3rem);
+    padding-inline: clamp(1.32rem, 6vw, 2rem);
   }
   .providers .container {
     max-width: 34rem;
@@ -4696,7 +4951,7 @@
   .landing .flow-section {
     grid-template-areas: "story" "scene" "controls";
     gap: 1.5rem;
-    padding-top: 5.4rem;
+    padding-top: 6.75rem;
   }
   .space-preview {
     margin: 1.6rem 0 0;
@@ -4711,11 +4966,8 @@
     padding-inline: clamp(1rem, 4vw, 2rem);
   }
   .edge-walk {
+    --walk-start: 0;
     --lap: 38s;
-  }
-  .t-omg-no {
-    right: auto;
-    left: clamp(0.7rem, 3.4vw, 1.5rem);
   }
   .flow-story > p, .post-story > p {
     max-width: none;
@@ -4737,8 +4989,34 @@
   .provider-intro {
     margin: 1rem auto 2.5rem;
   }
-  .landing .one-place {
-    padding-inline: 0;
+  .apps-body {
+    padding-block: clamp(2rem, 6vw, 3rem);
+  }
+  .one-place-copy {
+    padding-inline: 18px;
+  }
+  .landing .one-place-copy h2 {
+    font-size: clamp(1.97rem, 7.9vw, 2.35rem);
+    margin: auto;
+    max-width: 8em;
+  }
+  .app-stage {
+    height: clamp(192px, 54vw, 227px);
+    margin: 10px 0 0;
+  }
+  @media (max-width: 550px) {
+    .landing .one-place-copy p {
+      font-size: 0.94rem;
+      line-height: 1.53;
+      margin-top: 1rem;
+    }
+    .app-wave-cta {
+      font-size: 0.94rem;
+      min-height: 48px;
+    }
+    .landing .apps-body .text-body-sm {
+      font-size: 0.875rem;
+    }
   }
   .app-trail {
     grid-template-columns: repeat(7, minmax(0, 1fr));
@@ -4827,6 +5105,7 @@
   }
   .post-kinds {
     gap: 0.52rem 0.86rem;
+    padding-inline: clamp(0.25rem, 50vw - 9.75rem, 1.2rem);
   }
   .post-kinds li {
     font-size: 0.88rem;
@@ -4834,6 +5113,13 @@
   .landing-join-heading {
     font-size: min(8.55vw, 2.35rem);
     line-height: 1.1;
+  }
+  /* Keep the dancer beside the digits on the narrowest phones. */
+  .landing-join-count {
+    font-size: min(1em, 11vw - 0.75rem);
+    display: grid;
+    align-items: center;
+    min-height: 2.75rem;
   }
   .landing .providers .text-section {
     font-size: clamp(2.08rem, 9vw, 2.5rem);
@@ -5054,10 +5340,10 @@
   --ratio: 148 / 102;
   --w: 148px;
   right: 27%;
-  top: -2.1rem;
+  top: 0.375rem;
   image-rendering: pixelated;
 }
-/* They walk from one rounded corner to the other, passing behind the pop-up. */
+/* They walk from one rounded corner to the other, just above the pop-up. */
 .edge-walk {
   --px: 2px;
   --lap: 64s;
@@ -5072,7 +5358,8 @@
   align-items: flex-end;
   gap: calc(var(--px) * 3);
   width: max-content;
-  transform: translateX(calc((100cqi - 100%) * 0.72));
+  /* At rest, leave the pop-up clear on either side of the layout. */
+  transform: translateX(calc((100cqi - 100%) * var(--walk-start, 0.2)));
 }
 .pace {
   display: block;
@@ -5127,6 +5414,34 @@
   rotate: 7deg;
   image-rendering: pixelated;
 }
+/* A little pail tucked against the surf photo. */
+.t-multipail {
+  --art: url("/assets/trinkets/multipail.webp");
+  --frames: 88;
+  --time: 6.6s;
+  --ratio: 88 / 94;
+  --w: clamp(88px, 8.2em, 112px);
+  right: calc(var(--beach-x) + var(--beach-w) - 1.2em);
+  bottom: calc(var(--beach-y) - 1.95em);
+  box-shadow: none;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 4px 4px #0b307544);
+}
+@media (max-width: 760px) {
+  .moments .t-multipail {
+    --w: clamp(66px, 17vw, 88px);
+    right: calc(var(--beach-x) + var(--beach-w) - 1.55em);
+    bottom: calc(var(--beach-y) - 1.15em);
+  }
+}
+/* On narrow phones, sit on the print so the music player stays clear. */
+@media (max-width: 389px) {
+  .moments .t-multipail {
+    --w: 58px;
+    right: calc(var(--beach-x) - 0.45em);
+    bottom: calc(var(--beach-y) + 12.6em);
+  }
+}
 .t-smiley {
   --art: url("/assets/trinkets/smiley.avif");
   --frames: 32;
@@ -5134,10 +5449,7 @@
   --ratio: 1;
   --w: 2.5em;
   z-index: auto;
-  left: 18.5%;
-  top: 52%;
   box-shadow: none;
-  filter: drop-shadow(0 3px 3px #04196459);
 }
 .t-pointer {
   --art: url("/assets/trinkets/pointer.webp");
@@ -5368,7 +5680,7 @@
 }
 .t-disc {
   left: 14%;
-  top: clamp(4.6rem, 7.6vw, 7rem);
+  top: clamp(3.4rem, 5.9vw, 5.5rem);
 }
 .t-disco {
   right: 11%;
@@ -5384,7 +5696,7 @@
 }
 .t-mind-blown {
   right: 14.5%;
-  top: clamp(9.5rem, 13.6vw, 12.6rem);
+  top: clamp(8rem, 11vw, 10.5rem);
   rotate: 4deg;
 }
 .t-crowd {
@@ -5515,6 +5827,19 @@
     max-width: 21rem;
   }
 }
+/* Stack the controls when the pair can't fit or the pause switch is hidden. */
+@media (max-width: 359px), (prefers-reduced-motion: reduce) {
+  .footer-tools {
+    grid-template-columns: auto;
+    row-gap: 0.5rem;
+  }
+  .footer-tools .art-credits {
+    grid-row: auto;
+  }
+  .footer-tools :is(.still-switch, .back-to-top) {
+    justify-self: center;
+  }
+}
 @media (prefers-reduced-motion: no-preference) {
   .trinket.is-near:not(.t-cross-stitch)::before {
     animation: pixel-frames var(--time) steps(var(--frames)) infinite;
@@ -5531,6 +5856,8 @@
       .pace,
       .drive,
       .typing i,
+      .next-kind,
+      .idea-reel,
       .parade-track,
       .orb-film,
       .tiny-bubbles i,
@@ -5677,6 +6004,21 @@
     --w: 102px;
   }
 }
+/* Leave the reaction lights clear and keep the disco ball above the counter. */
+@media (max-width: 810px) {
+  .t-omg-no {
+    right: clamp(0.7rem, 3.4vw, 1.5rem);
+  }
+  .t-wait-what {
+    right: 1rem;
+    top: -1.7rem;
+    --w: clamp(74px, 18vw, 89px);
+  }
+  .t-disco {
+    --w: 38px;
+    right: 6%;
+  }
+}
 @media (max-width: 720px) {
   .t-nice {
     --w: 78px;
@@ -5707,7 +6049,8 @@
     margin-top: 5.6rem;
   }
   .edge-walk {
-    --px: 1.5px;
+    --px: clamp(1px, 1vw - 2.4px, 1.5px);
+    inset-inline: 1.25rem;
     --lap: 19s;
   }
   .road {
@@ -5720,24 +6063,15 @@
     left: 8%;
     --w: 104px;
   }
-  .t-wait-what {
-    right: 0.9rem;
-    top: 2.1rem;
-    --w: 88px;
-  }
   .t-mind-blown {
-    right: 4.5%;
-    top: 2.4rem;
-    --w: 52px;
+    right: 4%;
+    top: 2.95rem;
+    --w: clamp(38px, 9vw, 49px);
   }
   .t-disc {
-    left: 4.5%;
-    top: 1.5rem;
-    --w: 54px;
-  }
-  .t-disco {
-    right: 7%;
-    --w: 46px;
+    left: 3%;
+    top: 1.75rem;
+    --w: clamp(40px, 10vw, 57px);
   }
   .t-nice {
     right: 4%;
@@ -5754,7 +6088,7 @@
     bottom: -2.1rem;
     --w: 60px;
   }
-  .landing .join-frame .landing-join {
+  .landing .join-frame {
     padding-bottom: 9.3rem;
   }
   .t-omg {
@@ -5784,12 +6118,6 @@
   }
   .view-choices:has(label:active)::before {
     scale: 0.96 0.93;
-  }
-  .share-box .view-choices::before {
-    transition: transform 0.26s var(--glide);
-  }
-  .share-box .view-choices:has(label:active)::before {
-    scale: none;
   }
   .is-touring .view-choices label:has(:checked) {
     animation: tab-turn var(--turn, 4.2s) linear;
@@ -5850,23 +6178,17 @@
     animation-duration: 4.3s;
     animation-delay: -1.2s;
   }
-  /* It blows up like a real one, and it's gone in an instant. */
-  .orb-film, .orb-glass, .orb-shine, .orb::before {
+  .orb {
     transition: scale 0.8s var(--settle), opacity 0.2s ease-out;
   }
-  .flow-section:has(#share-public:checked) .orb::before,
-  .flow-section:has(#share-public:checked)
-    :is(.orb-film, .orb-glass, .orb-shine) {
-    transition: none;
+  .orb-shine {
+    transition: rotate 0.52s var(--glide);
   }
-  .flow-section:has(#share-public:checked) .orb-burst {
-    animation: burst 0.62s;
+  .space-scene::before {
+    transition: opacity 0.2s ease-out;
   }
-  .flow-section:has(#share-public:checked) .orb-burst img {
-    animation: pop-frames 0.62s steps(12, jump-none);
-  }
-  .bubble-thing > * {
-    transition: scale 0.6s var(--settle);
+  .bubble-thing {
+    transition: scale 0.6s var(--settle), translate 0.52s var(--glide);
   }
   .side-note {
     transition: opacity 0.25s;
@@ -5874,11 +6196,16 @@
   .guest, .bubble-app {
     transition:
       translate 0.85s var(--settle),
+      transform 0.54s var(--glide),
       scale 0.6s var(--settle),
       opacity 0.4s;
   }
   .guest.dog, .guest.flowers, .bubble-app.feed {
     transition-delay: 70ms;
+  }
+  /* Let the top of the shell open before the contents fan out. */
+  .space-scene.is-popping :is(.guest, .bubble-app, .bubble-thing) {
+    transition-delay: 115ms;
   }
   :is(.guest, .bubble-app) > * {
     animation: hover-about 5s ease-in-out infinite;
@@ -5962,10 +6289,11 @@
     animation: cutscene-scan 0.62s steps(14) 4 alternate;
   }
   .next-kind.is-playing {
-    animation: hold 6.4s;
+    --roll: 6.4s cubic-bezier(0.5, 0, 0.15, 1);
+    animation: fit-idea var(--roll);
   }
   .next-kind.is-playing .idea-reel {
-    animation: next-idea 6.4s cubic-bezier(0.5, 0, 0.15, 1);
+    animation: next-idea var(--roll);
   }
   .flap-fall, .flap-land {
     --flip: 78ms;
@@ -6003,16 +6331,6 @@
   }
   to {
     transform: translate(0.2em, -0.5em);
-  }
-}
-@keyframes burst {
-  from, to {
-    opacity: 1;
-  }
-}
-@keyframes pop-frames {
-  to {
-    transform: translateX(-91.6667%);
   }
 }
 @keyframes film {
@@ -6081,6 +6399,25 @@
 @keyframes cutscene-scan {
   to {
     transform: translateX(14px);
+  }
+}
+/* Widen just before a longer label rolls in. Wait for its last letter to
+   clear the window before bringing the right edge back in. */
+@keyframes fit-idea {
+  0%, 6%, 93%, 100% {
+    --idea-inset: 0;
+  }
+  13%, 22% {
+    --idea-inset: var(--inset-1, 0);
+  }
+  30%, 46% {
+    --idea-inset: var(--inset-2, 0);
+  }
+  53%, 62% {
+    --idea-inset: var(--inset-3, 0);
+  }
+  70%, 84% {
+    --idea-inset: var(--inset-4, 0);
   }
 }
 /* Six rows, with the same words on the first and the last. */
@@ -6152,11 +6489,6 @@
   .t-nice {
     --w: 50px;
     right: 1.5%;
-  }
-  .t-wait-what {
-    right: 0.1rem;
-    top: -1.7rem;
-    --w: 78px;
   }
   .open-web-art {
     margin-bottom: 11.2rem;

@@ -391,7 +391,7 @@ export function DeveloperAppsPage(
           <h1>{profile.name}</h1>
           <p class="product-domain">{displayUrl(profile.homepage)}</p>
           <p class="product-count">
-            Managed by <AtmosphereHandle handle={handle} />
+            Managed by <AtmosphereHandle handle={handle} wraps />
           </p>
         </div>
       </header>
@@ -450,7 +450,7 @@ function AddEnvironmentForm(
             type="url"
             name="client_id"
             value={values.clientId}
-            placeholder="https://app.example.com/oauth/client-metadata.json"
+            placeholder="https://app.test/client.json"
             autocomplete="off"
             spellcheck={false}
             aria-describedby="client-id-hint"
@@ -789,7 +789,7 @@ export function LoginIdentityEditor(
               type="url"
               name="logo"
               value={fields?.logo ?? profile?.logoUri ?? ""}
-              placeholder="https://app.example.com/icon.png"
+              placeholder="https://app.test/icon.png"
               spellcheck={false}
               autocomplete="off"
               maxLength={2048}

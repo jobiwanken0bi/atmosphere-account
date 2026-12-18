@@ -503,30 +503,6 @@ h1, h2, h3, h4 {
   font-size: 0.9rem;
 }
 
-a.back-to-top {
-  display: inline-flex;
-  align-items: center;
-  min-height: 2.75rem;
-  gap: 0.4rem;
-  margin-top: 2rem;
-  padding: 0.5rem 1.1rem;
-  font-family: inherit;
-  font-size: 0.8rem;
-  font-weight: 500;
-  color: rgba(18, 26, 47, 0.68);
-  text-decoration: none;
-  background: none;
-  border: 1px solid rgba(18, 26, 47, 0.12);
-  border-radius: 100px;
-  cursor: pointer;
-  transition: color 0.2s, border-color 0.2s;
-}
-
-a.back-to-top:hover {
-  color: rgba(18, 26, 47, 0.76);
-  border-color: rgba(18, 26, 47, 0.28);
-}
-
 /* ================================
    Scroll Reveal
    ================================ */
@@ -868,16 +844,6 @@ body {
 
 .dark-phase .footer-quote {
   color: rgba(255, 255, 255, 0.55);
-}
-
-.dark-phase a.back-to-top {
-  color: rgba(255, 255, 255, 0.42);
-  border-color: rgba(255, 255, 255, 0.18);
-}
-
-.dark-phase a.back-to-top:hover {
-  color: rgba(255, 255, 255, 0.72);
-  border-color: rgba(255, 255, 255, 0.34);
 }
 
 .dark-phase .divider {

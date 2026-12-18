@@ -1,5 +1,6 @@
 import { createPortal } from "preact/compat";
 import { useEffect, useId } from "preact/hooks";
+import { WindowBar } from "../components/SkyFrame.tsx";
 import type { OAuthAction } from "../lib/oauth-action.ts";
 import type { OAuthCapability } from "../lib/oauth-scopes.ts";
 import {
@@ -103,20 +104,30 @@ export function ContextualSignInDialogCard(
       aria-describedby={body ? bodyId : undefined}
       tabIndex={-1}
     >
-      <div class="screen-bar">
-        <h2 id={titleId} class="auth-brand-title">{dialogTitle}</h2>
-        <button
-          type="button"
-          class="gel gel-slate gel-sm auth-dialog-close"
-          aria-label={forceReauthorization
-            ? "Close permission request"
-            : "Close login"}
-          onClick={onClose}
-        >
-          Close
-        </button>
-      </div>
+      <WindowBar
+        navigation={
+          <button
+            type="button"
+            class="gel gel-red gel-sm auth-dialog-close"
+            aria-label={forceReauthorization
+              ? "Close permission request"
+              : "Close login"}
+            onClick={onClose}
+          >
+            <svg aria-hidden="true" width="11" height="11" viewBox="0 0 12 12">
+              <path
+                d="M2 2l8 8m0-8-8 8"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+              />
+            </svg>
+            Close
+          </button>
+        }
+      />
       <div class="screen-body">
+        <h2 id={titleId} class="auth-brand-title">{dialogTitle}</h2>
         {body && <p id={bodyId} class="signin-modal-body">{body}</p>}
         <SignInForm
           returnTo={returnTo}

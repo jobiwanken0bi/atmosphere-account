@@ -1,5 +1,7 @@
 import { ATSTORE_URL } from "../lib/app-discovery.ts";
 import type { ComponentChildren } from "preact";
+import { createPortal } from "preact/compat";
+import { WindowBar } from "../components/SkyFrame.tsx";
 import {
   type HostHint,
   HostSymbol,
@@ -7,6 +9,7 @@ import {
   SignInReturn,
 } from "../components/SignInHandoff.tsx";
 import AtmosphereHandle from "../components/AtmosphereHandle.tsx";
+import { breakAtDots } from "../components/break-at-dots.tsx";
 import HostPicture from "../components/hosts/HostPicture.tsx";
 import AccountEntryDisclosure from "../components/AccountEntryDisclosure.tsx";
 import { useT } from "../i18n/mod.ts";
@@ -19,6 +22,7 @@ import {
   type OAuthAction,
 } from "../lib/oauth-action.ts";
 import { isPlainLinkActivation } from "../lib/link-activation.ts";
+import { useDialog } from "../lib/use-dialog.ts";
 import { savedAccountPicture } from "../lib/avatar.ts";
 import { WELCOME_PATH } from "../lib/welcome.ts";
 import { RemoveSavedAccounts } from "../components/SavedAccounts.tsx";
@@ -121,6 +125,10 @@ export default function SignInForm(
   const returnId = `signin-return-${id}`;
   const continueLabel = submitLabel ?? "Continue";
   const normalizedAction = action ?? "account";
+  // Operators sign in with the account that will manage the host. Keep
+  // existing explicit create links working for claims already in progress.
+  const operatorLogin = normalizedAction === "host_claim" ||
+    normalizedAction === "host_transfer";
   const canCreateAccount = allowAccountCreation &&
     isAccountCreationAction(normalizedAction) &&
     isOAuthActionCapabilityRequest(normalizedAction, capabilities);
@@ -153,13 +161,14 @@ export default function SignInForm(
         <p class="screen-intro">
           <span>Choose a host to look after your account.</span>{" "}
           <span>
-            You’ll sign up there, and most bring you right back{" "}
-            {loginSelectionContinuation
+            You’ll sign up there, then come back {loginSelectionContinuation
               ? (
                 <>
                   to <bdi>{returnAppName ?? "the app"}</bdi>
                 </>
               )
+              : returnTo === WELCOME_PATH
+              ? "to explore apps"
               : "here"}.
           </span>
           {returnTo === WELCOME_PATH && (
@@ -299,7 +308,7 @@ export default function SignInForm(
                     </span>
                     <span class="signin-account-copy">
                       <strong>
-                        <AtmosphereHandle handle={account.handle} />
+                        <AtmosphereHandle handle={account.handle} wraps />
                       </strong>
                       <span data-account-host={account.accountHost?.host}>
                         {account.accountHost && <HostSymbol />}
@@ -396,8 +405,6 @@ export default function SignInForm(
                     readOnly={lockInitialHandle}
                     placeholder={loginSelectionContinuation
                       ? "Handle"
-                      : rich
-                      ? "your-handle.example"
                       : t.signin.handlePlaceholder}
                     class="signin-form-input"
                     data-signin-preview-id={lockInitialHandle
@@ -424,7 +431,7 @@ export default function SignInForm(
             </div>
           </form>
 
-          {createAccountHref && (
+          {createAccountHref && !operatorLogin && (
             <a
               class="signin-create-account-link"
               href={createAccountHref}
@@ -511,6 +518,12 @@ function CreateAccountHostChooser(
   const [signupFilter, setSignupFilter] = useState<SignupFilter>("all");
   const [allHosts, setAllHosts] = useState(initialHosts);
   const [shown, setShown] = useState(FIRST_HOSTS);
+  const [preview, setPreview] = useState<
+    {
+      host: CreateAccountHostOption;
+      href: string;
+    } | null
+  >(null);
   const { accountHostChooser: t, hostsDirectory: directory } = useT();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(!!initialError);
@@ -540,7 +553,9 @@ function CreateAccountHostChooser(
   }
 
   const needle = query.trim().toLowerCase();
+  // A cached response from an older appview can include external-only links.
   const hosts = allHosts.filter((host) =>
+    host.oauthAccountCreation === true &&
     (signupFilter === "all" || host.signupStatus === signupFilter) &&
     (!needle || [host.name, host.host, host.description, host.location ?? ""]
       .some((value) => value.toLowerCase().includes(needle)))
@@ -625,6 +640,9 @@ function CreateAccountHostChooser(
                 setShown(FIRST_HOSTS);
               }}
             />
+            {value !== "all" && (
+              <span class="light" data-signup={value} aria-hidden="true" />
+            )}
             {label}
           </label>
         ))}
@@ -635,7 +653,7 @@ function CreateAccountHostChooser(
             ? "Loading hosts…"
             : error
             ? "The host list is temporarily unavailable."
-            : directory.count(hosts.length)}
+            : t.directCount(hosts.length)}
         </span>
         {directoryLink && <a href="/hosts">{t.viewAll}</a>}
       </div>
@@ -678,14 +696,15 @@ function CreateAccountHostChooser(
                 : (
                   <>
                     <p>{t.noOptions}</p>
-                    <a
-                      class="gel gel-silver"
-                      href="/hosts"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      {t.browseHosts}
-                    </a>
+                    {endpoint && (
+                      <button
+                        class="gel gel-silver"
+                        type="button"
+                        onClick={loadHosts}
+                      >
+                        {directory.retry}
+                      </button>
+                    )}
                   </>
                 )}
             </div>
@@ -701,13 +720,12 @@ function CreateAccountHostChooser(
               continuation,
             );
             const label = [
-              host.name,
+              t.signupWith(host.name),
               host.recommendationLabel,
               host.signupStatus === "invite_required"
                 ? directory.signupInvite
                 : directory.signupOpen,
               host.location,
-              !host.oauthAccountCreation && "opens in a new tab",
             ].filter(Boolean).join(", ");
             return (
               <div
@@ -729,23 +747,13 @@ function CreateAccountHostChooser(
                   )
                   : (
                     <a
-                      class={`signin-host-row${
-                        host.oauthAccountCreation ? " is-direct" : ""
-                      }`}
+                      class="signin-host-row"
                       href={href}
                       aria-label={label}
-                      data-opening={host.oauthAccountCreation
-                        ? `Opening ${host.name}…`
-                        : undefined}
-                      target={host.oauthAccountCreation ? undefined : "_blank"}
-                      rel={host.oauthAccountCreation
-                        ? "nofollow"
-                        : "noopener noreferrer"}
+                      data-opening={`Opening ${host.name}…`}
+                      rel="nofollow"
                       onClick={(event) => {
-                        if (
-                          !host.oauthAccountCreation ||
-                          !isPlainLinkActivation(event)
-                        ) return;
+                        if (!isPlainLinkActivation(event)) return;
                         onAuthorizationStart?.();
                       }}
                     >
@@ -760,8 +768,15 @@ function CreateAccountHostChooser(
                       : ""
                   }`}
                   target={profileFrom ? undefined : "_blank"}
+                  rel={profileFrom ? undefined : "noopener noreferrer"}
                   aria-label={t.aboutHost(host.name)}
+                  aria-haspopup="dialog"
                   title={t.aboutHost(host.name)}
+                  onClick={(event) => {
+                    if (!isPlainLinkActivation(event)) return;
+                    event.preventDefault();
+                    setPreview({ host, href: event.currentTarget.href });
+                  }}
                 />
               </div>
             );
@@ -773,34 +788,63 @@ function CreateAccountHostChooser(
           {directory.showMore(Math.min(left, MORE_HOSTS))}
         </button>
       )}
+      {preview && (
+        <HostPreview
+          {...preview}
+          newTab={!profileFrom}
+          onClose={() => setPreview(null)}
+        />
+      )}
     </div>
   );
 }
 
-/** The same places on every row: who it is and who it's for on the left, then
- * whether you can join and where it keeps your data. */
+function SignupHostPicture(
+  { host, lazy = false }: { host: CreateAccountHostOption; lazy?: boolean },
+) {
+  return (
+    <HostPicture
+      host={host.host}
+      kind={host.kind}
+      pictures={[host.avatarUrl, ...(host.spareAvatarUrls ?? [])].filter((
+        url,
+      ): url is string => !!url)}
+      lazy={lazy}
+    />
+  );
+}
+
+function SignupHostFacts({ host }: { host: CreateAccountHostOption }) {
+  const t = useT().hostsDirectory;
+  const status = host.signupStatus === "invite_required"
+    ? t.signupInvite
+    : t.signupOpen;
+  return (
+    <span class="signin-host-meta">
+      <span class="light" title={status} data-signup={host.signupStatus}>
+        {status}
+      </span>
+      {host.location && (
+        <span class="pin" title={host.location}>{host.location}</span>
+      )}
+    </span>
+  );
+}
+
 function CreateAccountHostRow(
   { host, lazy }: { host: CreateAccountHostOption; lazy: boolean },
 ) {
-  const t = useT().hostsDirectory;
   return (
     <>
-      <HostPicture
-        host={host.host}
-        kind={host.kind}
-        pictures={[host.avatarUrl, ...(host.spareAvatarUrls ?? [])].filter((
-          url,
-        ): url is string => !!url)}
-        lazy={lazy}
-      />
+      <SignupHostPicture host={host} lazy={lazy} />
       <span class="signin-host-title">
         <strong data-opening-slot>
-          <span
-            class={`signin-host-name${
-              host.oauthAccountCreation ? "" : " is-away"
-            }`}
-          >
-            {host.name}
+          <span class="signin-host-name">
+            {host.name === host.host
+              ? breakAtDots(host.name)
+              : host.name.split(/(?<=[a-z])(?=[A-Z])/).map((part, i) => (
+                <>{i > 0 && <wbr />}{part}</>
+              ))}
           </span>
         </strong>
         {host.recommendationLabel
@@ -810,19 +854,78 @@ function CreateAccountHostRow(
             </span>
           )
           : host.name !== host.host && (
-            <span class="signin-host-domain">{host.host}</span>
+            <span class="signin-host-domain">{breakAtDots(host.host)}</span>
           )}
       </span>
-      <span class="signin-host-about">{host.description}</span>
-      <span class="signin-host-meta">
-        <span class="light" data-signup={host.signupStatus}>
-          {host.signupStatus === "invite_required"
-            ? t.signupInvite
-            : t.signupOpen}
-        </span>
-        {host.location && <span class="pin">{host.location}</span>}
-      </span>
+      <SignupHostFacts host={host} />
+      <span class="signin-host-arrow" aria-hidden="true" />
     </>
+  );
+}
+
+/** Keep the list and its scroll position while comparing hosts. The info
+ * link still leads to the profile before hydration and on modified clicks. */
+function HostPreview({ host, href, newTab, onClose }: {
+  host: CreateAccountHostOption;
+  href: string;
+  newTab: boolean;
+  onClose: () => void;
+}) {
+  const t = useT().accountHostChooser;
+  const title = useId();
+  const bio = useId();
+  const dialog = useDialog(true, onClose);
+  return createPortal(
+    <div
+      class="modal-backdrop"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <div
+        class="screen signin-host-preview"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={title}
+        aria-describedby={bio}
+        ref={dialog}
+        tabIndex={-1}
+      >
+        <WindowBar
+          navigation={
+            <button type="button" class="gel gel-red gel-sm" onClick={onClose}>
+              {t.close}
+            </button>
+          }
+        />
+        <div class="screen-body">
+          <div class="signin-host-preview-title">
+            <SignupHostPicture host={host} />
+            <div>
+              <h2 id={title}>{host.name}</h2>
+              {host.name !== host.host && <p>{breakAtDots(host.host)}</p>}
+            </div>
+          </div>
+          <p id={bio}>{host.description}</p>
+          <SignupHostFacts host={host} />
+          <a
+            class="gel gel-block"
+            href={href}
+            target={newTab ? "_blank" : undefined}
+            rel={newTab ? "noopener noreferrer" : undefined}
+          >
+            {t.fullProfile}
+            {newTab && (
+              <>
+                <span aria-hidden="true">↗</span>
+                <span class="sr-only">{t.newTab}</span>
+              </>
+            )}
+          </a>
+        </div>
+      </div>
+    </div>,
+    document.body,
   );
 }
 

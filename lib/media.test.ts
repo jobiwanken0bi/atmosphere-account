@@ -6,6 +6,13 @@ function assertEquals(actual: unknown, expected: unknown): void {
   }
 }
 
+Deno.test("host icons request a small blob and keep bundled fallback paths", () => {
+  const blob = "/api/atproto/blob?did=did%3Aplc%3Ahost&cid=bafyicon";
+  assertEquals(appImageUrl(blob, "icon"), blob + "&w=320");
+  const bundled = "/atmosphere-app-icons/hosts/aster.webp";
+  assertEquals(appImageUrl(bundled, "icon"), bundled);
+});
+
 Deno.test("AT Protocol app images request resized immutable variants", () => {
   assertEquals(
     appImageUrl(

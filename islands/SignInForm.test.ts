@@ -253,7 +253,7 @@ Deno.test("prefilled inline account entry is the only preferred dialog focus", (
   }
 });
 
-Deno.test("a host row starts signup, and its arrow opens the host's page", () => {
+Deno.test("a compact signup row has a separate preview with a full-page fallback", () => {
   const host = {
     ...directHost,
     description: "Who this host is for.",
@@ -274,36 +274,85 @@ Deno.test("a host row starts signup, and its arrow opens the host's page", () =>
   assertStringIncludes(signupLink, 'href="/oauth/create?host=host.example');
   assertStringIncludes(signupLink, "next=%2Faccount");
   assertStringIncludes(signupLink, 'data-opening="Opening Example Host…"');
-  assertStringIncludes(signupLink, 'aria-label="Example Host, Open, Europe"');
-  assertStringIncludes(signupLink, host.description);
+  assertStringIncludes(
+    signupLink,
+    'aria-label="Sign up with Example Host, Open, Europe"',
+  );
+  assertEquals(signupLink.includes(host.description), false);
+  assertStringIncludes(signupLink, 'class="signin-host-arrow"');
   assertStringIncludes(signupLink, 'data-signup="open">Open<');
   assertStringIncludes(html, "You’ll sign up there");
 
-  const arrow = (html: string) =>
+  const info = (html: string) =>
     html.match(/<a\b[^>]*\bclass="signin-host-info-button"[^>]*>/)?.[0] ?? "";
-  assertStringIncludes(arrow(html), 'aria-label="About Example Host"');
+  assertStringIncludes(info(html), 'aria-label="About Example Host"');
+  assertStringIncludes(info(html), 'aria-haspopup="dialog"');
   const page = new URL(
-    arrow(html).match(/href="([^"]+)"/)![1].replaceAll("&amp;", "&"),
+    info(html).match(/href="([^"]+)"/)![1].replaceAll("&amp;", "&"),
     "https://atmosphereaccount.com",
   );
   assertEquals(page.pathname, "/hosts/host.example");
   assertStringIncludes(page.searchParams.get("from")!, "mode=create");
-  assertEquals(arrow(html).includes("_blank"), false);
+  assertEquals(info(html).includes("_blank"), false);
 
   // Another app is waiting on this one, so don't leave it.
-  const waiting = arrow(render({ returnTo: "/login/select?state=opaque" }));
+  const waiting = info(render({ returnTo: "/login/select?state=opaque" }));
   assertStringIncludes(waiting, 'href="/hosts/host.example"');
   assertStringIncludes(waiting, 'target="_blank"');
 });
 
-Deno.test("only same-tab signup has a pending host destination", () => {
+Deno.test("only direct signup counts, including with a mixed or older appview", () => {
+  for (const returnTo of ["/welcome", "/login/select?state=opaque"]) {
+    const html = renderToString(h(SignInForm, {
+      mode: "create",
+      returnTo,
+      createAccountHosts: [
+        directHost,
+        {
+          ...directHost,
+          host: "other.example",
+          name: "Other",
+          oauthAccountCreation: false,
+        },
+      ],
+    }));
+    assertStringIncludes(html, "1 host with direct signup");
+    assertStringIncludes(html, 'href="/oauth/create?host=host.example');
+    assertEquals(html.includes("other.example"), false);
+    assertEquals(html.includes(directHost.href), false);
+    if (returnTo.startsWith("/login")) {
+      assertStringIncludes(html, "continuation=login_selection");
+      assertEquals(html.includes('href="/hosts"'), false);
+    }
+  }
+});
+
+Deno.test("no direct options keeps an app signup in context", () => {
   const html = renderToString(h(SignInForm, {
     mode: "create",
+    returnTo: "/login/select?state=opaque",
+    createAccountHostsEndpoint: "/api/login/account-hosts",
     createAccountHosts: [{ ...directHost, oauthAccountCreation: false }],
   }));
-  assertStringIncludes(html, 'target="_blank"');
-  assertStringIncludes(html, "opens in a new tab");
+  assertStringIncludes(html, "Direct signup is unavailable");
+  assertStringIncludes(html, "Try Again");
+  assertEquals(html.includes('target="_blank"'), false);
+  assertEquals(html.includes('href="/hosts"'), false);
   assertEquals(html.includes("data-opening="), false);
+});
+
+Deno.test("host operators use an existing account", () => {
+  for (
+    const action of ["host_claim", "host_transfer", "host_manage"] as const
+  ) {
+    const html = renderToString(h(SignInForm, {
+      action,
+      capabilities: ["host", "media"],
+      returnTo: "/hosts/test.example/claim",
+    }));
+    assertStringIncludes(html, 'name="handle"');
+    assertEquals(html.includes("Create an Atmosphere Account"), false);
+  }
 });
 
 Deno.test("a long host list starts short and says how much is left", () => {

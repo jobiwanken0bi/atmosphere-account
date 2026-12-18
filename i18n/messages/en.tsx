@@ -21,7 +21,8 @@ const en = {
     ogTitle: "Atmosphere Account",
     ogDescription:
       "One account for all your apps. Yours to keep, wherever you go.",
-    ogImageAlt: "Atmosphere Account — sky, glass clouds, and hero headline",
+    ogImageAlt:
+      "Atmosphere — The last social account you’ll ever need. A pink flip phone and glass cloud float in a blue sky.",
   },
 
   nav: {
@@ -82,10 +83,9 @@ const en = {
     paragraphs: [
       (): VNode => (
         <>
-          The Atmosphere is a new open network of apps and services that all
-          work together. Instead of every app being its own walled garden,
-          Atmosphere apps share a common foundation — so you only need{" "}
-          <strong>one account</strong> to use them all.
+          The Atmosphere is an ecosystem of apps and services that all work
+          together on the same open network. That means you can use{" "}
+          <strong>one account</strong> across all of them.
         </>
       ),
       (): VNode => (
@@ -277,12 +277,20 @@ const en = {
   accountHostChooser: {
     reset: "Clear Search",
     empty: "No account hosts match those filters.",
-    noOptions: "No signup options are available here right now.",
-    browseHosts: "Browse Account Hosts",
+    noOptions:
+      "Direct signup is unavailable right now. Please try again shortly.",
+    directCount: (count: number): string =>
+      `${count.toLocaleString("en")} ${
+        count === 1 ? "host" : "hosts"
+      } with direct signup`,
+    signupWith: (name: string): string => `Sign up with ${name}`,
     viewAll: "View All Hosts",
     query: "Search account hosts…",
     filter: "Filter by who can join",
     aboutHost: (name: string): string => `About ${name}`,
+    close: "Close",
+    fullProfile: "View Full Host Page",
+    newTab: "(opens in a new tab)",
   },
 
   hostsDirectory: {
@@ -292,7 +300,7 @@ const en = {
     intro:
       "Your host keeps your account online for every app you use. Pick one you trust. You can move to another later and keep your identity.",
     searchLabel: "Search account hosts",
-    searchPlaceholder: "Name, place or domain…",
+    searchPlaceholder: "Name, place, domain",
     search: "Search",
     clearSearch: "Clear Search",
     showAll: "Show All Hosts",
@@ -542,6 +550,22 @@ const en = {
         answer: (): VNode => (
           <>
             No. It isn’t a blockchain and doesn’t use one.
+          </>
+        ),
+      },
+      {
+        id: "atproto",
+        question: "What is AT Protocol?",
+        answer: (): VNode => (
+          <>
+            <a href="https://atproto.com/guides/overview" rel="noreferrer">
+              AT&nbsp;Protocol
+            </a>{" "}
+            (or “atproto”) is an open network with shared standards for accounts
+            and data. <strong>The Atmosphere</strong>{" "}
+            is the ecosystem of apps, websites, services, hosts and communities
+            built on it. Public data can flow between them and be remixed in new
+            ways.
           </>
         ),
       },
@@ -818,7 +842,7 @@ const en = {
       pendingHeading: "Pending requests",
       proactiveHeading: "Verify a project",
       proactiveInputLabel: "Project handle or DID",
-      proactivePlaceholder: "atmosphereaccount.com or did:plc:…",
+      proactivePlaceholder: "example.com or did:plc:…",
       proactiveHelp:
         "Use this to verify a published profile even if the project has not submitted a request. Request emails still appear in the pending queue when projects ask for verification themselves.",
       proactiveSubmit: "Verify project",

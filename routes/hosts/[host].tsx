@@ -1,7 +1,10 @@
 import { define } from "../../utils.ts";
 import Nav from "../../components/Nav.tsx";
 import Footer from "../../components/Footer.tsx";
+import { WindowBack, WindowBar } from "../../components/SkyFrame.tsx";
 import HostMark from "../../components/hosts/HostMark.tsx";
+import WebsiteIcon from "../../components/icons/WebsiteIcon.tsx";
+import { breakAtDots } from "../../components/break-at-dots.tsx";
 import ContextualSignInLink from "../../islands/ContextualSignInLink.tsx";
 import ShareButton from "../../islands/ShareButton.tsx";
 import {
@@ -27,7 +30,10 @@ import {
   createAccountOptionForHost,
   hostSignupPage,
 } from "../../lib/create-account-hosts.ts";
-import { hostAccountSettingsUrl } from "../../lib/host-account-routing.ts";
+import {
+  hostAccountSettingsUrl,
+  hostWebsiteUrl,
+} from "../../lib/host-account-routing.ts";
 import { hostApps } from "../../lib/host-catalog.ts";
 import {
   hostDirectoryDomain,
@@ -204,22 +210,16 @@ function HostDetailPage(
       <div class="content-layer">
         <Nav account={account} active="hosts" />
         <main class="page page-screen" id="main-content">
-          <article class="screen screen-wide">
-            <div class="screen-bar">
-              {creating
-                ? (
-                  <a
-                    href={creating.href}
-                    class="back"
-                    aria-label="Back to Create Account"
-                  >
-                    Back
-                  </a>
-                )
-                : <a href={backHref} class="back">Hosts</a>}
-              <span class="screen-title" aria-hidden="true">
-                {host ? "Info" : "Hosts"}
-              </span>
+          <article class="screen screen-wide host-window">
+            <WindowBar
+              navigation={
+                <WindowBack
+                  href={creating?.href ?? backHref}
+                  label={creating ? "Back to Create Account" : "Back to Hosts"}
+                  text={creating ? "Back" : "Hosts"}
+                />
+              }
+            >
               {host && (
                 <ShareButton
                   url={shareUrl}
@@ -233,7 +233,7 @@ function HostDetailPage(
                   }}
                 />
               )}
-            </div>
+            </WindowBar>
             {host
               ? (
                 <HostDetails
@@ -304,18 +304,21 @@ function HostDetails(
   const apps = hostApps(host.host);
   const domain = hostDirectoryDomain(host);
   // The same way in as the Create Account screen, or the host's own page.
-  const direct = signup?.oauthAccountCreation ?? false;
-  const signupPage = hostSignupPage(host);
+  const direct = signup?.oauthAccountCreation === true;
+  const website = hostWebsiteUrl(host);
+  const page = hostSignupPage(host);
+  // A homepage alone isn't a separate signup destination.
+  const signupPage = page && new URL(page).href !== website ? page : null;
   const signupHref = direct
-    ? createAccountHostHref(signup!, ...(creating?.purpose ?? []))
+    ? createAccountHostHref(signup, ...(creating?.purpose ?? []))
     : signupPage;
-  const inviteOnly = host.signupStatus === "invite_required" ||
+  const inviteOnly = signup?.signupStatus === "invite_required" ||
+    host.signupStatus === "invite_required" ||
     pds?.inviteCodeRequired === true;
   const handleEndings = (pds?.availableUserDomains ?? []).slice(0, 4).map((
     ending,
   ) => `@you.${ending.replace(/^\./, "")}`);
   const links = [
-    ["Website", host.homepageUrl],
     ["Manage Your Account", hostAccountSettingsUrl(host)],
     ["Sign-Up Page", direct ? signupPage : null],
     ["Help", host.supportUrl],
@@ -335,10 +338,15 @@ function HostDetails(
       )}
       <header class="product">
         <HostMark host={host} size="6.2rem" />
-        <div>
-          <h1>{host.displayName}</h1>
-          {host.displayName !== domain && <p class="product-domain">{domain}
-          </p>}
+        <div class="product-identity">
+          <h1>
+            {host.displayName === domain
+              ? breakAtDots(domain)
+              : host.displayName}
+          </h1>
+          {host.displayName !== domain && (
+            <p class="product-domain">{breakAtDots(domain)}</p>
+          )}
           {host.observedAccountCount > 0 && (
             <p
               class="product-count"
@@ -351,37 +359,50 @@ function HostDetails(
             <p class="product-count">{copy.temporarilyUnavailable}</p>
           )}
         </div>
-        {signupHref
-          ? (
-            <a
-              class="gel product-action"
-              href={signupHref}
-              data-opening={direct ? "Opening…" : undefined}
-              target={direct ? undefined : "_blank"}
-              rel={direct ? "nofollow" : "noopener noreferrer"}
-            >
-              <span>
-                {inviteOnly ? "Join with an Invite" : "Create Account"}
-                {!direct && <span class="sr-only">(opens in a new tab)</span>}
-              </span>
-            </a>
-          )
-          : host.homepageUrl && (
-            <a
-              class="gel gel-silver product-action"
-              href={host.homepageUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              <span>
-                Visit Website
-                <span class="sr-only">(opens in a new tab)</span>
-              </span>
-            </a>
-          )}
+        {(signupHref || website) && (
+          <div class="product-actions">
+            {signupHref && (
+              <a
+                class="gel product-action"
+                href={signupHref}
+                data-opening={direct ? "Opening…" : undefined}
+                target={direct ? undefined : "_blank"}
+                rel={direct ? "nofollow" : "noopener noreferrer"}
+              >
+                <span>
+                  {!direct
+                    ? "Sign-Up Page"
+                    : inviteOnly
+                    ? "Join with an Invite"
+                    : "Create Account"}
+                  {!direct && (
+                    <>
+                      {" "}
+                      <span aria-hidden="true">↗</span>
+                      <span class="sr-only">(opens in a new tab)</span>
+                    </>
+                  )}
+                </span>
+              </a>
+            )}
+            {website && (
+              <a
+                class="gel gel-silver product-website"
+                href={website}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Visit Website (opens in a new tab)"
+                title={linkHost(website)}
+              >
+                <WebsiteIcon />
+                Website
+              </a>
+            )}
+          </div>
+        )}
       </header>
 
-      <p class="list product-about">{hostSummary(host)}</p>
+      <p class="product-about">{hostSummary(host)}</p>
 
       <h2 class="list-title">Good to Know</h2>
       <dl class="list">

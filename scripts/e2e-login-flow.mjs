@@ -359,6 +359,16 @@ async function smokeInlineAccountEntry(browser, page) {
   ) throw new Error("saved picker actions must say Continue");
   for (const width of [320, 390, 1440]) {
     await page.setViewportSize({ width, height: 1000 });
+    if (width <= 390) {
+      const handles = page.locator(
+        ".login-picker-account-copy .atmosphere-handle-text",
+      );
+      const readable = await handles.evaluateAll((items) =>
+        items.length > 0 &&
+        items.every((item) => item.scrollWidth <= item.clientWidth + 1)
+      );
+      if (!readable) throw new Error(`Saved handle cut off at ${width}px`);
+    }
     await summary.click();
     await input.waitFor({ state: "visible" });
     await page.waitForFunction(() =>
@@ -757,11 +767,12 @@ async function smokePublicExperience(browser) {
         const playing = (state) =>
           loops.evaluateAll(
             (els, expected) =>
-              els.length === 3 && els.every((el) => {
+              els.length === 5 && els.every((el) => {
                 const animations = el.getAnimations({ subtree: true }).filter(
                   (a) => a.effect.getTiming().iterations === Infinity,
                 );
-                return animations.length > 0 &&
+                const minimum = el.classList.contains("chat-orb") ? 3 : 1;
+                return animations.length >= minimum &&
                   animations.every((a) => a.playState === expected);
               }),
             state,
@@ -804,6 +815,45 @@ async function smokePublicExperience(browser) {
           );
         }
         await assertMinimumTarget(page, ".app-wave-cta", 44);
+        // Keep the sky on the homepage windows and off the controls.
+        await page.evaluate(() => {
+          const sky = document.querySelector(".hero .sky-photo img").src;
+          const framed = (element, pseudo) =>
+            getComputedStyle(element, pseudo).backgroundImage.includes(sky);
+          for (
+            const selector of [
+              "#about",
+              "#apps",
+              "#account-hosts",
+              "#sharing",
+              ".join-frame",
+            ]
+          ) {
+            const panel = document.querySelector(selector);
+            const bar = panel.querySelector(".window-bar");
+            if (
+              !framed(panel) || bar?.children.length !== 3 ||
+              bar.offsetHeight > 32
+            ) {
+              throw new Error(`Missing or oversized window bar on ${selector}`);
+            }
+          }
+          const views = document.querySelector(".post-preview .view-choices");
+          const audience = document.querySelector(".share-box .view-choices");
+          if (
+            framed(views) || framed(views, "::before") ||
+            framed(audience) || framed(audience, "::before") ||
+            framed(document.querySelector(".handle-field")) ||
+            framed(document.querySelector(".handle-cap")) ||
+            [...document.querySelectorAll(".landing .gel")].some((button) =>
+              framed(button)
+            ) ||
+            framed(document.querySelector(".share-box")) ||
+            framed(document.querySelector(".app-key .switch-strip > span"))
+          ) {
+            throw new Error("Unexpected sky trim on homepage controls");
+          }
+        });
         const preview = page.getByRole("button", {
           name: /Try a different handle/,
         });
@@ -834,6 +884,20 @@ async function smokePublicExperience(browser) {
             "The illustrative host switch didn't update the handle",
           );
         }
+        // Done can land before the last scroll event or its settle timer.
+        await preview.press("Enter");
+        await page.waitForFunction(() =>
+          document.activeElement?.name === "handle-example"
+        );
+        await wheel.evaluate((picker) => {
+          const rows = picker.querySelector(".wheel-rows");
+          rows.scrollTo({ top: 0, behavior: "instant" });
+          picker.querySelector(".wheel-bar button").click();
+          if (!rows.querySelector("input").checked) {
+            throw new Error("Closing mid-scroll lost the selected handle");
+          }
+        });
+        await wheel.waitFor({ state: "hidden" });
         // Check the resting states first, without the fade between cards.
         await page.emulateMedia({ reducedMotion: "reduce" });
         const feed = page.getByRole("radio", { name: "Feed", exact: true });
@@ -865,15 +929,47 @@ async function smokePublicExperience(browser) {
             "The sharing example must link to the Groups explainer",
           );
         }
-        // Who it's for moves people in and out of the bubble, and each switch
-        // docks its app. Everyone means no bubble at all.
+        // Only included people and apps belong inside the glass.
         const sharing = page.locator(".flow-section");
+        await sharing.evaluate((card) => {
+          const bounds = (selector) =>
+            card.querySelector(selector).getBoundingClientRect();
+          const popup = bounds(".t-omg-no");
+          const title = bounds("h2");
+          if (
+            popup.top < bounds(".walkers").bottom ||
+            (popup.left < title.right && popup.bottom > title.top + 1)
+          ) {
+            throw new Error("Share popup overlaps the walkers or heading");
+          }
+        });
         const inside = (selector) =>
           sharing.locator(selector).evaluateAll((items) =>
             items.filter((item) =>
               getComputedStyle(item).getPropertyValue("--in").trim() === "1"
             ).length
           );
+        const checkRim = () =>
+          sharing.locator(".space-scene").evaluate((scene) => {
+            const glass = scene.querySelector(".orb-front")
+              .getBoundingClientRect();
+            const radius = glass.width / 2;
+            for (const item of scene.querySelectorAll(".guest, .bubble-app")) {
+              const box = item.getBoundingClientRect();
+              const distance = Math.hypot(
+                box.x + box.width / 2 - glass.x - radius,
+                box.y + box.height / 2 - glass.y - radius,
+              );
+              const inside =
+                getComputedStyle(item).getPropertyValue("--in").trim() === "1";
+              const clearance = inside ? radius - distance : distance - radius;
+              if (clearance < box.width / 2) {
+                throw new Error(
+                  `${item.className} is on the rim or on the wrong side of it`,
+                );
+              }
+            }
+          });
         for (
           const [audience, people, apps] of [
             ["public", 1, 0],
@@ -883,7 +979,7 @@ async function smokePublicExperience(browser) {
         ) {
           const choice = page.locator(`#share-${audience}`);
           await choice.check();
-          const glass = await sharing.locator(".orb-shine").evaluate((el) =>
+          const glass = await sharing.locator(".orb-front").evaluate((el) =>
             getComputedStyle(el).opacity
           );
           if (
@@ -896,6 +992,7 @@ async function smokePublicExperience(browser) {
           ) {
             throw new Error(`Unexpected bubble for ${audience}`);
           }
+          if (audience !== "public") await checkRim();
         }
         await page.locator("#share-club").check();
         const journalKey = page.getByRole("group", {
@@ -910,10 +1007,30 @@ async function smokePublicExperience(browser) {
           ) {
             throw new Error("The bubble and its switches disagree");
           }
+          await checkRim();
         }
         await assertMinimumTarget(page, ".app-key:has(#club-feed)", 44);
-        // Interrupt the moving photo. It still has to settle on one card.
         await page.emulateMedia({ reducedMotion: null });
+        // Change back while the two glass layers are opening.
+        await sharing.evaluate((section) => {
+          const scene = section.querySelector(".space-scene");
+          section.querySelector("#share-public").click();
+          const glass = [...scene.querySelectorAll(".orb")];
+          if (
+            !scene.querySelector(".orb-drop") || glass.length !== 2 ||
+            !glass.every((layer) => layer.getAnimations().length)
+          ) {
+            throw new Error("Both sides of the glass should pop together");
+          }
+          section.querySelector("#share-club").click();
+          if (
+            scene.querySelector(".orb-drop") ||
+            scene.classList.contains("is-popping")
+          ) {
+            throw new Error("Changing the audience should end the pop");
+          }
+        });
+        // Interrupt the moving photo. It still has to settle on one card.
         for (const view of ["feed", "album", "journal", "album"]) {
           await page.locator(`input[name="post-view"][value="${view}"]`)
             .check();
@@ -984,6 +1101,27 @@ async function smokePublicExperience(browser) {
         }
         await assertPageShell(page, "homepage with examples open");
       }
+    }
+
+    await page.setViewportSize({ width: 320, height: 568 });
+    for (const path of ["/terms", "/privacy", "/hosts", "/hosts/claim"]) {
+      await openSuccessfulPage(page, ORIGIN + path);
+      await assertPageShell(page, path);
+      if (path === "/hosts") {
+        await assertMinimumTarget(page, "#host-search button", 44);
+        await assertMinimumTarget(page, ".host-scope a:first-child", 44);
+      }
+      const fits = await page.locator(".paper p, .screen-bar").evaluateAll(
+        (items) =>
+          items.every((item) => {
+            const back = item.querySelector(".back");
+            const title = item.querySelector("h1, h2");
+            return item.scrollWidth <= item.clientWidth + 1 &&
+              (!back || !title || back.getBoundingClientRect().right <=
+                  title.getBoundingClientRect().left);
+          }),
+      );
+      if (!fits) throw new Error(`Text runs outside its column on ${path}`);
     }
 
     await page.setViewportSize({ width: 1_440, height: 900 });
@@ -1362,6 +1500,13 @@ async function assertPageShell(page, label) {
     return {
       mainCount: document.querySelectorAll("#main-content").length,
       mainTag: main?.tagName ?? null,
+      framedSegments: [...document.querySelectorAll(".segments")].some(
+        (group) => {
+          const style = getComputedStyle(group);
+          return parseFloat(style.borderTopWidth) > 1 ||
+            style.backgroundImage.includes("url(");
+        },
+      ),
       overflow: document.documentElement.scrollWidth -
         document.documentElement.clientWidth,
     };
@@ -1373,6 +1518,9 @@ async function assertPageShell(page, label) {
   }
   if (shell.overflow > 1) {
     throw new Error(`${label} overflows horizontally by ${shell.overflow}px`);
+  }
+  if (shell.framedSegments) {
+    throw new Error(`${label} has a window frame on a segmented control`);
   }
 }
 

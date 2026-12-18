@@ -1,3 +1,4 @@
+import SkyFrame from "./SkyFrame.tsx";
 import { asset } from "fresh/runtime";
 import { useT } from "../i18n/mod.ts";
 import HostHandleDemo from "./HostHandleDemo.tsx";
@@ -115,7 +116,8 @@ export default function BlueskySection() {
   );
 
   return (
-    <section class="section providers" id="account-hosts">
+    <section class="section sky-window providers" id="account-hosts">
+      <SkyFrame />
       <Trinket name="neighborhood" />
       <Trinket name="nice" />
       <div class="container">

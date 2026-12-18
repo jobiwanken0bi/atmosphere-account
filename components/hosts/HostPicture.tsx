@@ -1,4 +1,5 @@
 import type { HostKind } from "../../lib/host-catalog.ts";
+import { appImageUrl } from "../../lib/media.ts";
 
 // A host without a logo still gets a proper icon: a color that's always the
 // same for that host, and a picture of what kind of place it is.
@@ -50,7 +51,7 @@ export default function HostPicture(
     lazy?: boolean;
   },
 ) {
-  const [picture, ...spares] = pictures;
+  const [picture, ...spares] = pictures.map((url) => appImageUrl(url, "icon"));
   return (
     <span
       class="app-icon host-mark"

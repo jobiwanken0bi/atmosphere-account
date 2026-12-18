@@ -1,3 +1,4 @@
+import SkyFrame from "./SkyFrame.tsx";
 import { asset } from "fresh/runtime";
 import { useT } from "../i18n/mod.ts";
 import DemoApp from "./DemoApp.tsx";
@@ -110,8 +111,8 @@ function Bubble() {
           <img
             class="orb-film"
             src={asset("/assets/bubble-film.avif")}
-            width="720"
-            height="720"
+            width="666"
+            height="666"
             alt=""
             loading="lazy"
             decoding="async"
@@ -119,29 +120,18 @@ function Bubble() {
           <img
             class="orb-glass"
             src={asset("/assets/bubble-glass.avif")}
-            width="720"
-            height="720"
+            width="768"
+            height="768"
             alt=""
             loading="lazy"
             decoding="async"
           />
-          {/* Decoded in step, so the bubble never blinks out before it pops. */}
-          <span class="orb-burst">
-            <img
-              src={asset("/assets/bubble-pop.webp")}
-              width="6240"
-              height="520"
-              alt=""
-              loading="lazy"
-              decoding="sync"
-            />
-          </span>
-          <span class="bubble-thing">
-            <span class="look look-print">
-              <Photo scene="surf" />
-            </span>
-          </span>
         </div>
+        <span class="bubble-thing">
+          <span class="look look-print">
+            <Photo scene="surf" />
+          </span>
+        </span>
         {guests.map(([scene, seat]) => (
           <span
             key={scene}
@@ -157,18 +147,6 @@ function Bubble() {
               : <Photo scene={scene} />}
           </span>
         ))}
-        {/* What the near side reflects, in front of whoever is in there. */}
-        <div class="orb orb-front">
-          <img
-            class="orb-shine"
-            src={asset("/assets/bubble-shine.avif")}
-            width="720"
-            height="720"
-            alt=""
-            loading="lazy"
-            decoding="async"
-          />
-        </div>
         {[...apps, { name: "nosy", label: "nosy" } as const].map((
           { name, label },
         ) => (
@@ -176,6 +154,18 @@ function Bubble() {
             <DemoApp name={label} />
           </span>
         ))}
+        {/* What the near side reflects, in front of whoever is in there. */}
+        <div class="orb orb-front">
+          <img
+            class="orb-shine"
+            src={asset("/assets/bubble-shine.avif")}
+            width="768"
+            height="768"
+            alt=""
+            loading="lazy"
+            decoding="async"
+          />
+        </div>
         <span class="side-note">{t.notInvited}</span>
         <span class="side-note either">{t.either}</span>
         <span class="side-note open">{t.open}</span>
@@ -209,7 +199,8 @@ export default function Sharing() {
     </a>
   );
   return (
-    <section class="section flow-section" id="sharing">
+    <section class="section sky-window flow-section" id="sharing">
+      <SkyFrame />
       {
         /* Friends out for a walk along the top of the card, like the pets that
           used to live on desktops. The one at the back wasn't invited. */
@@ -245,23 +236,21 @@ export default function Sharing() {
         <fieldset class="audience-preview">
           <legend>{t.question}</legend>
           <div class="share-box">
-            <div class="share-bar">
-              <div class="view-choices">
-                {audiences.map((value) => (
-                  <label key={value}>
-                    <input
-                      type="radio"
-                      name="share-in"
-                      id={`share-${value}`}
-                      value={value}
-                      checked={value === "club"}
-                      aria-describedby={`${value}-note`}
-                    />
-                    <Who audience={value} />
-                    {t[value]}
-                  </label>
-                ))}
-              </div>
+            <div class="view-choices">
+              {audiences.map((value) => (
+                <label key={value}>
+                  <input
+                    type="radio"
+                    name="share-in"
+                    id={`share-${value}`}
+                    value={value}
+                    checked={value === "club"}
+                    aria-describedby={`${value}-note`}
+                  />
+                  <Who audience={value} />
+                  {t[value]}
+                </label>
+              ))}
             </div>
             <AppKeys />
           </div>

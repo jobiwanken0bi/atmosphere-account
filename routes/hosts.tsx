@@ -85,7 +85,7 @@ export default define.page(async function HostsPage(ctx) {
                 enterKeyHint="search"
                 placeholder={copy.searchPlaceholder}
               />
-              <button type="submit" class="gel gel-slate gel-sm">
+              <button type="submit" class="gel gel-sm">
                 {copy.search}
               </button>
             </form>
@@ -321,7 +321,7 @@ function HostRow(
   return (
     <li class="host-row">
       {newest && <i id="more" />}
-      <HostMark host={host} size="4rem" lazy={lazy} />
+      <HostMark host={host} size="3.5rem" lazy={lazy} />
       <h3>
         <a href={href}>{host.displayName}</a>
         {host.verificationStatus !== "observed" && (
@@ -334,17 +334,6 @@ function HostRow(
           <span>{copy.compactAccounts(host.observedAccountCount)}</span>
         )}
       </p>
-      {apps.length > 0 && (
-        <a
-          class={apps.length === 1 ? "app-tag app-tag-out" : "app-tag"}
-          href={apps.length === 1 ? apps[0].url : `${href}#apps`}
-          aria-label={apps.length === 1
-            ? copy.appOnStore(apps[0].name)
-            : copy.appsOnStore(apps.length, host.displayName)}
-        >
-          {apps.length === 1 ? copy.app : copy.apps(apps.length)}
-        </a>
-      )}
       <p
         class="host-row-about"
         data-empty={isPlaceholderHostDescription(host.description)}
@@ -361,6 +350,17 @@ function HostRow(
           )}
         </span>
         {location && <span class="pin">{location}</span>}
+        {apps.length > 0 && (
+          <a
+            class={apps.length === 1 ? "app-tag app-tag-out" : "app-tag"}
+            href={apps.length === 1 ? apps[0].url : `${href}#apps`}
+            aria-label={apps.length === 1
+              ? copy.appOnStore(apps[0].name)
+              : copy.appsOnStore(apps.length, host.displayName)}
+          >
+            {apps.length === 1 ? copy.app : copy.apps(apps.length)}
+          </a>
+        )}
       </p>
     </li>
   );

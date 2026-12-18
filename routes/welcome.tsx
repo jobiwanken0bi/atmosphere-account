@@ -73,7 +73,7 @@ export function Welcome(
         </span>
       </p>
       <a class="gel gel-block" href={ATSTORE_URL} rel="noreferrer">
-        Find Apps
+        Explore apps on ATStore <span aria-hidden="true">↗</span>
       </a>
       {settingsUrl && (
         <div class="list">

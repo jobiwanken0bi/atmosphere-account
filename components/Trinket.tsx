@@ -15,6 +15,7 @@ export type TrinketName =
   | "math"
   | "mind-blown"
   | "moving-truck"
+  | "multipail"
   | "neighborhood"
   | "nice"
   | "nope"

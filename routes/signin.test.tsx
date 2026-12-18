@@ -367,7 +367,11 @@ Deno.test("create mode does not reuse or auto-continue the signed-in account", (
     oauthConfigured: true,
   }));
 
-  assertStringIncludes(html, "<h1>Create Account</h1>");
+  assertStringIncludes(html, '<div class="window-bar">');
+  assertStringIncludes(
+    html,
+    '<div class="screen-body"><h1>Create Account</h1>',
+  );
   assertStringIncludes(
     html,
     'aria-label="Login to an account you already have"',
@@ -463,6 +467,7 @@ Deno.test("another-account mode lists only other saved accounts before manual en
   assertEquals(html.includes("data-signin-show-manual"), false);
   assertStringIncludes(html, 'href="/hosts/pds.example.com/claim"');
   assertStringIncludes(html, 'aria-label="Back to claim"');
+  assertStringIncludes(html, 'class="window-back gel gel-sm gel-red"');
   assertStringIncludes(html, ">Claim</a>");
   assertStringIncludes(html, 'data-submit-once="true"');
   assertStringIncludes(html, 'data-pending-label="Opening…"');

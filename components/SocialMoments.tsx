@@ -98,7 +98,20 @@ export function HeroMoments() {
             <span>{t.followed}</span>
           </div>
         </div>
-        <Trinket name="smiley" />
+        <span class="hero-reactions">
+          <span class="moment heart-orb" data-loop>
+            <ContentVisualIcon name="like" />
+          </span>
+          <Trinket name="smiley" />
+          <span class="moment chat-orb" data-loop>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M8 4h8a4.5 4.5 0 0 1 4.5 4.5v4A4.5 4.5 0 0 1 16 17h-5l-5 4v-4.5a4.5 4.5 0 0 1-2.5-4v-4A4.5 4.5 0 0 1 8 4Z" />
+              <circle cx="7.6" cy="11" r="1.5" />
+              <circle cx="12" cy="11" r="1.5" />
+              <circle cx="16.4" cy="11" r="1.5" />
+            </svg>
+          </span>
+        </span>
         <Trinket name="glitter" />
         <span class="moment sticky-note">{t.away}</span>
         <Trinket name="anime-eyes" />
@@ -111,6 +124,7 @@ export function HeroMoments() {
           <Photo scene="surf" />
           <span>{t.caption}</span>
         </div>
+        <Trinket name="multipail" />
         <span class="moment rainbow-wheel" data-sticker />
         <div class="moment pocket-phone" data-loop>
           <span class="phone-art">

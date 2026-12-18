@@ -6,6 +6,7 @@ import {
   HOST_CAPABILITY_OAUTH_ACCOUNT_CREATION,
   hostSignupPage,
   isCreateAccountHostEligible as eligible,
+  matchingPreviewSignups,
   sortCreateAccountHostOptions,
   supportsOAuthAccountCreation,
 } from "./create-account-hosts.ts";
@@ -27,6 +28,34 @@ function assertEquals(actual: unknown, expected: unknown): void {
     throw new Error(`Expected ${String(expected)}, got ${String(actual)}`);
   }
 }
+
+Deno.test("preview signup requires a matching public host, endpoint and availability", () => {
+  const base: AccountHost = {
+    ...listSeededAccountHostFallback()[0],
+    host: "host.example.com",
+    source: "seeded",
+    signupStatus: "open",
+    serviceEndpoint: "https://host.example.com",
+    observedActiveAccountCount: 10,
+    lastIndexedAccountAt: Date.now(),
+    lastActiveAt: null,
+    conformanceExpiresAt: null,
+  };
+  const index = new Map([[base.host, "open"]] as const);
+  const status = (changes: Partial<AccountHost>) =>
+    matchingPreviewSignups([{ ...base, ...changes }], index).get(base.host);
+  assertEquals(status({}), "open");
+  assertEquals(status({ signupStatus: "unknown" }), "open");
+  assertEquals(status({ signupStatus: "invite_required" }), undefined);
+  assertEquals(status({ signupStatus: "closed" }), undefined);
+  assertEquals(
+    status({ serviceEndpoint: "https://other.example.com" }),
+    undefined,
+  );
+  assertEquals(status({ operatorListingOptIn: false }), undefined);
+  assertEquals(status({ observedActiveAccountCount: 0 }), undefined);
+  assertEquals(matchingPreviewSignups([base], new Map()).size, 0);
+});
 
 Deno.test("create-account hosts must enable direct OAuth creation", () => {
   const now = 1_000_000_000;

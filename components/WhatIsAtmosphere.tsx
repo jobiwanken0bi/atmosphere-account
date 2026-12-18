@@ -1,3 +1,4 @@
+import SkyFrame from "./SkyFrame.tsx";
 import { useT } from "../i18n/mod.ts";
 import BskyIcon from "./icons/BskyIcon.tsx";
 import { Friends, Photo } from "./SocialMoments.tsx";
@@ -48,7 +49,8 @@ export default function WhatIsAtmosphere() {
     </span>
   );
   return (
-    <section id="about" class="section about">
+    <section id="about" class="section sky-window about">
+      <SkyFrame />
       <div class="about-copy">
         <h2 class="text-section">{t.whatIs.heading}</h2>
         {t.whatIs.paragraphs.map((render, i) => (

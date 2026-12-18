@@ -69,6 +69,9 @@ export const SITE_URL: string = (() => {
   return "https://atmosphereaccount.com";
 })();
 
+// Use the configured deployment origin, never an incoming Host header.
+export const IS_STAGING = SITE_URL === "https://staging.atmosphereaccount.com";
+
 export const LOGIN_SITE_URL: string = (() => {
   if (
     RAW_LOGIN_SITE_URL &&
@@ -93,6 +96,7 @@ export const LOGIN_SITE_URL: string = (() => {
 export const IS_DEV = !IS_HOSTED_RUNTIME &&
   !EXPLICIT_PRODUCTION &&
   (!RAW_SITE_URL || !isCanonicalSiteOrigin(SITE_URL));
+export const IS_LOCAL_DEV = IS_DEV && isLocalhostUrl(SITE_URL);
 
 export const OAUTH_PRIVATE_JWK = safeGet("OAUTH_PRIVATE_JWK");
 export const OAUTH_PUBLIC_JWK = safeGet("OAUTH_PUBLIC_JWK");

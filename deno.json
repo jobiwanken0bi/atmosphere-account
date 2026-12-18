@@ -15,6 +15,7 @@
     "build:compiled": "deno run -A npm:vite@^7.3.7 build --configLoader native",
     "build:verify-release": "deno run -A scripts/verify-compiled-release.ts",
     "gen:images": "deno run -A --node-modules-dir=auto scripts/generate-static-images.ts",
+    "gen:previews": "deno run -A scripts/generate-previews.tsx",
     "gen:oauth-key": "deno run scripts/generate-oauth-key.ts",
     "extract:lottie-assets": "deno run -A scripts/extract-lottie-assets.ts",
     "db:migrate": "deno run -A scripts/migrate-db.ts",

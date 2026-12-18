@@ -111,7 +111,7 @@ function DetectedHostClaimPage(
               </p>
               <form method="GET" action="/hosts/claim">
                 <div class="list">
-                  <div class={`cell${error ? " cell-wrong" : ""}`}>
+                  <div class={`cell cell-drop${error ? " cell-wrong" : ""}`}>
                     <label for="claim-domain">Host Domain</label>
                     <input
                       id="claim-domain"

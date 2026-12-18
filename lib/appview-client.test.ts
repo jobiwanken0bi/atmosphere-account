@@ -7,10 +7,12 @@ import {
   appviewRequestBodyLimitForTest,
   appviewRequestHeadersForTest,
   appviewTargetUrlForTest,
+  directSignupIndex,
   getPublicHostDetail,
   hostDirectoryResultForHosts,
   isGeneratedAppviewAssetPathForTest,
   listPublicAccountHosts,
+  loadStagingDirectory,
   proxiedHeadersForTest,
   rewriteAppviewApiUrlForTest,
   rewriteAppviewHtmlForTest,
@@ -21,8 +23,9 @@ import {
   shouldProxyAppviewAssetForTest,
   shouldProxyAppviewBeforeSession,
 } from "./appview-client.ts";
-import { assertRejects } from "jsr:@std/assert@1";
+import { assertRejects, assertThrows } from "jsr:@std/assert@1";
 import { readProxyClientKey } from "./proxy-client-key.ts";
+import { hostCatalogEntry } from "./host-catalog.ts";
 import {
   DEFAULT_ACCOUNT_HOST_SORT,
   listSeededAccountHostFallback,
@@ -33,6 +36,122 @@ function assertEquals(actual: unknown, expected: unknown): void {
     throw new Error(`Expected ${String(expected)}, got ${String(actual)}`);
   }
 }
+
+Deno.test("the preview index reads only explicit direct signup status, never destinations", () => {
+  const row = {
+    host: "open.example",
+    oauthAccountCreation: true,
+    signupStatus: "open",
+    href: "https://different.example/",
+    serviceEndpoint: "https://different.example/",
+  };
+  const index = directSignupIndex([
+    row,
+    { ...row, host: "invite.example", signupStatus: "invite_required" },
+    { ...row, host: "closed.example", signupStatus: "closed" },
+    { ...row, host: "unknown.example", signupStatus: "unknown" },
+    { ...row, host: "external.example", oauthAccountCreation: false },
+    { ...row, host: "bad.example", oauthAccountCreation: "true" },
+    { ...row, host: 42 },
+    {},
+    null,
+  ]);
+  assertEquals(index.size, 2);
+  assertEquals(index.get("open.example"), "open");
+  assertEquals(index.get("invite.example"), "invite_required");
+  assertThrows(
+    () => directSignupIndex({}),
+    Error,
+    "Invalid public signup list",
+  );
+});
+
+Deno.test("staging only reads public listing pages and deduplicates moving results", async () => {
+  const [first, second] = listSeededAccountHostFallback();
+  const paths: string[] = [];
+  const hosts = await loadStagingDirectory((path) => {
+    paths.push(path);
+    return Promise.resolve({
+      hosts: paths.length === 1 ? [first] : [first, second],
+      total: 73,
+      page: paths.length,
+      pageSize: 72,
+      sort: DEFAULT_ACCOUNT_HOST_SORT,
+    });
+  });
+  assertEquals(
+    paths.join(" "),
+    "/api/appview/hosts?page=1&pageSize=72 /api/appview/hosts?page=2&pageSize=72",
+  );
+  assertEquals(hosts.length, 2);
+  assertEquals(hosts[1].host, second.host);
+});
+
+Deno.test("staging previews new bios without changing operator text or signup routing", async () => {
+  const row = {
+    ...listSeededAccountHostFallback()[0],
+    host: "pds.radial.fan",
+    displayName: "pds.radial.fan",
+    description: "An account host observed in the public relay inventory.",
+    verificationStatus: "observed" as const,
+    serviceRecordUri: null,
+    serviceEndpoint: "https://pds.radial.fan",
+    signupUrl: null,
+    signupStatus: "invite_required" as const,
+  };
+  const operator = {
+    ...row,
+    host: "eurosky.social",
+    displayName: "Published name",
+    description: "The operator's own introduction",
+    dataLocation: "Published location",
+    serviceRecordUri: "at://operator.example/host/profile",
+  };
+  const claimed = {
+    ...row,
+    host: "pds.clear.community",
+    verificationStatus: "claimed" as const,
+  };
+  const hosts = await loadStagingDirectory(() =>
+    Promise.resolve({
+      hosts: [row, operator, claimed],
+      total: 3,
+      page: 1,
+      pageSize: 72,
+      sort: DEFAULT_ACCOUNT_HOST_SORT,
+    })
+  );
+  const copy = hostCatalogEntry(row.host)!;
+  assertEquals(hosts[0].displayName, copy.name);
+  assertEquals(hosts[0].description, copy.description);
+  assertEquals(hosts[0].serviceEndpoint, row.serviceEndpoint);
+  assertEquals(hosts[0].signupUrl, null);
+  assertEquals(hosts[0].signupStatus, "invite_required");
+  assertEquals(hosts[1].displayName, operator.displayName);
+  assertEquals(hosts[1].description, operator.description);
+  assertEquals(hosts[1].dataLocation, operator.dataLocation);
+  assertEquals(hosts[2], claimed);
+});
+
+Deno.test("failed staging refresh rejects incomplete listings", async () => {
+  await assertRejects(
+    () =>
+      loadStagingDirectory((path) => {
+        if (path.includes("page=2&")) {
+          return Promise.reject(new Error("offline"));
+        }
+        return Promise.resolve({
+          hosts: listSeededAccountHostFallback(),
+          total: 73,
+          page: 1,
+          pageSize: 72,
+          sort: DEFAULT_ACCOUNT_HOST_SORT,
+        });
+      }),
+    Error,
+    "offline",
+  );
+});
 
 Deno.test("public host directory propagates authoritative read failures", async () => {
   await assertRejects(

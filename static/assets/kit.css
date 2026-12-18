@@ -3,9 +3,29 @@
    buttons and app icons with a shine across the top. Blue always means "go" or
    "on". Text sits on the darker half, so it stays readable. */
 :root {
-  --on: linear-gradient(#1a4da9, #2b69cf 50%, #2465d2 50%, #5796ee);
+  /* Reserve the sky border for full panels. Compact controls use a thin rule. */
+  --clouds: var(--sky-photo, none);
+  --sky-photo-height: calc(
+    clamp(44rem, 96svh, 60rem) + clamp(4rem, 10vw, 10rem)
+  );
+  --sky-bevel: inset 0 0 0 1px #00367f82, var(--sky-shadows);
+  --sky-shadows:
+    inset 0 2px 2px #ffffffb8,
+    inset 0 -2px 2px #004db03b,
+    0 0 0 1px #10478788,
+    0 1px 2px #0f274642,
+    0 4px 10px #0d407530;
+  /* Some labels sit below an icon. Keep the brightest part of the bevel
+     below the last line of text in those controls too. */
+  --on: linear-gradient(
+    #1a4da9,
+    #2766ca 47%,
+    #1353b7 50%,
+    #2867c8 89%,
+    #619aee
+  );
   --off: linear-gradient(#d5dae1, #eef1f4 50%, #fbfcfd);
-  --gel-blue: linear-gradient(#78a6ea, #356fd3 47%, #1c57bf 50%, #2b6fda);
+  --gel-blue: linear-gradient(#659fed, #2667c8 45%, #0d4db3 50%, #2065cf);
   --gel-silver: linear-gradient(#fff, #f3f5f8 47%, #e3e8ee 50%, #f1f4f7);
   --gel-green: linear-gradient(#84c97a, #2c8135 47%, #1d7027 50%, #2b8435);
   --gel-red: linear-gradient(#ee8f8a, #c93a39 47%, #ad2226 50%, #cb3d3b);
@@ -56,7 +76,7 @@
 .gel:visited, .gel:hover {
   color: var(--say);
 }
-.gel-silver {
+.gel-silver, .window-bar > .edit-toggle:not(:has(:checked)) {
   --gel: var(--gel-silver);
   --rim: #97a5b7;
   --say: #2c4264;
@@ -486,7 +506,7 @@ a.cell:active, button.cell:active, summary.cell:active {
   padding-right: calc(var(--knob) / 2);
   color: #fff;
   text-shadow: 0 -1px #0b2f6f73;
-  background: var(--on);
+  background: linear-gradient(#1a4da9, #2b69cf 50%, #2465d2 50%, #5796ee);
 }
 .switch-strip > span + span {
   padding: 0 0 0 calc(var(--knob) / 2);
@@ -585,11 +605,89 @@ a.cell:active, button.cell:active, summary.cell:active {
   outline: 3px solid #2d7be8;
   outline-offset: -3px;
 }
+.segments > [aria-current]:focus-visible,
+.segments > label:has(:checked:focus-visible) {
+  outline-color: white;
+  outline-offset: -4px;
+}
 .segments > a:not([aria-current]):hover {
   background: linear-gradient(#fff, #eaf1fa);
 }
 
 /* Screens ------------------------------------------------------------------ */
+
+/* Keep the small glyphs and their glass rims on the same whole-pixel grid. */
+.window-bar {
+  --reaction-size: 16px;
+  display: flex;
+  align-items: center;
+  min-height: var(--bar-height);
+  padding-inline: clamp(10px, 1.1vw, 16px);
+  gap: 5px;
+  background:
+    linear-gradient(#ffffffec, #e8f7ffda 47%, #c1e4f7bb 52%, #e6f6fff2),
+    repeating-linear-gradient(0deg, #28468633 0 1px, transparent 1px 3px);
+  box-shadow:
+    inset 0 2px 1px white,
+    inset 0 -1px var(--window-divider, #6497c599),
+    inset 0 -2px 1px #fff;
+}
+@media (min-width: 1200px) {
+  .window-bar {
+    --reaction-size: 18px;
+    gap: 6px;
+  }
+}
+.window-bar > i {
+  position: relative;
+  flex: none;
+  width: var(--reaction-size);
+  height: var(--reaction-size);
+  border-radius: 50%;
+  background:
+    radial-gradient(ellipse 48% 30% at 50% 90%, var(--glow) 12%, transparent),
+    radial-gradient(
+    circle closest-side at 50% 40%,
+    var(--body) 46%,
+    var(--shade)
+  );
+  box-shadow: inset 0 0 0 1px var(--rim), 0 1px 0 white, 0 1px 3px #0b35684a;
+}
+/* Put the reflection behind the glyph so the eyes and dots stay sharp. */
+.window-bar > i::before {
+  content: "";
+  position: absolute;
+  inset: 7% 18% 58%;
+  border-radius: 50%;
+  background: linear-gradient(white, #ffffff63 50%, #fff0);
+}
+.window-bar > i svg {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  fill: currentColor;
+}
+.window-heart {
+  --body: #ff2149;
+  --shade: #e20035;
+  --rim: #b80a32;
+  --glow: #ff98b5;
+  color: white;
+}
+.window-smile {
+  --body: #ffe332;
+  --shade: #ffaf00;
+  --rim: #d98202;
+  --glow: #fff78f;
+  color: #361d05;
+}
+.window-chat {
+  --body: #18c968;
+  --shade: #00a74a;
+  --rim: #008040;
+  --glow: #96ffb7;
+  color: white;
+}
 
 /* A panel that works like one screen of a phone: a bar with a title and a way
    back, then the lists on pinstripes. */
@@ -597,10 +695,15 @@ a.cell:active, button.cell:active, summary.cell:active {
   width: min(100%, 31rem);
   margin-inline: auto;
   overflow: clip;
-  border: 1px solid #7f93ae;
-  border-radius: 1.35rem;
-  background: var(--pinstripe);
-  box-shadow: 0 0 0 1px #ffffff9c, 0 2px 4px #1234541f, 0 18px 44px #1234542e;
+  --screen-rim: clamp(4px, 1vw, 7px);
+  border: var(--screen-rim) solid transparent;
+  border-radius: calc(1.25rem + var(--screen-rim));
+  background:
+    var(--screen-fill, var(--pinstripe)) padding-box,
+    var(--clouds) center / 100% 110% border-box #207dda;
+  box-shadow:
+    var(--sky-bevel),
+    0 18px 44px #1234542e;
 }
 .screen-wide {
   width: min(100%, 46rem);
@@ -646,6 +749,19 @@ a.cell:active, button.cell:active, summary.cell:active {
   content: "";
   position: absolute;
   inset: -0.4rem -0.3rem;
+}
+@media (max-width: 480px) {
+  /* Reserve the back button's real width before centering long titles. */
+  .screen-bar:has(> .back) {
+    grid-template-columns:
+      minmax(max-content, 1fr) auto minmax(max-content, 1fr);
+  }
+  .screen-bar:has(> .back) > :is(h1, h2, .screen-title) {
+    min-width: 0;
+    white-space: normal;
+    text-wrap: balance;
+    line-height: 1.15;
+  }
 }
 @media (max-width: 360px) {
   .screen-bar {
@@ -927,7 +1043,7 @@ dialog.alert p {
 .sky-photo {
   position: absolute;
   inset: 0 0 auto;
-  height: calc(clamp(44rem, 96svh, 60rem) + clamp(4rem, 10vw, 10rem));
+  height: var(--sky-photo-height);
   background: linear-gradient(155deg, #063287, #1056bb 44%, #4995ed 86%);
 }
 .sky-photo img {

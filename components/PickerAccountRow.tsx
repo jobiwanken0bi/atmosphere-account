@@ -62,7 +62,7 @@ export default function PickerAccountRow({ account, appName }: Props) {
       </span>
       <span class="login-picker-account-copy" data-opening-slot>
         <strong>
-          <AtmosphereHandle handle={account.handle} />
+          <AtmosphereHandle handle={account.handle} wraps />
         </strong>
         {host
           ? (

@@ -1,5 +1,6 @@
 import {
   type AccountHost,
+  getAccountHost,
   introducedHostRank,
   isAccountHostPubliclyListable,
   normalizeAccountHostPublicHttpsUrl,
@@ -13,13 +14,17 @@ import {
 } from "./host-oauth-creation.ts";
 import {
   createAccountHostsFromAppview,
+  getPublicHostDetail,
   listHostsFromAppview,
+  previewSignupIndex,
 } from "./appview-client.ts";
+import { IS_LOCAL_DEV, IS_STAGING } from "./env.ts";
 import {
   type LoginApp,
   resolveVerifiedPreferredAccountHost,
 } from "./atmosphere-login.ts";
 import { hostCatalogEntry, type HostKind } from "./host-catalog.ts";
+import { hostSummary } from "./host-friendly.ts";
 import { hostPictures } from "./host-pictures.ts";
 
 export const HOST_CAPABILITY_OAUTH_ACCOUNT_CREATION =
@@ -64,7 +69,9 @@ export async function listCreateAccountHostOptions(
     includeInvite: options.includeInvite,
     clientId: options.app?.clientId,
   });
-  if (remote) return remote;
+  if (remote) {
+    return remote.filter((host) => host.oauthAccountCreation === true);
+  }
   const includeOpen = options.includeOpen !== false;
   const includeInvite = options.includeInvite !== false;
   const signupStatuses: ("open" | "invite_required")[] = [];
@@ -83,27 +90,12 @@ export async function listCreateAccountHostOptions(
   const preferredMatches = preferred &&
     hostMatchesQuery(preferred, query);
   const source = preferredMatches ? [preferred, ...result] : result;
-  const evidence = await loadHostOAuthCreationEvidence(source);
-  const at = Date.now();
+  const direct = await directSignupStatuses(source);
   const seen = new Set<string>();
   const choices = source.flatMap((host) => {
-    const detected = currentHostOAuthCreationEvidence(
-      host,
-      evidence.get(host.host),
-      at,
-    );
-    const signupStatus = host.signupStatus === "unknown"
-      ? detected?.signupStatus
-      : host.signupStatus;
-    const signupPage = hostSignupPage(host);
-    const oauthAccountCreation = isCreateAccountHostEligible(
-      host,
-      at,
-      detected ?? undefined,
-    );
-    const signupUrl = oauthAccountCreation
-      ? signupPage ?? accountCreationServiceEndpoint(host)
-      : signupPage;
+    const signupStatus = direct.get(host.host);
+    const signupUrl = hostSignupPage(host) ??
+      accountCreationServiceEndpoint(host);
     if (
       seen.has(host.host) || !signupUrl ||
       (signupStatus !== "open" && signupStatus !== "invite_required") ||
@@ -119,13 +111,13 @@ export async function listCreateAccountHostOptions(
         name: host.displayName,
         host: host.host,
         href: signupUrl,
-        description: host.description || `Create an account with ${host.host}.`,
+        description: hostSummary(host),
         location: host.dataLocation ?? host.inferredLocation,
         avatarUrl,
         spareAvatarUrls,
         kind: hostCatalogEntry(host.host)?.kind,
         signupStatus,
-        oauthAccountCreation,
+        oauthAccountCreation: true,
         statusLabel: signupStatus === "open"
           ? "Open signup"
           : "Invite required",
@@ -139,7 +131,7 @@ export async function listCreateAccountHostOptions(
   return sortCreateAccountHostOptions(choices, source);
 }
 
-/** How to join one host, or null when there's nowhere to send people. */
+/** Direct signup, if available. Other hosts may still have a signup page. */
 export async function createAccountOptionForHost(
   host: string,
 ): Promise<CreateAccountHostOption | null> {
@@ -200,9 +192,76 @@ export async function loadDirectoryCandidates(
     if (page * Math.max(1, result.pageSize) >= result.total) break;
   }
   return hosts.slice(0, 1000).filter((host) =>
-    isAccountCreationDiscoveryCandidate(host) ||
-    (hostSignupPage(host) !== null && isAccountHostPubliclyListable(host))
+    isAccountCreationDiscoveryCandidate(host)
   );
+}
+
+type SignupStatus = CreateAccountHostOption["signupStatus"];
+
+/** Check the same way for a list, a search result and a single signup.
+ * A local discovery result always wins, even if support was withdrawn. */
+async function directSignupStatuses(
+  hosts: AccountHost[],
+): Promise<ReadonlyMap<string, SignupStatus>> {
+  if (!hosts.length) return new Map();
+  if (IS_STAGING) {
+    return matchingPreviewSignups(hosts, await previewSignupIndex());
+  }
+  const evidence = await loadHostOAuthCreationEvidence(hosts);
+  const missing = IS_LOCAL_DEV
+    ? hosts.filter((h) => !evidence.has(h.host))
+    : [];
+  const direct = new Map<string, SignupStatus>();
+  if (missing.length) {
+    const index = await previewSignupIndex().catch((error) => {
+      if (!evidence.size) throw error;
+      return new Map<string, SignupStatus>();
+    });
+    for (const [name, status] of matchingPreviewSignups(missing, index)) {
+      direct.set(name, status);
+    }
+  }
+  const at = Date.now();
+  for (const host of hosts) {
+    const record = evidence.get(host.host);
+    if (!isCreateAccountHostEligible(host, at, record)) continue;
+    const status = host.signupStatus === "unknown"
+      ? record?.signupStatus
+      : host.signupStatus;
+    if (status === "open" || status === "invite_required") {
+      direct.set(host.host, status);
+    }
+  }
+  return direct;
+}
+
+export function matchingPreviewSignups(
+  hosts: AccountHost[],
+  index: ReadonlyMap<string, SignupStatus>,
+): ReadonlyMap<string, SignupStatus> {
+  const matches = new Map<string, SignupStatus>();
+  for (const host of hosts) {
+    const status = index.get(host.host);
+    if (!status || !isAccountCreationDiscoveryCandidate(host)) continue;
+    if (host.signupStatus !== "unknown" && host.signupStatus !== status) {
+      continue;
+    }
+    matches.set(host.host, status);
+  }
+  return matches;
+}
+
+/** Only the host's bound endpoint can start signup. startHostAccountCreation
+ * then rechecks live provider support for prompt=create before redirecting. */
+export async function directSignupEndpoint(
+  hostName: string,
+): Promise<string | null> {
+  const host = IS_STAGING
+    ? (await getPublicHostDetail(hostName)).host
+    : await getAccountHost(hostName);
+  if (!host || !isAccountCreationDiscoveryCandidate(host)) return null;
+  const direct = await directSignupStatuses([host]);
+  return direct.has(host.host) ? accountCreationServiceEndpoint(host) : null;
 }
 
 export function supportsOAuthAccountCreation(host: AccountHost): boolean {

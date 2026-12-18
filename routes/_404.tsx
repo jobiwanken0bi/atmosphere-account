@@ -20,6 +20,7 @@ export const handler = define.handlers((ctx) => {
     return new Response("Not Found", { status: 404, headers });
   }
   ctx.state.pageMeta = {
+    preview: "not-found",
     title: "Cannot Open Page",
     description: "This page doesn’t exist.",
   };

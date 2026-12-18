@@ -22,6 +22,10 @@ import { legacyHostClaimEdgeResponse } from "./host-claim-legacy.ts";
 import { isJsonMediaType, readResponseTextWithLimit } from "./security.ts";
 import { safeBrowserNavigationUrl } from "./browser-navigation.ts";
 import { isBrowserDocumentRequest } from "./canonical-origin.ts";
+import { EdgeStaleCache } from "./edge-cache.ts";
+import { IS_STAGING } from "./env.ts";
+import { hostCatalogEntry } from "./host-catalog.ts";
+import { isPlaceholderHostDescription } from "./host-friendly.ts";
 
 const APPVIEW_BASE_URL = Deno.env.get("ATMOSPHERE_APPVIEW_URL")?.trim() ||
   Deno.env.get("APPVIEW_BASE_URL")?.trim() ||
@@ -624,6 +628,104 @@ export function appviewTargetUrlForTest(
   return appviewTargetUrl(remote, pathWithSearch);
 }
 
+// Staging has no inventory worker. Read just the anonymous public listing,
+// never proxy a visitor's request, cookies, search, or account operations.
+const stagingDirectory = IS_STAGING
+  ? new EdgeStaleCache<AccountHost[]>({
+    freshMs: 5 * 60_000,
+    staleMs: 30 * 60_000,
+    maxEntries: 1,
+  })
+  : null;
+
+export async function loadStagingDirectory(
+  readPage: (path: string) => Promise<AccountHostDirectoryResult> = (path) =>
+    fetchAppviewJson<AccountHostDirectoryResult>(
+      "https://atmosphereaccount.com",
+      path,
+    ),
+): Promise<AccountHost[]> {
+  const hosts = new Map<string, AccountHost>();
+  // The directory API caps pages at 72. Match the signup discovery limit.
+  const pageSize = 72;
+  const limit = 1000;
+  for (let page = 1; page <= Math.ceil(limit / pageSize); page++) {
+    const result = await readPage(
+      `/api/appview/hosts?page=${page}&pageSize=${pageSize}`,
+    );
+    if (
+      !Array.isArray(result.hosts) || result.page !== page ||
+      !Number.isSafeInteger(result.total) || result.total < 0
+    ) {
+      throw new Error("Invalid public host directory page");
+    }
+    for (const host of result.hosts) {
+      if (hosts.size === limit) break;
+      hosts.set(host.host, stagingHostCopy(host));
+    }
+    if (page * pageSize >= result.total) break;
+  }
+  return [...hosts.values()];
+}
+
+/** Preview this build's directory copy even when the production index was
+ * written by an earlier release. As in syncHostCatalog, protect operator
+ * edits. Only presentation fields change, never URLs or signup evidence. */
+function stagingHostCopy(host: AccountHost): AccountHost {
+  if (host.verificationStatus !== "observed") return host;
+  const entry = hostCatalogEntry(host.host);
+  if (!entry) return host;
+  const published = !!host.serviceRecordUri;
+  return {
+    ...host,
+    displayName: published && host.displayName && host.displayName !== host.host
+      ? host.displayName
+      : entry.name ?? host.displayName,
+    description: published && !isPlaceholderHostDescription(host.description)
+      ? host.description
+      : entry.description ?? host.description,
+    dataLocation: published && host.dataLocation
+      ? host.dataLocation
+      : entry.dataLocation ?? host.dataLocation,
+  };
+}
+
+type SignupStatus = "open" | "invite_required";
+const signupIndex = new EdgeStaleCache<ReadonlyMap<string, SignupStatus>>({
+  maxEntries: 1,
+  freshMs: 5 * 60_000,
+  staleMs: 5 * 60_000,
+});
+
+/** The discovery worker runs on production. A preview needs its public
+ * eligibility results only. Never forward a search, client ID or user data,
+ * and never take a redirect or service endpoint from this response. */
+export function previewSignupIndex(): Promise<
+  ReadonlyMap<string, SignupStatus>
+> {
+  return signupIndex.get("direct", async () => {
+    const result = await fetchAppviewJson<{ hosts: unknown }>(
+      "https://atmosphereaccount.com",
+      "/api/login/account-hosts",
+    );
+    return directSignupIndex(result.hosts);
+  });
+}
+
+export function directSignupIndex(
+  rows: unknown,
+): ReadonlyMap<string, SignupStatus> {
+  if (!Array.isArray(rows)) throw new Error("Invalid public signup list");
+  const direct = new Map<string, SignupStatus>();
+  for (const row of rows) {
+    if (
+      row?.oauthAccountCreation === true && typeof row.host === "string" &&
+      (row.signupStatus === "open" || row.signupStatus === "invite_required")
+    ) direct.set(row.host, row.signupStatus);
+  }
+  return direct;
+}
+
 export async function listPublicAccountHosts(
   input: AccountHostDirectoryOptions = {},
   loadDirectory: (
@@ -631,6 +733,10 @@ export async function listPublicAccountHosts(
   ) => Promise<AccountHostDirectoryResult> = listAccountHostDirectory,
 ): Promise<AccountHostDirectoryResult> {
   const publicInput = { ...input, publicOnly: true };
+  if (stagingDirectory) {
+    const hosts = await stagingDirectory.get("hosts", loadStagingDirectory);
+    return hostDirectoryResultForHosts(publicInput, hosts);
+  }
   // The directory read is authoritative. Let failures reach EdgeStaleCache so
   // it can retain a last-known-good value; converting an outage to an empty
   // success would replace both the in-process stale value and the CDN entry.
@@ -717,6 +823,14 @@ export async function getPublicHostDetail(
   hostId: string,
   loadHost: (hostId: string) => Promise<AccountHost | null> = getAccountHost,
 ): Promise<PublicHostDetail> {
+  if (stagingDirectory) {
+    const hosts = await stagingDirectory.get("hosts", loadStagingDirectory);
+    const host = hosts.find((row) => row.host === hostId.toLowerCase());
+    return {
+      host: host && isAccountHostPubliclyListable(host) ? host : null,
+      claim: null,
+    };
+  }
   // A failed primary lookup is not the same as a missing host. Propagate the
   // failure so stale data remains usable and a cold request returns 503 rather
   // than caching a false 404. Optional profile/claim enrichment stays

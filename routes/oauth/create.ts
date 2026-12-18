@@ -8,13 +8,8 @@
  */
 import { define } from "../../utils.ts";
 import { logsInHere, WELCOME_PATH } from "../../lib/welcome.ts";
-import { getAccountHost } from "../../lib/account-hosts.ts";
 import { proxyAppviewApiResponse } from "../../lib/appview-client.ts";
-import {
-  accountCreationServiceEndpoint,
-  loadHostOAuthCreationEvidence,
-} from "../../lib/host-oauth-creation.ts";
-import { isCreateAccountHostEligible } from "../../lib/create-account-hosts.ts";
+import { directSignupEndpoint } from "../../lib/create-account-hosts.ts";
 import { oauthClientConfigForRequest } from "../../lib/atmosphere-origins.ts";
 import {
   isOAuthConfigured,
@@ -141,17 +136,10 @@ async function handle(ctx: { req: Request; url: URL }): Promise<Response> {
       error,
     });
 
-  const host = await getAccountHost(hostName).catch(() => null);
-  const evidence = host
-    ? (await loadHostOAuthCreationEvidence([host]).catch(() => new Map())).get(
-      host.host,
-    )
-    : undefined;
-  const serviceEndpoint = host ? accountCreationServiceEndpoint(host) : null;
-  if (
-    !host || !serviceEndpoint ||
-    !isCreateAccountHostEligible(host, Date.now(), evidence)
-  ) {
+  const serviceEndpoint = await directSignupEndpoint(hostName).catch(() =>
+    null
+  );
+  if (!serviceEndpoint) {
     return new Response(null, {
       status: 303,
       headers: {

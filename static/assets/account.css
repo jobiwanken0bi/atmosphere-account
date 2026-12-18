@@ -87,6 +87,26 @@
 .acct-developer .screen-body > .notice {
   margin-bottom: 1.2rem;
 }
+@media (max-width: 480px) {
+  .acct-developer .cell:has(> .cell-value > .atmosphere-handle) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 0.15rem;
+  }
+  .acct-developer .cell-value:has(> .atmosphere-handle) {
+    grid-column: 1;
+    max-width: 100%;
+    margin-left: 0;
+    text-align: start;
+  }
+  .acct-developer :is(.cell-value, .product-count) .atmosphere-handle-text {
+    white-space: normal;
+  }
+  .acct-developer .cell-go:has(> .cell-value > .atmosphere-handle)::after {
+    grid-column: 2;
+    grid-row: 1 / 3;
+  }
+}
 .acct-developer .product .light {
   color: #44577a;
   font-size: 0.95rem;
