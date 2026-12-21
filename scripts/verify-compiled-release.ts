@@ -45,6 +45,25 @@ export function verifyCompiledReleasePayload(
   }
 }
 
+/**
+ * Every file a page asks for must carry the version the server knows. With any
+ * other, the browser is sent elsewhere for it and never keeps it.
+ */
+export function verifyOneAssetVersion(html: string): string {
+  const versions = new Set(
+    [...html.matchAll(/[?&]__frsh_c=([^"'&)\s]*)/g)].map((match) => match[1]),
+  );
+  const [version] = versions;
+  if (versions.size !== 1 || !version) {
+    throw new Error(
+      `compiled page should name one asset version, got ${
+        JSON.stringify([...versions])
+      }`,
+    );
+  }
+  return version;
+}
+
 async function main(): Promise<void> {
   const expectedArtifactDigest = await webSourceDigest();
 
@@ -65,8 +84,28 @@ async function main(): Promise<void> {
   }
   const body = await response.json() as CompiledReleasePayload;
   verifyCompiledReleasePayload(body, expectedArtifactDigest);
+
+  const page = await built.default.fetch(
+    new Request("https://atmosphereaccount.com/"),
+  );
+  if (!page.ok) {
+    throw new Error(`compiled home page returned HTTP ${page.status}`);
+  }
+  const version = verifyOneAssetVersion(await page.text());
+  const photo = await built.default.fetch(
+    new Request(
+      `https://atmosphereaccount.com/assets/clouds.avif?__frsh_c=${version}`,
+    ),
+  );
+  await photo.body?.cancel();
+  if (
+    photo.status !== 200 ||
+    !photo.headers.get("cache-control")?.includes("immutable")
+  ) {
+    throw new Error("compiled server doesn't let browsers keep its files");
+  }
   console.log(
-    `[verify-compiled-release] ok artifactDigest=${expectedArtifactDigest}`,
+    `[verify-compiled-release] ok artifactDigest=${expectedArtifactDigest} assetVersion=${version}`,
   );
 }
 

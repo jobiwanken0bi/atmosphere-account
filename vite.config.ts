@@ -1,8 +1,16 @@
 import { defineConfig } from "vite";
 import { fresh } from "@fresh/plugin-vite";
-import { buildReleaseProvenance } from "./lib/build-release-provenance.ts";
+import {
+  assetVersion,
+  buildReleaseProvenance,
+} from "./lib/build-release-provenance.ts";
 
 const provenance = await buildReleaseProvenance();
+
+/** The last place Fresh looks before it asks Git, so a commit in CI still wins. */
+if (!Deno.env.get("CI_COMMIT_SHA")) {
+  Deno.env.set("CI_COMMIT_SHA", assetVersion(provenance.artifactDigest));
+}
 
 export default defineConfig({
   define: {
