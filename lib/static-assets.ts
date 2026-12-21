@@ -1,5 +1,6 @@
 import { asset } from "fresh/runtime";
 import { define } from "../utils.ts";
+import { serveByteRange } from "./byte-ranges.ts";
 
 // Fresh forbids storing any static file that's requested without a version.
 const UNVERSIONED = "no-cache, no-store, max-age=0, must-revalidate";
@@ -15,9 +16,10 @@ const stylesheets = new Map<string, string>();
 export const staticAssetMiddleware = define.middleware(async (ctx) => {
   const response = await ctx.next();
   // The development server never stores anything, so edits always show.
-  return ctx.config.mode === "development"
-    ? response
-    : await prepareStaticAsset(ctx.url, response);
+  return ctx.config.mode === "development" ? response : serveByteRange(
+    ctx.req,
+    await prepareStaticAsset(ctx.url, response),
+  );
 });
 
 export async function prepareStaticAsset(
