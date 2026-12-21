@@ -190,6 +190,43 @@ Deno.test("global static assets carry Fresh immutable-cache locks", () => {
   }
 });
 
+Deno.test("pages load early only where opening one changes nothing", () => {
+  const rules = (path: string) =>
+    renderAppShell(path).match(
+      /<script type="speculationrules">(.*?)<\/script>/,
+    )?.[1];
+  // Nothing in a login that's under way is fetched before it's asked for.
+  assertEquals(rules("/login/select"), undefined);
+  const { prefetch: [{ where }] } = JSON.parse(rules("/hosts")!);
+  const [reading, doing] = where.and;
+  const matches = (patterns: string[], path: string) =>
+    patterns.some((pathname) =>
+      new URLPattern({ pathname }).test({ pathname: path })
+    );
+  const early = (path: string) =>
+    matches(reading.href_matches, path) &&
+    !matches(doing.not.href_matches, path);
+  for (const path of ["/", "/hosts", "/hosts/bsky.network", "/docs/apps"]) {
+    assertEquals([path, early(path)], [path, true]);
+  }
+  for (
+    const path of [
+      "/signin",
+      "/account",
+      "/oauth/logout",
+      "/oauth/create",
+      "/login/select",
+      "/hosts/claim",
+      "/hosts/register",
+      "/hosts/oauth-entry",
+      "/hosts/bsky.network/claim",
+      "/hosts/bsky.network/manage",
+      "/admin",
+      "/api/health",
+    ]
+  ) assertEquals([path, early(path)], [path, false]);
+});
+
 Deno.test("the explainer loads the app wave and homepage styles only on home", () => {
   const home = renderAppShell("/");
   assertIncludes(home, "/app-wave.js?__frsh_c=");
