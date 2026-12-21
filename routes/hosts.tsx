@@ -22,6 +22,7 @@ import {
   isPlaceholderHostDescription,
 } from "../lib/host-friendly.ts";
 import { hostDetailHref } from "../lib/host-directory-navigation.ts";
+import { warmPdsServerDescriptions } from "../lib/pds-server-description.ts";
 import { getMessages } from "../i18n/mod.ts";
 import Sky from "../components/Sky.tsx";
 
@@ -43,6 +44,10 @@ export default define.page(async function HostsPage(ctx) {
     loadFailed = true;
     return emptyHostResult(input);
   });
+  // Their pages say what their servers say. Ask before anyone opens one.
+  void warmPdsServerDescriptions(
+    result.hosts.slice(-PAGE_SIZE).map((host) => host.serviceEndpoint),
+  );
   const left = result.total - result.page * PAGE_SIZE;
   const returnTo = hostDirectoryHref(input, result.page);
   const account = buildAccountMenuProps(ctx.state);
