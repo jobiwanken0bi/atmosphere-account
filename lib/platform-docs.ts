@@ -618,7 +618,7 @@ return startOAuth(result.account.did);`,
             type: "callout",
             title: "Thin architecture",
             body:
-              "The picker saves accounts in the person's own browser, where they can remove them with Edit. This site keeps no record of which apps anyone uses. The user's PDS host manages OAuth grants, connected apps, devices, sessions, passwords, keys, recovery, backups, deletion, and migration.",
+              "The picker saves accounts in the person's own browser, where they can remove them with Manage Accounts. This site keeps no record of which apps anyone uses. The user's PDS host manages OAuth grants, connected apps, devices, sessions, passwords, keys, recovery, backups, deletion, and migration.",
           },
           {
             type: "table",

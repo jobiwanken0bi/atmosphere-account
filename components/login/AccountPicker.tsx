@@ -4,7 +4,7 @@ import { breakAtDots } from "../break-at-dots.tsx";
 import type { LoginApp } from "../../lib/atmosphere-login.ts";
 import { savedAccountPicture } from "../../lib/avatar.ts";
 import { siteOrigin } from "../../lib/env.ts";
-import { knownHost } from "../../lib/login-host.ts";
+import { savedHost } from "../../lib/login-host.ts";
 import { appImageUrl, smallAvatarUrl } from "../../lib/media.ts";
 import type { RememberedAccount } from "../../lib/remembered-accounts.ts";
 import LoginPage, {
@@ -220,30 +220,32 @@ function AccountRow(
 }
 
 function AccountName({ account }: { account: RememberedAccount }) {
-  const host = knownHost(account.pdsUrl);
+  const host = savedHost(account.pdsUrl);
   return (
     <>
-      <Picture
-        kind="face"
-        name={account.handle}
-        src={savedAccountPicture(account)}
-        size={40}
-      />
+      <span class="pair">
+        <Picture
+          kind="face"
+          name={account.handle}
+          src={savedAccountPicture(account)}
+          size={40}
+        />
+        {/* Its name is beside it, so there's nothing to add for a reader. */}
+        {host?.picture && (
+          <img
+            class="badge"
+            src={asset(host.picture)}
+            alt=""
+            width={18}
+            height={18}
+            decoding="async"
+            data-spares=""
+          />
+        )}
+      </span>
       <span class="who">
         <strong {...VERBATIM}>{breakAtDots(account.handle)}</strong>
-        <span class="at">
-          {host?.picture && (
-            <img
-              src={asset(host.picture)}
-              alt=""
-              width={16}
-              height={16}
-              decoding="async"
-              data-spares=""
-            />
-          )}
-          <span data-busy-label>{host?.name ?? "Saved in this browser"}</span>
-        </span>
+        <span data-busy-label>{host?.name ?? "Saved in this browser"}</span>
       </span>
     </>
   );

@@ -70,9 +70,16 @@ async function smokeSavedAccounts(page) {
     .waitFor();
   const row = (handle) => page.locator("a.row").filter({ hasText: handle });
   assert(await row("alice.bsky.social").getByText("Bluesky").isVisible());
-  assert(
-    await row("local-picker.test").getByText("Saved in this browser")
-      .isVisible(),
+  // The host's logo sits on the corner of the picture. One we don't know goes
+  // by its address, without a logo.
+  await page.waitForFunction(() =>
+    document.querySelector(".badge")?.naturalWidth > 0
+  );
+  assert.equal(await row("alice.bsky.social").locator(".badge").count(), 1);
+  assert.equal(await row("local-picker.test").locator(".badge").count(), 0);
+  assert.equal(
+    await row("local-picker.test").locator("[data-busy-label]").innerText(),
+    "local-picker.test",
   );
   assert(!(await page.content()).includes("https://bsky.social"));
   await assertFits(page, "the picker");

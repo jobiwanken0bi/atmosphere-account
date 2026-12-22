@@ -207,13 +207,25 @@ form.row { cursor: default; }
   font-weight: 600;
 }
 .face svg { width: 18px; height: 18px; }
+/* Whose account it is, with where it lives on the corner. */
+.pair { position: relative; flex: none; }
+.badge {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  background: #ffffff;
+  box-shadow: 0 0 0 2px var(--under, var(--card));
+  outline: 1px solid rgb(0 0 0 / 8%);
+  outline-offset: -1px;
+  object-fit: cover;
+}
 .logo { border-radius: 10px; }
 .who { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .who strong { display: block; font-weight: 600; line-height: 1.3; }
 .who span { display: block; color: var(--soft); font-size: 13px; }
-.who .at { display: flex; align-items: center; gap: 5px; }
-.at > span { min-width: 0; }
-[aria-busy="true"] .at > img { display: none; }
 .go { flex: none; width: 16px; height: 16px; color: var(--edge); }
 
 details > summary { list-style: none; }
@@ -254,7 +266,7 @@ input[aria-invalid="true"] { border-color: var(--bad); }
 .hint > span { display: block; }
 .hint b { color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
 .hint img { display: inline-block; margin: 0 5px 0 1px; vertical-align: -3px; }
-.at > img, .hint img, .main img { flex: none; width: 16px; height: 16px; border-radius: 4px; background: #ffffff; object-fit: cover; }
+.hint img, .main img { flex: none; width: 16px; height: 16px; border-radius: 4px; background: #ffffff; object-fit: cover; }
 
 .main {
   display: flex;
@@ -372,8 +384,10 @@ details > .list { margin-top: 0; border: 0; border-radius: 0; }
 
 @media (hover: hover) {
   .text:hover, a.row:hover, summary.row:hover, .small:hover { background: var(--wash); color: var(--ink); }
+  a.row:hover { --under: var(--wash); }
   .main:hover { background: var(--button-over); }
 }
+a.row:active { --under: var(--wash); }
 a.row:active, summary.row:active, .small:active, .text:active { background: var(--wash); }
 .main:active { background: var(--button-over); }
 

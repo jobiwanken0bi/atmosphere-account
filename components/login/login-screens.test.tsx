@@ -79,29 +79,33 @@ Deno.test("only the page's own styles and our own scripts can run on it", async 
   assertEquals(/ style="| on[a-z]+="|javascript:/.test(html), false);
 });
 
-Deno.test("a saved account shows its host by name and never its server", () => {
+Deno.test("a saved account shows its host, with its logo on the corner", () => {
   const html = picker({ accounts: saved });
   assertStringIncludes(html, "Choose an Account");
   assertStringIncludes(html, ">Bluesky</span>");
-  assertStringIncludes(html, 'src="/atmosphere-app-icons/bluesky.jpg');
+  assertStringIncludes(
+    html,
+    'class="badge" src="/atmosphere-app-icons/bluesky.jpg',
+  );
   assertEquals(html.includes("shimeji"), false);
   assertStringIncludes(html, 'href="/login/select?selection=opaque"');
   assertStringIncludes(html, "Returning to Field Notes…");
   for (
-    const elsewhere of [
-      null,
-      "bsky.social",
-      "https://pds.example.com",
-      "https://bsky.network.example.com",
-      "https://bsky.social@other.example",
-      "http://bsky.social",
-    ]
+    const [elsewhere, shown] of [
+      ["https://pds.example.com", "pds.example.com"],
+      ["https://bsky.network.example.com", "bsky.network.example.com"],
+      [null, "Saved in this browser"],
+      ["bsky.social", "Saved in this browser"],
+      ["https://bsky.social@other.example", "Saved in this browser"],
+      ["http://bsky.social", "Saved in this browser"],
+    ] as const
   ) {
     const other = picker({
       accounts: [account("alice.bsky.social", elsewhere)],
     });
     assertEquals(other.includes(">Bluesky<"), false, String(elsewhere));
-    assertStringIncludes(other, "Saved in this browser");
+    assertEquals(other.includes('class="badge"'), false, String(elsewhere));
+    assertStringIncludes(other, `<span data-busy-label>${shown}</span>`);
   }
 });
 

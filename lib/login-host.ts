@@ -27,20 +27,20 @@ export interface LoginHost {
   picture?: string;
 }
 
-export function knownHost(url?: string | null): KnownHost | null {
-  if (!url) return null;
-  let address: URL;
-  try {
-    address = new URL(url);
-  } catch {
-    return null;
-  }
-  // Also turns away anything but a plain https address.
-  const seeded = knownAccountHostForPicker(url);
-  const listed = address.protocol === "https:" && !address.port &&
+/** An ordinary https address, with nothing in it to mislead anyone. */
+function plainAddress(url?: string | null): URL | null {
+  const address = url ? URL.parse(url) : null;
+  return address?.protocol === "https:" && !address.port &&
       !address.username && !address.password
-    ? hostCatalogEntry(address.hostname)
+    ? address
     : null;
+}
+
+export function knownHost(url?: string | null): KnownHost | null {
+  const address = plainAddress(url);
+  if (!url || !address) return null;
+  const seeded = knownAccountHostForPicker(url);
+  const listed = hostCatalogEntry(address.hostname);
   const name = seeded?.displayName ?? listed?.name;
   if (!name) return null;
   const host = seeded?.host ?? address.hostname;
@@ -54,6 +54,14 @@ export function knownHost(url?: string | null): KnownHost | null {
       ? apps[0].iconUrl
       : null,
   };
+}
+
+/** A saved account's host: its name and logo, or the address of one we don't
+ * know. */
+export function savedHost(url?: string | null): KnownHost | null {
+  const address = plainAddress(url);
+  return knownHost(url) ??
+    (address && { name: address.hostname, picture: null });
 }
 
 /** An account's server can send its logins somewhere else, so go by that. */
