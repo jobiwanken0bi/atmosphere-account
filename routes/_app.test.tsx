@@ -83,7 +83,7 @@ Deno.test("link previews are absolute, consistent and independent of personal st
 });
 
 Deno.test("host overrides and individual docs titles survive the shared layouts", () => {
-  const host = "https://atmosphereaccount.com/api/og/host/test.example?v=3";
+  const host = "https://atmosphereaccount.com/api/og/host/test.example?v=4";
   const html = renderAppShell("/hosts/test.example", false, false, {
     imageUrl: host,
     imageType: "image/png",

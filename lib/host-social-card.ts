@@ -3,7 +3,7 @@ import opentype from "opentype.js";
 
 export const HOST_SOCIAL_CARD_WIDTH = 1200;
 export const HOST_SOCIAL_CARD_HEIGHT = 630;
-export const HOST_SOCIAL_CARD_VERSION = "3";
+export const HOST_SOCIAL_CARD_VERSION = "4";
 export const HOST_SOCIAL_DESCRIPTION = "Atmosphere Account Host";
 
 export interface HostSocialCardInput {
