@@ -13,9 +13,11 @@ const { values } = parseArgs({
 function rehearsalOrigin(value) {
   const url = new URL(value);
   assert(
-    url.protocol === "https:" && url.hostname.endsWith(".up.railway.app") &&
+    url.protocol === "https:" &&
+      (url.hostname.endsWith(".up.railway.app") ||
+        url.hostname === "staging.atmosphereaccount.com") &&
       url.origin === value,
-    "Provide an explicit Railway rehearsal origin",
+    "Provide an explicit rehearsal origin",
   );
   return url.origin;
 }
@@ -56,7 +58,8 @@ async function checkPicker(width, height) {
       }
     });
     const page = await context.newPage();
-    await page.goto(example + "/app", { waitUntil: "domcontentloaded" });
+    // The button works before its script arrives, so wait for that too.
+    await page.goto(example + "/app", { waitUntil: "load" });
     const button = page.locator("a[data-atmosphere-login]");
     await button.waitFor({ state: "visible" });
     assert(
