@@ -1,9 +1,10 @@
 import type { ComponentChildren } from "preact";
+import { asset } from "fresh/runtime";
 import { breakAtDots } from "../break-at-dots.tsx";
-import { knownAccountHostForPicker } from "../../lib/account-hosts.ts";
 import type { LoginApp } from "../../lib/atmosphere-login.ts";
 import { savedAccountPicture } from "../../lib/avatar.ts";
 import { siteOrigin } from "../../lib/env.ts";
+import { knownHost } from "../../lib/login-host.ts";
 import { appImageUrl, smallAvatarUrl } from "../../lib/media.ts";
 import type { RememberedAccount } from "../../lib/remembered-accounts.ts";
 import LoginPage, {
@@ -219,7 +220,7 @@ function AccountRow(
 }
 
 function AccountName({ account }: { account: RememberedAccount }) {
-  const host = knownAccountHostForPicker(account.pdsUrl);
+  const host = knownHost(account.pdsUrl);
   return (
     <>
       <Picture
@@ -230,8 +231,18 @@ function AccountName({ account }: { account: RememberedAccount }) {
       />
       <span class="who">
         <strong {...VERBATIM}>{breakAtDots(account.handle)}</strong>
-        <span data-busy-label>
-          {host ? host.displayName : "Saved in this browser"}
+        <span class="at">
+          {host?.picture && (
+            <img
+              src={asset(host.picture)}
+              alt=""
+              width={16}
+              height={16}
+              decoding="async"
+              data-spares=""
+            />
+          )}
+          <span data-busy-label>{host?.name ?? "Saved in this browser"}</span>
         </span>
       </span>
     </>
@@ -281,9 +292,17 @@ function HandleForm(
           />
         </div>
         {wrong && <p class="wrong" id="handle-wrong" role="alert">{wrong}</p>}
-        <p class="hint" id="handle-hint" aria-live="polite">
-          You’ll log in at{" "}
-          <b data-host>your host</b>. We never see your password.
+        {/* The script says which host, once it knows. */}
+        <p
+          class="hint"
+          id="handle-hint"
+          aria-live="polite"
+          aria-atomic="true"
+        >
+          <span>
+            You’ll log in at <b data-host>your host</b>.
+          </span>{" "}
+          <span>We never see your password.</span>
         </p>
         <button type="submit" class="main">
           <span data-busy-label>Continue</span>

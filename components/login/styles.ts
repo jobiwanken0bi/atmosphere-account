@@ -211,6 +211,9 @@ form.row { cursor: default; }
 .who { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .who strong { display: block; font-weight: 600; line-height: 1.3; }
 .who span { display: block; color: var(--soft); font-size: 13px; }
+.who .at { display: flex; align-items: center; gap: 5px; }
+.at > span { min-width: 0; }
+[aria-busy="true"] .at > img { display: none; }
 .go { flex: none; width: 16px; height: 16px; color: var(--edge); }
 
 details > summary { list-style: none; }
@@ -248,7 +251,10 @@ input:focus-visible { outline: 2px solid var(--focus); outline-offset: -1px; bor
 input[aria-invalid="true"] { border-color: var(--bad); }
 .wrong { margin-top: 6px; color: var(--bad); font-size: 13px; }
 .hint { margin-top: 8px; color: var(--soft); font-size: 13px; }
-.hint b { color: var(--ink); font-weight: 600; }
+.hint > span { display: block; }
+.hint b { color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
+.hint img { display: inline-block; margin: 0 5px 0 1px; vertical-align: -3px; }
+.at > img, .hint img, .main img { flex: none; width: 16px; height: 16px; border-radius: 4px; background: #ffffff; object-fit: cover; }
 
 .main {
   display: flex;

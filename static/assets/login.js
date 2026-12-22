@@ -26,8 +26,10 @@ for (const image of all("img[data-spares]")) {
 // One thing at a time: say where they're going and hold everything else until
 // the next page comes, it takes too long, or they come back.
 let waiting;
-function wait(control, message) {
+function wait(control, message, picture) {
   const label = find("[data-busy-label]", control);
+  const logo = picture?.cloneNode();
+  if (logo) control.prepend(logo);
   const before = label?.textContent;
   control.setAttribute("aria-busy", "true");
   if (label) {
@@ -39,6 +41,7 @@ function wait(control, message) {
     timer: setTimeout(stopWaiting, GIVE_UP_MS),
     undo() {
       control.removeAttribute("aria-busy");
+      logo?.remove();
       if (label) {
         label.textContent = before;
         label.removeAttribute("role");
@@ -163,19 +166,31 @@ function findHandles(form) {
     return item;
   }
 
-  // Which host they'll log in at. Only ever words on this page: where they're
-  // really sent is worked out afresh once they continue.
+  // Which host they'll log in at: its name and logo if we know it, and its
+  // address if we don't. This is only ever to read. Where they're really sent
+  // is worked out by the server once they continue.
   function nameHost(known) {
-    host.textContent = known?.displayName ?? anyHost;
+    const name = known ? known.name ?? known.address : anyHost;
+    if (host.textContent === name) return;
+    host.replaceChildren(name);
+    if (known?.picture) {
+      const logo = new Image(16, 16);
+      logo.alt = "";
+      logo.dataset.spares = "";
+      logo.src = known.picture;
+      host.prepend(logo);
+    }
+    if (known && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      host.animate([{ opacity: 0 }, { opacity: 1 }], 180);
+    }
   }
 
   // Asking also gets our server ready to send them there.
-  async function settleOn(match) {
-    if (match.accountHost !== undefined) return nameHost(match.accountHost);
+  async function settleOn({ handle, did }) {
     try {
-      const [exact] = await preview(match.handle, "&resolve=host");
-      if (typed() === match.handle && exact?.did === match.did) {
-        nameHost(exact.accountHost);
+      const [exact] = await preview(handle, "&resolve=login");
+      if (typed() === handle && exact && (!did || exact.did === did)) {
+        nameHost(exact.loginHost);
       }
     } catch { /* Nice to know, but nothing waits for it. */ }
   }
@@ -234,14 +249,13 @@ function findHandles(form) {
     show([]);
     const query = new URLSearchParams(new FormData(form));
     query.set("handle", typed());
-    wait(
-      button,
-      host.textContent === anyHost
-        ? "Opening your host…"
-        : `Opening ${host.textContent}…`,
-    );
+    wait(button, `Opening ${host.textContent}…`, find("img", host));
     location.assign(`/oauth/login?${query}`);
   });
+
+  if (typed() && !input.hasAttribute("aria-invalid")) {
+    settleOn({ handle: typed() });
+  }
 
   // Ready to type, unless that would throw a keyboard over the page.
   const hidden = form.closest("details:not([open])");

@@ -83,6 +83,7 @@ Deno.test("a saved account shows its host by name and never its server", () => {
   const html = picker({ accounts: saved });
   assertStringIncludes(html, "Choose an Account");
   assertStringIncludes(html, ">Bluesky</span>");
+  assertStringIncludes(html, 'src="/atmosphere-app-icons/bluesky.jpg');
   assertEquals(html.includes("shimeji"), false);
   assertStringIncludes(html, 'href="/login/select?selection=opaque"');
   assertStringIncludes(html, "Returning to Field Notes…");

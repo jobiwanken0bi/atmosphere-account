@@ -45,6 +45,7 @@ function isAllowedLoginHostPath(pathname: string): boolean {
   return pathname.startsWith("/_fresh/") ||
     pathname.startsWith("/assets/") ||
     pathname.startsWith("/sdk/") ||
+    pathname.startsWith("/atmosphere-app-icons/") ||
     pathname.startsWith("/api/registry/avatar/");
 }
 

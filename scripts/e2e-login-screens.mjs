@@ -102,12 +102,19 @@ async function smokeHandle(page, picker) {
   await page.route("**/api/identity/preview?*", async (route) => {
     const { searchParams } = new URL(route.request().url());
     const handle = searchParams.get("handle");
-    const exact = searchParams.get("resolve") === "host";
+    const exact = searchParams.get("resolve") === "login";
     lookups.push(exact ? `${handle} at its host` : handle);
     if (exact) await hold;
     if (handle.startsWith("slow")) await page.waitForTimeout(300);
+    const loginHost = handle === "preview-other.test"
+      ? { address: "pds.other.test" }
+      : {
+        address: "eurosky.social",
+        name: "Eurosky",
+        picture: "/atmosphere-app-icons/eurosky.png",
+      };
     const matches = exact
-      ? [{ ...suggestions[0], accountHost: { displayName: "Eurosky" } }]
+      ? [{ ...suggestions.find((one) => one.handle === handle), loginHost }]
       : suggestions;
     await route.fulfill({ json: { found: true, matches } }).catch(() => {});
   });
@@ -135,11 +142,21 @@ async function smokeHandle(page, picker) {
   assert.equal(await input.inputValue(), "preview-picker.test");
   await hint.getByText("Eurosky").waitFor();
   assert.equal(lookups.at(-1), "preview-picker.test at its host");
+  assert.equal(
+    await hint.innerText(),
+    "You’ll log in at Eurosky.\nWe never see your password.",
+  );
+  const logo = hint.locator("img");
+  await page.waitForFunction(() =>
+    document.querySelector("#handle-hint img")?.naturalWidth > 0
+  );
+  assert.equal(await logo.getAttribute("alt"), "");
   assert(await list.isHidden());
 
   // Changing it forgets the host, and Escape only puts the list away.
   await input.press("Backspace");
   await hint.getByText("your host").waitFor();
+  assert.equal(await logo.count(), 0);
   await list.waitFor();
   await page.keyboard.press("Escape");
   assert(await list.isHidden());
@@ -149,6 +166,16 @@ async function smokeHandle(page, picker) {
   await input.fill("preview");
   await list.getByRole("option").first().click();
   assert.equal(await input.inputValue(), "preview-picker.test");
+
+  // The button doesn't move when a name arrives. A host we don't know goes by
+  // its address.
+  const button = page.locator("[data-handle-form] button");
+  await input.fill("preview");
+  const before = await button.boundingBox();
+  await list.getByRole("option").last().click();
+  await hint.getByText("pds.other.test").waitFor();
+  assert.equal(await logo.count(), 0);
+  assert.deepEqual(await button.boundingBox(), before);
 
   // A slow answer doesn't open a list nobody's waiting for.
   await input.fill("slow");
@@ -167,7 +194,6 @@ async function smokeHandle(page, picker) {
     going.push(new URL(route.request().url()));
     return route.fulfill({ status: 204 });
   });
-  const button = page.locator("[data-handle-form] button");
   await input.press("Enter");
   await button.getByText("Opening your host…").waitFor();
   assert.equal(await button.getAttribute("aria-busy"), "true");
@@ -186,6 +212,16 @@ async function smokeHandle(page, picker) {
   }
   await comeBack(page);
   assert(await button.getByText("Continue").isVisible());
+
+  // Once the host is known, the button says so too.
+  await input.fill("preview");
+  await list.getByRole("option").first().click();
+  await hint.getByText("Eurosky").waitFor();
+  await button.click();
+  await button.getByText("Opening Eurosky…").waitFor();
+  assert.equal(await button.locator("img").count(), 1);
+  await comeBack(page);
+  assert.equal(await button.locator("img").count(), 0);
   await page.unroute("**/oauth/login?*");
   await page.unroute("**/api/identity/preview?*");
 }
