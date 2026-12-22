@@ -74,19 +74,32 @@ export function hostWebsiteUrl(
 
 /**
  * Where people change their password, devices and app access: the page their
- * host gave us, or the one we found there ourselves.
+ * host gave us, or the one we found there ourselves. Until someone speaks for a
+ * host, any address saved for it is only an older guess of ours.
  */
 export function hostAccountSettingsUrl(
   host:
     | (
       & Pick<AccountHost, "host">
-      & Partial<Pick<AccountHost, "accountManagementUrl" | "dashboardUrl">>
+      & Partial<
+        Pick<
+          AccountHost,
+          | "accountManagementUrl"
+          | "dashboardUrl"
+          | "serviceRecordUri"
+          | "verificationStatus"
+        >
+      >
     )
     | null,
 ): string | null {
-  return safePublicHostUrl(host?.accountManagementUrl) ??
-    safePublicHostUrl(host?.dashboardUrl) ??
-    (host && checkedAccountPage(host.host));
+  if (!host) return null;
+  const saved = safePublicHostUrl(host.accountManagementUrl) ??
+    safePublicHostUrl(host.dashboardUrl);
+  const checked = checkedAccountPage(host.host);
+  return host.verificationStatus === "observed" && !host.serviceRecordUri
+    ? checked ?? saved
+    : saved ?? checked;
 }
 
 /**

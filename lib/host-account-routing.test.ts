@@ -250,6 +250,21 @@ Deno.test("a host's own account page comes before the one we found", () => {
     accountManagementUrl,
   );
   assertEquals(hostAccountSettingsUrl(known), "https://eurosky.social/account");
+  // Nobody runs Bluesky's page here, so what's saved is out of date.
+  const bluesky = host({
+    host: "bsky.network",
+    accountManagementUrl: "https://bsky.app/settings",
+    verificationStatus: "observed",
+  });
+  assertEquals(hostAccountSettingsUrl(bluesky), "https://bsky.social/account");
+  assertEquals(
+    hostAccountSettingsUrl({ ...bluesky, host: "you.example" }),
+    "https://bsky.app/settings",
+  );
+  assertEquals(
+    hostAccountSettingsUrl({ ...bluesky, serviceRecordUri: "at://bsky" }),
+    "https://bsky.app/settings",
+  );
   // All that's left when the directory can't be reached.
   assertEquals(
     hostAccountSettingsUrl({ host: "eurosky.social" }),
