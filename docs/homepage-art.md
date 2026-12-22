@@ -94,7 +94,7 @@ addition to the winged heart.
 ## The sign-in film
 
 `sign-in.mp4` is drawn in code from this site’s own walkers, street and photo
-sheet. The Daytrip icon, the host’s house and the iPhone interface were made for
-it, and so were its music and sounds. The sign-in and authorize pages are
-Bluesky’s own, shown so people recognize them. The butterfly and the park
-drawing behind those pages belong to Bluesky.
+sheet. It uses the site’s demo app icons too. The Daytrip icon, the host’s house
+and the iPhone interface were made for it, and so were its music and sounds. The
+sign-in and authorize pages are Bluesky’s own, shown so people recognize them.
+The butterfly and the park drawing behind those pages belong to Bluesky.
