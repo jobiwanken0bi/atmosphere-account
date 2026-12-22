@@ -52,6 +52,22 @@ Deno.test("registration docs derive identity and limit recommended hosts to the 
   );
 });
 
+Deno.test("the guide to staying logged in shows a client hosts will trust", () => {
+  const guide = requiredPage("stay-logged-in");
+  const code = guide.sections.flatMap(({ blocks }) => blocks)
+    .filter((block) => block.type === "code");
+  const metadata = JSON.parse(
+    code.find(({ language }) => language === "json")!.code,
+  );
+  assertEquals(metadata.token_endpoint_auth_method, "private_key_jwt");
+  assertEquals(metadata.grant_types.includes("refresh_token"), true);
+  assertStringIncludes(code.at(-1)!.code, "oauthClient.revoke(did)");
+  assertEquals(
+    requiredPage("oauth-handoff").nextSteps?.[0].href,
+    "/docs/stay-logged-in",
+  );
+});
+
 Deno.test("public docs use the Login with Atmosphere product name", () => {
   const docs = JSON.stringify(docsPages);
   assertStringIncludes(docs, "Login with Atmosphere");

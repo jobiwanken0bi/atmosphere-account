@@ -70,6 +70,35 @@ const LOGIN_EXAMPLE = {
 const LOGIN_HELPER_URL = "https://login.atmosphereaccount.com" +
   loginSdkPath("atmosphere-login-server.js");
 
+/** Checked against @atproto/oauth-client-node 0.6.1, whose own guide is behind. */
+const STAY_LOGGED_IN_CLIENT =
+  `import { NodeOAuthClient, TokenRevokedError } from "@atproto/oauth-client-node";
+import { JoseKey } from "@atproto/jwk-jose";
+
+export const oauthClient = new NodeOAuthClient({
+  clientMetadata, // The JSON above
+  keyset: [await JoseKey.fromImportable(process.env.OAUTH_PRIVATE_KEY!, "key-1")],
+  stateStore, // Logins that haven’t finished. Clear them after an hour.
+  sessionStore, // Tokens, by account. Encrypt them.
+  requestLock, // Needed once you run more than one server
+  onSessionDeleted(did, cause) {
+    // Logging in on a second device replaces the first one’s tokens, and lands
+    // here too. That isn’t a reason to log anyone out.
+    if (!(cause instanceof TokenRevokedError)) endYourSessions(did);
+  },
+});
+
+// Refreshes when it needs to, and saves the result.
+const session = await oauthClient.restore(did);`;
+const STAY_LOGGED_IN_LOG_OUT =
+  `// Yours first, so a slow host never keeps anyone logged in.
+await endYourSession(request);
+
+if (!(await hasOtherSessions(did))) {
+  // Tells the host, and deletes your copy even if the host can’t be reached.
+  await oauthClient.revoke(did).catch(reportError);
+}`;
+
 export const docsPages: DocsPage[] = [
   {
     slug: "overview",
@@ -634,11 +663,11 @@ return startOAuth(result.account.did);`,
               ],
               [
                 "Review or revoke all connected apps",
-                "The user's PDS-owned account page, usually exposed by the host.",
+                "The account page the user's host runs. Manage Accounts in the picker links there, for hosts we've checked.",
               ],
               [
                 "Manage devices, passwords, recovery, backups, or migration",
-                "The user's account host. Its page here links there when the host has published an address.",
+                "The user's account host. Its page here links there when the host has published an address, or we've found one that works.",
               ],
             ],
           },
@@ -1085,7 +1114,7 @@ return Response.redirect(url);`,
               "Require exact `aud`, `iss`, `state`, and `return_uri` matches.",
               "Reject replayed `jti` values until the token expires.",
               "Start your own AT Protocol OAuth flow after selection.",
-              "Store OAuth refresh tokens server-side or according to the AT Protocol OAuth profile for your client type.",
+              "Keep refresh tokens on your server if you have one. The Staying logged in guide covers how long they last and when to revoke them.",
             ],
           },
         ],
@@ -1577,11 +1606,11 @@ const result = await verifyAtmosphereLoginCallback({
     },
     nextSteps: [
       {
-        title: "Production checklist",
+        title: "Keep people logged in",
         body:
-          "Prepare return URIs, domain manifest, checks, and trusted review.",
-        href: "/docs/production-checklist",
-        label: "Prepare launch",
+          "Make logins last, refresh them safely, and let go when someone logs out.",
+        href: "/docs/stay-logged-in",
+        label: "Next guide",
       },
       {
         title: "API reference",
@@ -1649,6 +1678,175 @@ const { session } = await oauthClient.callback(params);
               "Reject token responses that omit the `atproto` scope.",
               "Do not send your app OAuth access or refresh tokens to Login with Atmosphere.",
             ],
+          },
+        ],
+      },
+    ],
+  },
+  {
+    slug: "stay-logged-in",
+    group: "Guides",
+    status: "Stable",
+    navTitle: "Staying logged in",
+    title: "Keep people logged in",
+    description:
+      "How long your app stays connected to someone’s account, what makes it last, and how to let go when they log out.",
+    summary: [
+      "Login with Atmosphere says which account someone picked. How long they stay logged in is between your app and their host.",
+      "An app with a server and its own key can stay connected for up to two years. One without has to ask again after two weeks.",
+      "When someone logs out, tell their host too, so your app leaves their list of connected apps.",
+    ],
+    primaryCta: {
+      label: "ATProto OAuth spec",
+      href: "https://atproto.com/specs/oauth#tokens-and-session-lifetime",
+    },
+    secondaryCta: { label: "OAuth handoff", href: "/docs/oauth-handoff" },
+    nextSteps: [
+      {
+        title: "Production checklist",
+        body:
+          "Prepare return URIs, domain manifest, checks, and trusted review.",
+        href: "/docs/production-checklist",
+        label: "Prepare launch",
+      },
+      {
+        title: "Troubleshooting",
+        body: "Work out why a login fails, and what to change.",
+        href: "/docs/troubleshooting",
+        label: "Fix a problem",
+      },
+    ],
+    sections: [
+      {
+        id: "how-long",
+        title: "How long a login lasts",
+        intro:
+          "It depends on whether your app can prove who it is. A confidential client signs its requests with a private key kept on a server. A public client, such as an app that runs only in the browser, has nowhere safe to keep one.",
+        blocks: [
+          {
+            type: "table",
+            columns: [
+              "Your app",
+              "What AT Protocol advises",
+              "What the standard host software does",
+            ],
+            rows: [
+              [
+                "Public client",
+                "Two weeks at most.",
+                "Ends after two weeks, however often it’s used.",
+              ],
+              [
+                "Confidential client",
+                "No limit overall. Each refresh token can last up to 180 days.",
+                "Ends after two years, or after three months without a refresh.",
+              ],
+            ],
+          },
+          {
+            type: "callout",
+            title: "Hosts set their own limits",
+            body:
+              "The last column is what `@atproto/oauth-provider` 0.30 does, checked on 22 December 2026. Other hosts can choose differently, so never promise people a date. When a host says no, send them back through login.",
+          },
+        ],
+      },
+      {
+        id: "confidential-client",
+        title: "Use a confidential client",
+        intro:
+          "If your app has a server, this is the change that matters most. Publish a public key, and keep its private half on your server.",
+        blocks: [
+          {
+            type: "code",
+            language: "json",
+            caption: "Your OAuth client metadata",
+            code: `{
+  "client_id": "https://app.example.com/oauth/client-metadata.json",
+  "client_name": "Example App",
+  "client_uri": "https://app.example.com",
+  "application_type": "web",
+  "redirect_uris": ["https://app.example.com/oauth/callback"],
+  "grant_types": ["authorization_code", "refresh_token"],
+  "response_types": ["code"],
+  "scope": "atproto",
+  "dpop_bound_access_tokens": true,
+  "token_endpoint_auth_method": "private_key_jwt",
+  "token_endpoint_auth_signing_alg": "ES256",
+  "jwks_uri": "https://app.example.com/oauth/jwks.json"
+}`,
+          },
+          {
+            type: "code",
+            language: "ts",
+            caption: "Set up the client on your server",
+            code: STAY_LOGGED_IN_CLIENT,
+          },
+          {
+            type: "list",
+            items: [
+              "Keep the private key in your server’s secrets, never in code that reaches a browser or phone.",
+              "Each login is tied to the key it started with. Take that key out of your published keys and every login made with it ends.",
+              "To change keys, publish the new one alongside the old, and remove the old one once its logins have ended. If a key leaks, remove it straight away.",
+              "Mobile and browser apps can do this too: let a small server of yours hold the tokens, and give the app an ordinary session with that server.",
+            ],
+          },
+        ],
+      },
+      {
+        id: "refreshing",
+        title: "Refresh without logging people out",
+        intro:
+          "Access tokens are short-lived, so your app swaps a refresh token for a new pair now and then. Most surprise log outs come from getting this wrong.",
+        blocks: [
+          {
+            type: "list",
+            items: [
+              "A refresh token works once. Save the new one before you use anything else from the reply.",
+              "Refresh one at a time for each account. If you run several servers, share a lock between them with `requestLock`.",
+              "A timeout or an error from the host’s server isn’t a log out. Keep the tokens and try again later.",
+              "`invalid_grant` means the login is over. Delete the tokens and ask the person to log in again.",
+            ],
+          },
+          {
+            type: "callout",
+            title: "Your own session is separate",
+            body:
+              "Your cookie decides when someone has to log in to your app again. The host’s tokens decide whether your app can still act for them. If all you need is to know who someone is, your own session is enough: check the `sub`, revoke the tokens, and don’t keep them.",
+          },
+        ],
+      },
+      {
+        id: "logging-out",
+        title: "Tell the host when someone logs out",
+        intro:
+          "Deleting your copy of the tokens isn’t enough. Until you revoke them, the host still lists your app as connected.",
+        blocks: [
+          {
+            type: "code",
+            language: "ts",
+            caption: "Your log out route",
+            code: STAY_LOGGED_IN_LOG_OUT,
+          },
+          {
+            type: "callout",
+            tone: "amber",
+            title: "One set of tokens for each account",
+            body:
+              "`@atproto/oauth-client-node` keeps a single set of tokens per account. Someone logged in to your app on a phone and a laptop shares it, so only revoke when the last of their sessions ends.",
+          },
+        ],
+      },
+      {
+        id: "removed",
+        title: "When someone removes your app",
+        intro:
+          "People can take your access away at their host whenever they like. Manage Accounts in the picker links to the right page for hosts we’ve checked, and so does the account page here.",
+        blocks: [
+          {
+            type: "paragraph",
+            body:
+              "You aren’t told when it happens. Your next refresh fails, and `@atproto/oauth-client-node` deletes the tokens and calls `onSessionDeleted`. End your own session for that account there, and show a login button rather than an error.",
           },
         ],
       },
@@ -1743,6 +1941,8 @@ const { session } = await oauthClient.callback(params);
               "Picker test URL completes successfully.",
               "Selection token verification happens server-side.",
               "AT Protocol OAuth starts after selection and is owned by the app.",
+              "If the app has a server, its OAuth client signs with `private_key_jwt`, so logins last longer than two weeks.",
+              "Logging out revokes the app's access at the person's host.",
             ],
           },
         ],
@@ -1896,7 +2096,7 @@ const { session } = await oauthClient.callback(params);
       "Publish a host service record so your host's page here can link to the account page you run.",
     summary: [
       "Hosts declare their PDS service endpoint in `account.atmosphere.host.service`.",
-      "Set `accountManagementUrl` to your account page. Without it, your host's page shows no account link.",
+      "Set `accountManagementUrl` to your account page. Without it, your host's page only links there if we've already found it.",
       "The PDS account page owns devices, OAuth grants, passwords, recovery, backups, and migration.",
       "This site does not implement those account-management tools; it links to the host that does.",
       "Optional manifests are compatibility metadata, not the primary account surface and not a delegation of account authority.",

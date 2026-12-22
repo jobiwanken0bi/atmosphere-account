@@ -286,6 +286,15 @@ async function smokeManage(page, picker) {
   await page.getByRole("heading", { level: 1, name: "Manage Accounts" })
     .waitFor();
   await assertFits(page, "managing accounts");
+  const apps = page.getByRole("link", {
+    name:
+      "Manage Connected Apps for you.eurosky.social at Eurosky, in a new tab",
+  });
+  assert.equal(
+    await apps.getAttribute("href"),
+    "https://eurosky.social/account",
+  );
+  assert.ok((await apps.boundingBox()).height >= 44, "connected apps target");
   const remove = page.getByRole("button", {
     name: "Remove you.eurosky.social from this browser",
   });

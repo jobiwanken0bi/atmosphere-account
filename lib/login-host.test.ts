@@ -1,7 +1,12 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import { hostCatalogEntry } from "./host-catalog.ts";
 import { HOST_MARKS } from "./host-marks.ts";
-import { HOST_MARK_PATH, knownHost, loginHost } from "./login-host.ts";
+import {
+  HOST_MARK_PATH,
+  knownHost,
+  loginHost,
+  savedHost,
+} from "./login-host.ts";
 
 const at = (issuer: string, page = `${issuer}/oauth/authorize`) =>
   loginHost({ issuer, authorization_endpoint: page });
@@ -60,6 +65,29 @@ Deno.test("nobody can borrow a host's name or logo", () => {
       "javascript:alert(1)",
     ]
   ) assertEquals(knownHost(url), null, String(url));
+});
+
+Deno.test("a saved account leads to its own host's page, or nowhere", () => {
+  const page = (url: string | null) => savedHost(url)?.accountPage ?? null;
+  // Bluesky keeps accounts on many servers behind one front door.
+  assertEquals(
+    page("https://shimeji.us-east.host.bsky.network"),
+    "https://bsky.social/account",
+  );
+  assertEquals(page("https://blacksky.app"), "https://blacksky.app/account");
+  assertEquals(
+    page("https://tranquil.farm"),
+    "https://tranquil.farm/app/dashboard",
+  );
+  for (
+    const url of [
+      null,
+      "https://pds.you.example",
+      "https://eurosky.social.evil.example",
+      "https://eurosky.social:8443",
+      "http://eurosky.social",
+    ]
+  ) assertEquals(page(url), null, String(url));
 });
 
 Deno.test("every logo is a file we have", async () => {

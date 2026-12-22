@@ -171,6 +171,19 @@ Deno.test("removing an account comes back to the same request", () => {
   assertStringIncludes(picker({ editing: true }), "Continue");
 });
 
+Deno.test("managing accounts leads to each one's connected apps", () => {
+  const accounts = [...saved, account("me.example", "https://pds.me.example")];
+  const html = picker({ accounts, editing: true });
+  const links: string[] = html.match(/<a class="apps"[^]*?<\/a>/g) ?? [];
+  // The second host is one nobody has checked, so there's nowhere to send them.
+  assertEquals(links.length, 1);
+  assertStringIncludes(links[0], 'href="https://bsky.social/account"');
+  // Following it mustn't lose the login they're in the middle of.
+  assertStringIncludes(links[0], 'target="_blank" rel="noopener noreferrer"');
+  assertStringIncludes(links[0], "for example.com at Bluesky, in a new tab");
+  assertEquals(picker({ accounts }).includes("Connected Apps"), false);
+});
+
 Deno.test("new accounts can be made at open hosts first", () => {
   const host = (name: string, signupStatus: "open" | "invite_required") => ({
     name,

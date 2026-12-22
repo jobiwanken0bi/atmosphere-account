@@ -1,4 +1,5 @@
 import { type AccountHost, type AccountHostLookup } from "./account-hosts.ts";
+import { checkedAccountPage } from "./host-account-pages.ts";
 import { hostCatalogEntry } from "./host-catalog.ts";
 import { isPrivateNetworkHostname } from "./security.ts";
 
@@ -72,15 +73,20 @@ export function hostWebsiteUrl(
 }
 
 /**
- * Where people change their password, devices and app access, if their host has
- * told us. About half the hosts have nothing at the usual address, so we don't
- * guess here.
+ * Where people change their password, devices and app access: the page their
+ * host gave us, or the one we found there ourselves.
  */
 export function hostAccountSettingsUrl(
-  host: Pick<AccountHost, "accountManagementUrl" | "dashboardUrl"> | null,
+  host:
+    | (
+      & Pick<AccountHost, "host">
+      & Partial<Pick<AccountHost, "accountManagementUrl" | "dashboardUrl">>
+    )
+    | null,
 ): string | null {
   return safePublicHostUrl(host?.accountManagementUrl) ??
-    safePublicHostUrl(host?.dashboardUrl);
+    safePublicHostUrl(host?.dashboardUrl) ??
+    (host && checkedAccountPage(host.host));
 }
 
 /**

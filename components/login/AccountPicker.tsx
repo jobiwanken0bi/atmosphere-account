@@ -328,6 +328,37 @@ export function createAccountPath(path: string): string {
   })}`;
 }
 
+/** Each account's host is what lets apps in, so only it can put them out. It
+ * opens beside this login, which would otherwise be lost. */
+function ConnectedApps({ account }: { account: RememberedAccount }) {
+  const host = savedHost(account.pdsUrl);
+  if (!host?.accountPage) return null;
+  return (
+    <a
+      class="apps"
+      href={host.accountPage}
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      Manage Connected Apps
+      <span class="sr">
+        {` for ${account.handle} at ${host.name}, in a new tab`}
+      </span>
+      <svg
+        viewBox="0 0 16 16"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <path d="m5 11 6-6M6 5h5v5" />
+      </svg>
+    </a>
+  );
+}
+
 /** Taking accounts off this browser. */
 function SavedAccounts({ app, accounts, cancelHref, path }: PickerView) {
   return (
@@ -338,8 +369,8 @@ function SavedAccounts({ app, accounts, cancelHref, path }: PickerView) {
     >
       <AppHeader app={app} title="Manage Accounts">
         <p class="to">
-          Removing an account only takes it off this browser. It doesn’t close
-          it or log you out anywhere.
+          Removing an account only takes it off this browser. Apps keep their
+          access until you remove them at the account’s host.
         </p>
       </AppHeader>
       <ul class="list">
@@ -357,6 +388,7 @@ function SavedAccounts({ app, accounts, cancelHref, path }: PickerView) {
                 Remove
               </button>
             </form>
+            <ConnectedApps account={account} />
           </li>
         ))}
       </ul>

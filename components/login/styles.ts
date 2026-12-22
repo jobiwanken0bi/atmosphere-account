@@ -227,6 +227,22 @@ form.row { cursor: default; }
 .who strong { display: block; font-weight: 600; line-height: 1.3; }
 .who span { display: block; color: var(--soft); font-size: 13px; }
 .go { flex: none; width: 16px; height: 16px; color: var(--edge); }
+/* Lines up with the name above it. */
+.apps {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  margin-top: -8px;
+  padding: 0 14px 6px 66px;
+  border-radius: 0 0 13px 13px;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.apps svg { flex: none; width: 14px; height: 14px; color: var(--soft); }
+.apps:focus-visible { outline-offset: -2px; }
 
 details > summary { list-style: none; }
 details > summary::-webkit-details-marker { display: none; }
@@ -383,6 +399,7 @@ details > .list { margin-top: 0; border: 0; border-radius: 0; }
 }
 
 @media (hover: hover) {
+  .apps:hover { text-decoration: underline; text-underline-offset: 3px; }
   .text:hover, a.row:hover, summary.row:hover, .small:hover { background: var(--wash); color: var(--ink); }
   a.row:hover { --under: var(--wash); }
   .main:hover { background: var(--button-over); }

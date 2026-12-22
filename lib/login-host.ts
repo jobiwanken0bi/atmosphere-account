@@ -5,7 +5,11 @@
  * picture from a host, or from an address one supplied: each is a file of ours,
  * or the icon we list for the one app a host is for.
  */
-import { knownAccountHostForPicker } from "./account-hosts.ts";
+import {
+  accountHostKeyForEndpoint,
+  knownAccountHostForPicker,
+} from "./account-hosts.ts";
+import { checkedAccountPage } from "./host-account-pages.ts";
 import { hostApps, hostCatalogEntry } from "./host-catalog.ts";
 import { bundledHostMark } from "./host-marks.ts";
 import type { AuthServerMetadata } from "./identity.ts";
@@ -17,6 +21,11 @@ const BLUESKY = { host: "bsky.network", mark: "bluesky.jpg" };
 export interface KnownHost {
   name: string;
   picture: string | null;
+}
+
+export interface SavedHost extends KnownHost {
+  /** Where to take access away from apps, once we've checked it's there. */
+  accountPage: string | null;
 }
 
 export interface LoginHost {
@@ -58,10 +67,12 @@ export function knownHost(url?: string | null): KnownHost | null {
 
 /** A saved account's host: its name and logo, or the address of one we don't
  * know. */
-export function savedHost(url?: string | null): KnownHost | null {
+export function savedHost(url?: string | null): SavedHost | null {
   const address = plainAddress(url);
-  return knownHost(url) ??
-    (address && { name: address.hostname, picture: null });
+  return address && {
+    ...(knownHost(url) ?? { name: address.hostname, picture: null }),
+    accountPage: checkedAccountPage(accountHostKeyForEndpoint(url)),
+  };
 }
 
 /** An account's server can send its logins somewhere else, so go by that. */
