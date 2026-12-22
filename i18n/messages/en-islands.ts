@@ -28,6 +28,10 @@ export const islands = {
     signupAll: "All",
     signupOpen: "Open",
     signupInvite: "Invite Only",
+    closeMatches: (count: number, query: string): string =>
+      `${count.toLocaleString("en")} ${
+        count === 1 ? "host" : "hosts"
+      } close to “${query}”`,
     showMore: (count: number): string => `Show ${count} More…`,
   },
 

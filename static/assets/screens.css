@@ -48,6 +48,8 @@
   text-wrap: balance;
 }
 .page-sky .search {
+  /* Right under the bar, to leave a phone's keyboard as much list as it can. */
+  scroll-margin-top: -0.75rem;
   width: min(100%, 34rem);
   padding-right: 0.3rem;
   border-color: #0c3f8d;

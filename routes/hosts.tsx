@@ -26,6 +26,8 @@ import { warmPdsServerDescriptions } from "../lib/pds-server-description.ts";
 import { getMessages } from "../i18n/mod.ts";
 import Sky from "../components/Sky.tsx";
 
+/** Written out, as a plain `spellcheck={false}` never reaches the page. */
+const SPELLCHECK_OFF: object = { spellcheck: "false" };
 const PAGE_SIZE = 24;
 /** The most the directory hands over at once, in whole pages. */
 const BATCH_SIZE = PAGE_SIZE * 8;
@@ -86,7 +88,7 @@ export default define.page(async function HostsPage(ctx) {
                 value={input.query}
                 autoComplete="off"
                 autoCapitalize="none"
-                spellcheck={false}
+                {...SPELLCHECK_OFF}
                 enterKeyHint="search"
                 placeholder={copy.searchPlaceholder}
               />
@@ -97,6 +99,8 @@ export default define.page(async function HostsPage(ctx) {
           </header>
 
           <div class="page-body">
+            {/* What the list came to, read out as it changes while you type. */}
+            <p id="host-status" class="sr-only" role="status" />
             {/* static/hosts.js swaps this part, so the page stays where it is. */}
             <div id="host-results">
               {input.signupStatus !== "all" && (
@@ -140,7 +144,10 @@ export default define.page(async function HostsPage(ctx) {
                 <div class="host-count">
                   <h2 class="list-title">
                     {input.query
-                      ? copy.matches(result.total, input.query)
+                      ? (result.close ? copy.closeMatches : copy.matches)(
+                        result.total,
+                        input.query,
+                      )
                       : copy.count(result.total)}
                   </h2>
                   {input.query && (
@@ -148,29 +155,37 @@ export default define.page(async function HostsPage(ctx) {
                       {copy.clearSearch}
                     </a>
                   )}
-                  <nav class="segments segments-sm" aria-label={copy.sortLabel}>
-                    {([
-                      [DEFAULT_ACCOUNT_HOST_SORT, copy.sortRecommended],
-                      ["name", copy.sortName],
-                    ] as const).map(([value, label]) => (
-                      <a
-                        key={value}
-                        href={hostDirectoryHref({ ...input, sort: value }, 1)}
-                        aria-current={(input.sort === "name") ===
-                            (value === "name")
-                          ? "true"
-                          : undefined}
-                      >
-                        {label}
-                      </a>
-                    ))}
-                  </nav>
+                  {result.total > 1 && (
+                    <nav
+                      class="segments segments-sm"
+                      aria-label={copy.sortLabel}
+                    >
+                      {([
+                        [
+                          DEFAULT_ACCOUNT_HOST_SORT,
+                          input.query ? copy.sortBest : copy.sortRecommended,
+                        ],
+                        ["name", copy.sortName],
+                      ] as const).map(([value, label]) => (
+                        <a
+                          key={value}
+                          href={hostDirectoryHref({ ...input, sort: value }, 1)}
+                          aria-current={(input.sort === "name") ===
+                              (value === "name")
+                            ? "true"
+                            : undefined}
+                        >
+                          {label}
+                        </a>
+                      ))}
+                    </nav>
+                  )}
                 </div>
               )}
 
               {result.hosts.length === 0
                 ? (
-                  <div class="empty" role={loadFailed ? "alert" : "status"}>
+                  <div class="empty" role={loadFailed ? "alert" : undefined}>
                     <p>
                       {loadFailed
                         ? copy.loadError

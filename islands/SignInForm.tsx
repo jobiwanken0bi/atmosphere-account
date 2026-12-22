@@ -13,8 +13,15 @@ import { breakAtDots } from "../components/break-at-dots.tsx";
 import HostPicture from "../components/hosts/HostPicture.tsx";
 import AccountEntryDisclosure from "../components/AccountEntryDisclosure.tsx";
 import { useIslandT } from "../i18n/island.ts";
-import { useId, useLayoutEffect, useRef, useState } from "preact/hooks";
+import {
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "preact/hooks";
 import type { CreateAccountHostOption } from "../lib/create-account-hosts.ts";
+import { type HostSearchText, searchHosts } from "../lib/host-search.ts";
 import type { OAuthCapability } from "../lib/oauth-scopes.ts";
 import {
   isAccountCreationAction,
@@ -545,14 +552,16 @@ function CreateAccountHostChooser(
     history.replaceState({ ...history.state, hostList }, "");
   }
 
-  const needle = query.trim().toLowerCase();
-  // A cached response from an older appview can include external-only links.
-  const hosts = allHosts.filter((host) =>
-    host.oauthAccountCreation === true &&
-    (signupFilter === "all" || host.signupStatus === signupFilter) &&
-    (!needle || [host.name, host.host, host.description, host.location ?? ""]
-      .some((value) => value.toLowerCase().includes(needle)))
-  );
+  const { hosts, close } = useMemo(() =>
+    searchHosts(
+      // A cached response from an older appview can include external-only links.
+      allHosts.filter((host) =>
+        host.oauthAccountCreation === true &&
+        (signupFilter === "all" || host.signupStatus === signupFilter)
+      ),
+      query,
+      createAccountSearchText,
+    ), [allHosts, signupFilter, query]);
   const left = hosts.length - shown;
 
   async function loadHosts() {
@@ -646,6 +655,8 @@ function CreateAccountHostChooser(
             ? "Loading hosts…"
             : error
             ? "The host list is temporarily unavailable."
+            : close
+            ? directory.closeMatches(hosts.length, query.trim())
             : t.directCount(hosts.length)}
         </span>
         {directoryLink && <a href="/hosts">{t.viewAll}</a>}
@@ -789,6 +800,18 @@ function CreateAccountHostChooser(
       )}
     </div>
   );
+}
+
+function createAccountSearchText(
+  host: CreateAccountHostOption,
+): HostSearchText {
+  return {
+    name: host.name,
+    domains: [host.host],
+    description: host.description,
+    places: [host.location],
+    inviteOnly: host.signupStatus === "invite_required",
+  };
 }
 
 function SignupHostPicture(
