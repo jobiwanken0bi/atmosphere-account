@@ -163,14 +163,12 @@ export default function SignInForm(
             Choose a host to store your account and keep it online.
           </span>{" "}
           <span>
-            You’ll sign up on its site, then come back{" "}
-            {loginSelectionContinuation
-              ? (
-                <>
-                  to <bdi>{returnAppName ?? "the app"}</bdi>
-                </>
-              )
-              : "here"}.
+            We’ll take you to its site to sign up, then bring you right back
+            {loginSelectionContinuation && (
+              <>
+                {" "}to <bdi>{returnAppName ?? "the app"}</bdi>
+              </>
+            )}.
           </span>
         </p>
         <CreateAccountHostChooser
