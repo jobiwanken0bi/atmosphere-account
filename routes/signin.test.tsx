@@ -379,7 +379,10 @@ Deno.test("create mode does not reuse or auto-continue the signed-in account", (
   assertEquals(html.includes("One account, every app"), false);
   assertStringIncludes(html, 'data-initial-mode="create"');
   assertStringIncludes(html, 'data-signin-page-copy="true"');
-  assertStringIncludes(html, "Choose a host to look after your account.");
+  assertStringIncludes(
+    html,
+    "Choose a host to store your account and keep it online.",
+  );
   assertEquals(html.includes("Currently Signed In"), false);
   assertEquals(html.includes("Choose where your account will live"), false);
   assertEquals(html.includes("New account"), false);
