@@ -542,6 +542,12 @@
   height: 1.24rem;
   filter: drop-shadow(0 1px #fff);
 }
+.product-bsky svg {
+  color: #0786ff;
+  width: 1.42rem;
+  height: 1.26rem;
+  filter: drop-shadow(0 1px #fff);
+}
 @media (max-width: 720px) {
   .product-actions {
     grid-column: 1 / -1;
@@ -552,7 +558,7 @@
     padding-inline: 0.7rem;
   }
 }
-@media (max-width: 380px) {
+@media (max-width: 400px) {
   .product-actions {
     gap: 0.45rem;
   }
@@ -560,6 +566,22 @@
     padding-inline: 0.45rem;
     font-size: 0.9rem;
     gap: 0.28rem;
+  }
+}
+.product-actions > .gel.product-bsky {
+  flex: none;
+  width: 2.875rem;
+  padding-inline: 0;
+}
+/* The globe says enough when there's no room for the word. */
+@media (max-width: 359px) {
+  .product-actions:has(.product-bsky) > .gel.product-website {
+    flex: none;
+    width: 2.875rem;
+    padding-inline: 0;
+  }
+  .product-actions:has(.product-bsky) > .product-website > span {
+    display: none;
   }
 }
 /* The app this host was made for: open it, or read about it first. */

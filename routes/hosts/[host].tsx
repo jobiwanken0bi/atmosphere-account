@@ -4,6 +4,7 @@ import Footer from "../../components/Footer.tsx";
 import Sky from "../../components/Sky.tsx";
 import { WindowBack, WindowBar } from "../../components/SkyFrame.tsx";
 import HostMark from "../../components/hosts/HostMark.tsx";
+import BskyIcon from "../../components/icons/BskyIcon.tsx";
 import WebsiteIcon from "../../components/icons/WebsiteIcon.tsx";
 import { breakAtDots } from "../../components/break-at-dots.tsx";
 import ContextualSignInLink from "../../islands/ContextualSignInLink.tsx";
@@ -322,12 +323,7 @@ function HostDetails(
     ["Terms", pds?.termsOfServiceUrl],
     ["Privacy", pds?.privacyPolicyUrl],
   ].filter((link): link is [string, string] => Boolean(link[1]));
-  if (host.profileHandle && host.bskyProfileVisible) {
-    links.push([
-      `@${host.profileHandle}`,
-      `https://bsky.app/profile/${encodeURIComponent(host.profileHandle)}`,
-    ]);
-  }
+  const bskyHandle = host.bskyProfileVisible ? host.profileHandle : null;
   return (
     <div class="screen-body">
       {managed && (
@@ -356,7 +352,7 @@ function HostDetails(
             <p class="product-count">{copy.temporarilyUnavailable}</p>
           )}
         </div>
-        {(signupHref || website) && (
+        {(signupHref || website || bskyHandle) && (
           <div class="product-actions">
             {signupHref && (
               <a
@@ -392,7 +388,21 @@ function HostDetails(
                 title={linkHost(website)}
               >
                 <WebsiteIcon />
-                Website
+                <span>Website</span>
+              </a>
+            )}
+            {bskyHandle && (
+              <a
+                class="gel gel-silver product-bsky"
+                href={`https://bsky.app/profile/${
+                  encodeURIComponent(bskyHandle)
+                }`}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={`@${bskyHandle} on Bluesky (opens in a new tab)`}
+                title={`@${bskyHandle} on Bluesky`}
+              >
+                <BskyIcon />
               </a>
             )}
           </div>
@@ -483,7 +493,7 @@ function HostDetails(
                 <a class="cell cell-out" href={href} rel="noopener noreferrer">
                   <span class="cell-main">{label}</span>
                   <span class="cell-value link-host">
-                    {label.startsWith("@") ? "Bluesky" : linkHost(href)}
+                    {linkHost(href)}
                   </span>
                 </a>
               </li>

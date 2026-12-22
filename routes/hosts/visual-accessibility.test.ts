@@ -71,6 +71,21 @@ Deno.test("a host's app opens with a button, and ATStore is a link below it", as
   );
 });
 
+Deno.test("a host's Bluesky button says whose profile it opens", async () => {
+  const source = await Deno.readTextFile(
+    new URL("./[host].tsx", import.meta.url),
+  );
+  const button = source.indexOf("product-bsky");
+  // After the two buttons people came for.
+  assert(button > source.indexOf("Visit Website"));
+  assertStringIncludes(
+    source,
+    "aria-label={`@${bskyHandle} on Bluesky (opens in a new tab)`}",
+  );
+  // Hosts can choose not to show it.
+  assertStringIncludes(source, "host.bskyProfileVisible ?");
+});
+
 Deno.test("host management labels every control and keeps its sections in order", async () => {
   const [manageSource, profileSaveSource] = await Promise.all([
     Deno.readTextFile(new URL("./[host]/manage.tsx", import.meta.url)),
