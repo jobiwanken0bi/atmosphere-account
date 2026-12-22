@@ -1,5 +1,6 @@
 import { define } from "../utils.ts";
 import { asset } from "fresh/runtime";
+import { EARLY_LOADING } from "../lib/early-loading.ts";
 import { IS_STAGING, siteOrigin } from "../lib/env.ts";
 import { previewId, staticPreview } from "../lib/social-previews.ts";
 import { SKY_PHOTO } from "../components/Sky.tsx";
@@ -195,6 +196,13 @@ export default define.page(function App(ctx) {
         <I18nProvider locale={locale}>
           <Component />
         </I18nProvider>
+        {!isStandaloneLoginPicker && (
+          <script
+            type="speculationrules"
+            // deno-lint-ignore react-no-danger
+            dangerouslySetInnerHTML={{ __html: EARLY_LOADING }}
+          />
+        )}
         <script type="module" src={asset("/page-skeleton.js")} />
         <script
           id="submit-once-runtime"

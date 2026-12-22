@@ -1,5 +1,8 @@
-import { assertThrows } from "jsr:@std/assert@1";
-import { verifyCompiledReleasePayload } from "./verify-compiled-release.ts";
+import { assertEquals, assertThrows } from "jsr:@std/assert@1";
+import {
+  verifyCompiledReleasePayload,
+  verifyOneAssetVersion,
+} from "./verify-compiled-release.ts";
 
 const DIGEST = `web-source-v1:sha256:${"ab".repeat(32)}`;
 
@@ -73,4 +76,15 @@ Deno.test("compiled release verification requires the native Deno build ID", () 
     Error,
     "immutable Deno build ID",
   );
+});
+
+Deno.test("a compiled page must name one version for all of its files", () => {
+  const page = (...versions: string[]) =>
+    versions.map((version, i) =>
+      `<link href="/${i}.css?__frsh_c=${version}"><style>a{b:url('/${i}.avif?__frsh_c=${version}')}</style>`
+    ).join("");
+  assertEquals(verifyOneAssetVersion(page("abc", "abc")), "abc");
+  for (const html of [page("abc", "def"), page(""), "<p>No files</p>"]) {
+    assertThrows(() => verifyOneAssetVersion(html), Error, "one asset version");
+  }
 });

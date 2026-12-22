@@ -57,6 +57,19 @@ export async function buildReleaseProvenance(
   };
 }
 
+/**
+ * The version Fresh adds to the address of every script, style and picture, so
+ * browsers can keep them for a year. Fresh takes it from the Git commit, and
+ * the Railway image has none. Fresh then makes up a random one twice, and what
+ * was named with the first is downloaded again on every page. The digest covers
+ * every file we ship, so this changes only when one of them does.
+ */
+export function assetVersion(artifactDigest: string): string {
+  const version = /:([0-9a-f]{64})$/.exec(artifactDigest)?.[1];
+  if (!version) throw new Error("the web source digest has no SHA-256 in it");
+  return version.slice(0, 12);
+}
+
 function firstBuildEnv(
   env: (key: string) => string | undefined,
   keys: string[],

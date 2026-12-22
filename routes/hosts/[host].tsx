@@ -42,9 +42,9 @@ import {
   signupFriendlyLabel,
 } from "../../lib/host-friendly.ts";
 import {
-  fetchPdsServerDescription,
   type PdsServerDescription,
   pdsServerDescriptionForAccountHost,
+  pdsServerDescriptionForPage,
 } from "../../lib/pds-server-description.ts";
 import { trustedRequestOrigin } from "../../lib/atmosphere-origins.ts";
 import { hostHasCurrentConformance } from "../../lib/host-conformance.ts";
@@ -82,12 +82,7 @@ export const handler = define.handlers({
       : new URL(ctx.url.pathname, publicOrigin).href;
     if (hostPageMeta) ctx.state.pageMeta = hostPageMeta;
     const [pdsDescription, signup] = await Promise.all([
-      host?.serviceEndpoint
-        ? fetchPdsServerDescription(host.serviceEndpoint).catch((err) => {
-          console.warn("[host] PDS describeServer failed:", err);
-          return null;
-        })
-        : null,
+      pdsServerDescriptionForPage(host?.serviceEndpoint),
       host
         ? createAccountOptionForHost(host.host).catch((err) => {
           console.warn("[host] sign-up lookup failed:", err);

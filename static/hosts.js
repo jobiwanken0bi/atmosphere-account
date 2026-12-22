@@ -6,6 +6,51 @@ const address = (url) => url.pathname + url.search;
 let shown = address(globalThis.location);
 let turn = 0;
 
+// Lists we've fetched lately. Going back to one doesn't wait, and neither does
+// a list we asked for as soon as a finger or a pointer reached its link.
+const lists = new Map();
+const freshFor = 60_000;
+
+function list(url) {
+  const key = address(url);
+  const kept = lists.get(key);
+  if (kept && performance.now() - kept.at < freshFor) return kept.html;
+  const html = fetch(url, { headers: { accept: "text/html" } })
+    .then((response) => {
+      if (!response.ok) throw new Error(`Hosts returned ${response.status}`);
+      return response.text();
+    });
+  html.catch(() => {
+    if (lists.get(key)?.html === html) lists.delete(key);
+  });
+  lists.delete(key);
+  lists.set(key, { html, at: performance.now() });
+  if (lists.size > 12) lists.delete(lists.keys().next().value);
+  return html;
+}
+
+function listLink(target) {
+  const link = target.closest?.("a");
+  return link?.pathname === "/hosts" && link.origin === location.origin
+    ? link
+    : null;
+}
+
+/** Where a link leads, without the spot to scroll to when scripts are off. */
+function destination(link) {
+  const url = new URL(link.href);
+  url.hash = "";
+  return url;
+}
+
+/** Move the thumb now. The list it stands for follows. */
+function choose(link) {
+  const nav = link.closest("nav");
+  if (!nav) return;
+  nav.querySelector("[aria-current]")?.removeAttribute("aria-current");
+  link.setAttribute("aria-current", "true");
+}
+
 async function change(url, link) {
   const mine = ++turn;
   const more = link?.rel === "next";
@@ -15,22 +60,17 @@ async function change(url, link) {
     if (more) link.firstChild.textContent = link.dataset.loading;
   }, 150);
   try {
-    const response = await fetch(url, { headers: { accept: "text/html" } });
-    if (!response.ok) throw new Error(`Hosts returned ${response.status}`);
-    const page = new DOMParser().parseFromString(
-      await response.text(),
-      "text/html",
-    );
+    const page = new DOMParser().parseFromString(await list(url), "text/html");
     const next = page.getElementById("host-results");
     if (!next) throw new Error("No host list on that page");
     if (mine !== turn) return;
 
     if (more) {
       // The longer list starts with what's already here. Only add the rest.
-      const list = results.querySelector(".host-list");
+      const rows = results.querySelector(".host-list");
       const added = [...next.querySelectorAll(".host-row")]
-        .slice(list.children.length);
-      list.append(...added);
+        .slice(rows.children.length);
+      rows.append(...added);
       results.querySelector(".host-more").replaceWith(
         ...next.querySelectorAll(".host-more"),
       );
@@ -55,21 +95,28 @@ async function change(url, link) {
 }
 
 if (results && form) {
+  const early = (event) => {
+    const link = listLink(event.target);
+    if (!link || navigator.connection?.saveData) return;
+    // If this fails, the click asks again.
+    list(destination(link)).catch(() => {});
+  };
+  results.addEventListener("pointerdown", early);
+  results.addEventListener("pointerover", (event) => {
+    if (event.pointerType === "mouse") early(event);
+  });
+
   results.addEventListener("click", (event) => {
     if (
       event.button || event.metaKey || event.ctrlKey || event.shiftKey ||
       event.altKey
     ) return;
-    const link = event.target.closest("a");
-    if (
-      !link || link.pathname !== "/hosts" || link.origin !== location.origin
-    ) {
-      return;
-    }
+    const link = listLink(event.target);
+    if (!link) return;
     event.preventDefault();
     if (results.hasAttribute("aria-busy") && link.rel === "next") return;
-    const url = new URL(link.href);
-    url.hash = "";
+    const url = destination(link);
+    choose(link);
     // More of the same list isn't somewhere new to go back from.
     if (link.rel === "next") history.replaceState(null, "", url);
     else history.pushState(null, "", url);

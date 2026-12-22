@@ -130,6 +130,16 @@ function makeRenderer(canvas, images, field, base) {
     powerPreference: "low-power",
   });
   if (!gl) return null;
+  // Without a graphics chip the processor draws every frame, and scrolling has
+  // to wait for it. The poster looks just as good standing still.
+  const named = gl.getExtension("WEBGL_debug_renderer_info");
+  const chip = String(
+    gl.getParameter(named ? named.UNMASKED_RENDERER_WEBGL : gl.RENDERER),
+  );
+  if (/swiftshader|llvmpipe|softpipe|software|basic render/i.test(chip)) {
+    gl.getExtension("WEBGL_lose_context")?.loseContext();
+    return null;
+  }
 
   function program(vertex, fragment) {
     const output = gl.createProgram();

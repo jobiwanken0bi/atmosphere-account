@@ -228,6 +228,127 @@ export async function fetchPdsServerDescription(
   return value;
 }
 
+// A page can show yesterday's terms link. It shouldn't wait for today's.
+const PAGE_REFRESH_MS = DESCRIBE_SERVER_CACHE_TTL_MS;
+const PAGE_KEEP_MS = 24 * 60 * 60 * 1000;
+const PAGE_WAIT_MS = 1000;
+const WARM_AT_ONCE = 4;
+
+interface PageDescription {
+  value: PdsServerDescription | null;
+  refreshAt: number;
+  expiresAt: number;
+}
+
+const pages = new Map<string, PageDescription>();
+const lookups = new Map<string, Promise<PdsServerDescription | null>>();
+
+interface PageDescriptionOptions {
+  fetchImpl?: typeof fetch;
+  /** How long a page waits for a server nobody has asked before. */
+  waitMs?: number;
+  at?: number;
+}
+
+function endpointOrigin(serviceEndpoint: string): string | null {
+  try {
+    return new URL(normalizeServiceEndpoint(serviceEndpoint)).origin;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * What a server says about itself, for showing on a page. Someone else's server
+ * can take a second to answer or never do it, so a page shows the last answer
+ * straight away, even if that was none, and asks again behind the scenes.
+ * Anything that decides who runs a host must ask for itself, with
+ * `fetchPdsServerDescription`.
+ */
+export async function pdsServerDescriptionForPage(
+  serviceEndpoint: string | null | undefined,
+  options: PageDescriptionOptions = {},
+): Promise<PdsServerDescription | null> {
+  const origin = serviceEndpoint?.trim()
+    ? endpointOrigin(serviceEndpoint)
+    : null;
+  if (!origin) return null;
+  const at = options.at ?? now();
+  const held = pages.get(origin);
+  if (held && at < held.refreshAt) return held.value;
+  const lookup = refreshPageDescription(origin, at, options.fetchImpl);
+  if (held && at < held.expiresAt) return held.value;
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const patience = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), options.waitMs ?? PAGE_WAIT_MS);
+  });
+  try {
+    return await Promise.race([lookup, patience]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Ask these servers now, a few at a time, so their pages won't have to. Each is
+ * asked once a day at most, however often the list is opened. */
+export async function warmPdsServerDescriptions(
+  serviceEndpoints: readonly (string | null | undefined)[],
+  options: PageDescriptionOptions = {},
+): Promise<void> {
+  const at = options.at ?? now();
+  const origins = [
+    ...new Set(
+      serviceEndpoints.map((endpoint) =>
+        endpoint?.trim() ? endpointOrigin(endpoint) : null
+      ),
+    ),
+  ].filter((origin) => {
+    if (!origin) return false;
+    const held = pages.get(origin);
+    return !held || at >= held.expiresAt;
+  }) as string[];
+  await Promise.all(
+    Array.from({ length: WARM_AT_ONCE }, async () => {
+      for (let next = origins.shift(); next; next = origins.shift()) {
+        await refreshPageDescription(next, at, options.fetchImpl);
+      }
+    }),
+  );
+}
+
+function refreshPageDescription(
+  origin: string,
+  at: number,
+  fetchImpl?: typeof fetch,
+): Promise<PdsServerDescription | null> {
+  const pending = lookups.get(origin);
+  if (pending) return pending;
+  const lookup = fetchPdsServerDescription(origin, { fetchImpl, checkedAt: at })
+    .catch(() => null)
+    .then((found) => {
+      // One missed answer doesn't erase what the server told us before.
+      const held = pages.get(origin);
+      const value = found ??
+        (held && at < held.expiresAt ? held.value : null);
+      pages.delete(origin);
+      while (pages.size >= MAX_DESCRIBE_SERVER_CACHE_ENTRIES) {
+        const oldest = pages.keys().next().value as string | undefined;
+        if (!oldest) break;
+        pages.delete(oldest);
+      }
+      pages.set(origin, {
+        value,
+        refreshAt: at + PAGE_REFRESH_MS,
+        expiresAt: found || !held?.value ? at + PAGE_KEEP_MS : held.expiresAt,
+      });
+      return value;
+    })
+    .finally(() => lookups.delete(origin));
+  lookups.set(origin, lookup);
+  return lookup;
+}
+
 function isJsonMediaType(value: string | null): boolean {
   const mediaType = (value ?? "").split(";", 1)[0].trim().toLowerCase();
   return mediaType === "application/json" || mediaType.endsWith("+json");

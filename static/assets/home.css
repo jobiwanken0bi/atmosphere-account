@@ -1,9 +1,14 @@
 /* The photo fades through its alpha channel into one background that runs
-   behind every card and the footer. Keep the background on their parent. */
+   behind every card and the footer. Keep the background on their parent.
+   Each soft wash is only as big as the part of it you can see: painting the
+   empty rest, on a page this tall, held up scrolling. The ones that meet an
+   edge run a little past it, so rounding can't leave a line there. */
 .home-sky {
   background:
-    radial-gradient(ellipse 74% 33% at 4% 42%, #ffffff70, transparent),
-    radial-gradient(ellipse 75% 35% at 94% 63%, #c9edff8a, transparent),
+    radial-gradient(ellipse 94.87% 50% at 5.13% 50%, #ffffff70, transparent) 0
+    26.47% / 78% 66% no-repeat,
+    radial-gradient(ellipse 92.59% 50% at 92.59% 50%, #c9edff8a, transparent)
+    right -2px top 93.33% / 81% 70% no-repeat,
     linear-gradient(#cde9ff, #e5f3ff 22%, #d9edff 58%, #edf7ff);
 }
 .landing {
@@ -2796,8 +2801,16 @@
 }
 .providers .window-pane {
   background:
-    radial-gradient(ellipse at 5% 65%, #9fd8ff75, transparent 60%),
-    radial-gradient(ellipse at 92% 72%, #a1eee356, transparent 55%),
+    radial-gradient(
+      ellipse 94.16% 61.18% at 5.84% 61.18%,
+      #9fd8ff75,
+      transparent
+    ) left 0 bottom -2px / 85.61% 90.15% no-repeat,
+    radial-gradient(
+    ellipse 89.95% 66.67% at 89.95% 66.67%,
+    #a1eee356,
+    transparent
+  ) right -2px bottom -2px / 79.56% 84% no-repeat,
     linear-gradient(135deg, #eef1ff, #eff9ff);
 }
 .providers .container {

@@ -1,5 +1,8 @@
-import { assertEquals } from "jsr:@std/assert@1";
-import { buildReleaseProvenance } from "./build-release-provenance.ts";
+import { assertEquals, assertThrows } from "jsr:@std/assert@1";
+import {
+  assetVersion,
+  buildReleaseProvenance,
+} from "./build-release-provenance.ts";
 
 const SHA = "abcdef1234567890abcdef1234567890abcdef12";
 const DIGEST = `web-source-v1:sha256:${"d".repeat(64)}`;
@@ -124,4 +127,10 @@ Deno.test("compiled builds execute the provenance config without rebundling it",
   assertEquals(task.includes("build --configLoader native"), true);
   const viteConfig = await Deno.readTextFile("vite.config.ts");
   assertEquals(viteConfig.includes("__ATMOSPHERE_ARTIFACT_DIGEST__"), true);
+});
+
+Deno.test("files are versioned by what's in them, not by the build", () => {
+  assertEquals(assetVersion(DIGEST), "d".repeat(12));
+  assertThrows(() => assetVersion("web-source-v1:sha256:abc"));
+  assertThrows(() => assetVersion(""));
 });

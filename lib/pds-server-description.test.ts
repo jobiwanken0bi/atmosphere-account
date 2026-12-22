@@ -2,6 +2,8 @@ import {
   fetchPdsServerDescription,
   parsePdsServerDescription,
   pdsServerDescriptionForAccountHost,
+  pdsServerDescriptionForPage,
+  warmPdsServerDescriptions,
 } from "./pds-server-description.ts";
 import { assertRejects } from "jsr:@std/assert@1";
 
@@ -225,4 +227,95 @@ Deno.test("fetchPdsServerDescription refuses redirects, non-JSON, and oversized 
     );
     assertEquals(result, null);
   }
+});
+
+const MINUTE = 60_000;
+
+/** A server whose answers the test controls. */
+function pretendServer(answer: () => Promise<unknown> | unknown) {
+  const asked: string[] = [];
+  const fetchImpl = (async (input: URL | Request | string) => {
+    asked.push(new URL(String(input)).host);
+    const value = await answer();
+    return value === null
+      ? new Response("down", { status: 503 })
+      : Response.json(value);
+  }) as typeof fetch;
+  return { asked, fetchImpl };
+}
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+Deno.test("a page shows the last answer at once and refreshes it behind the scenes", async () => {
+  let did = "did:web:before.example";
+  const { asked, fetchImpl } = pretendServer(() => ({ did }));
+  const page = (at: number) =>
+    pdsServerDescriptionForPage("https://refresh.example", { fetchImpl, at });
+
+  assertEquals((await page(0))?.did, "did:web:before.example");
+  did = "did:web:after.example";
+  assertEquals((await page(5 * MINUTE))?.did, "did:web:before.example");
+  assertEquals(asked.length, 1);
+
+  assertEquals((await page(11 * MINUTE))?.did, "did:web:before.example");
+  await settle();
+  assertEquals(asked.length, 2);
+  assertEquals((await page(12 * MINUTE))?.did, "did:web:after.example");
+});
+
+Deno.test("a page keeps the last answer for a day while a server is down", async () => {
+  let up = true;
+  const { fetchImpl } = pretendServer(() =>
+    up ? { did: "did:web:down.example" } : null
+  );
+  const page = (at: number) =>
+    pdsServerDescriptionForPage("https://down.example", { fetchImpl, at });
+
+  await page(0);
+  up = false;
+  for (const at of [11, 22, 23 * 60]) {
+    assertEquals((await page(at * MINUTE))?.did, "did:web:down.example");
+    await settle();
+  }
+  await page(25 * 60 * MINUTE);
+  await settle();
+  assertEquals(await page(25 * 60 * MINUTE + 1), null);
+});
+
+Deno.test("a page doesn't wait long for a server that never answers", async () => {
+  let answer = (_: unknown) => {};
+  const { asked, fetchImpl } = pretendServer(() =>
+    new Promise((resolve) => answer = resolve)
+  );
+  const page = (at: number) =>
+    pdsServerDescriptionForPage("https://slow.example", {
+      fetchImpl,
+      at,
+      waitMs: 5,
+    });
+
+  assertEquals(await page(0), null);
+  // The same question is still out there, so nobody asks it twice.
+  assertEquals(await page(1), null);
+  assertEquals(asked.length, 1);
+  answer({ did: "did:web:slow.example" });
+  await settle();
+  await settle();
+  assertEquals((await page(2))?.did, "did:web:slow.example");
+});
+
+Deno.test("opening the list asks each server once a day at most", async () => {
+  const { asked, fetchImpl } = pretendServer(() => ({}));
+  const servers = [
+    "https://warm-one.example",
+    "https://warm-one.example/",
+    "https://warm-two.example",
+    null,
+    "not an address",
+  ];
+  await warmPdsServerDescriptions(servers, { fetchImpl, at: 0 });
+  await warmPdsServerDescriptions(servers, { fetchImpl, at: 30 * MINUTE });
+  assertEquals(asked, ["warm-one.example", "warm-two.example"]);
+  await warmPdsServerDescriptions(servers, { fetchImpl, at: 25 * 60 * MINUTE });
+  assertEquals(asked.length, 4);
 });
