@@ -143,7 +143,7 @@ export function authActionCopy(
       };
     }
     case "host_manage": {
-      const name = targetName || "this account host";
+      const name = targetName || "your account host";
       return {
         eyebrow: "Host management",
         title: "Choose the host’s account",

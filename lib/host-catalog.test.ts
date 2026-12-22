@@ -25,7 +25,7 @@ Deno.test("every catalog host is a plain lowercase domain with usable details", 
   }
 });
 
-Deno.test("every app a host lists opens its own page in ATStore", () => {
+Deno.test("every app a host lists opens itself, and its own page in ATStore", () => {
   for (const host of Object.keys(HOST_CATALOG)) {
     for (const app of hostApps(host)) {
       assert(app.name, `${host} ${app.slug}`);
@@ -33,6 +33,8 @@ Deno.test("every app a host lists opens its own page in ATStore", () => {
         app.url,
         `https://atstore.fyi/products/${encodeURIComponent(app.slug)}`,
       );
+      assertEquals(new URL(app.site).protocol, "https:", app.slug);
+      assert(!app.site.includes("atstore.fyi"), `${app.slug} opens ATStore`);
       if (app.iconUrl) {
         assert(app.iconUrl.startsWith("https://cdn.bsky.app/img/"), host);
       }

@@ -718,7 +718,6 @@ function CreateAccountHostChooser(
               host.signupStatus === "invite_required"
                 ? directory.signupInvite
                 : directory.signupOpen,
-              host.location,
             ].filter(Boolean).join(", ");
             return (
               <div
@@ -808,7 +807,12 @@ function SignupHostPicture(
   );
 }
 
-function SignupHostFacts({ host }: { host: CreateAccountHostOption }) {
+function SignupHostFacts(
+  { host, location }: {
+    host: CreateAccountHostOption;
+    location?: string | null;
+  },
+) {
   const t = useIslandT().hostsDirectory;
   const status = host.signupStatus === "invite_required"
     ? t.signupInvite
@@ -818,9 +822,7 @@ function SignupHostFacts({ host }: { host: CreateAccountHostOption }) {
       <span class="light" title={status} data-signup={host.signupStatus}>
         {status}
       </span>
-      {host.location && (
-        <span class="pin" title={host.location}>{host.location}</span>
-      )}
+      {location && <span class="pin">{location}</span>}
     </span>
   );
 }
@@ -901,7 +903,7 @@ function HostPreview({ host, href, newTab, onClose }: {
             </div>
           </div>
           <p id={bio}>{host.description}</p>
-          <SignupHostFacts host={host} />
+          <SignupHostFacts host={host} location={host.location} />
           <a
             class="gel gel-block"
             href={href}
