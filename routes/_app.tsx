@@ -167,7 +167,10 @@ export default define.page(function App(ctx) {
         <meta name="twitter:image:alt" content={pageOgImageAlt} />
         <link rel="icon" href={asset("/favicon.ico")} sizes="any" />
         <link rel="icon" type="image/svg+xml" href={asset("/union.svg")} />
-        <link rel="apple-touch-icon" href={asset("/union.svg")} />
+        <link
+          rel="apple-touch-icon"
+          href={asset("/assets/apple-touch-icon.png")}
+        />
         <link
           rel="preload"
           as="font"

@@ -57,7 +57,7 @@ Deno.test("host page metadata uses the generated card and agreed preview text", 
   }
   if (
     meta.imageUrl !==
-      "https://atmosphereaccount.com/api/og/host/pds.example.social?v=3"
+      "https://atmosphereaccount.com/api/og/host/pds.example.social?v=4"
   ) {
     throw new Error(`Unexpected image URL: ${meta.imageUrl}`);
   }
