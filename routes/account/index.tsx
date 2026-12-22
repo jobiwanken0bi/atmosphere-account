@@ -261,7 +261,7 @@ function ManagedHostRow(
           ? claimHref(host.host)
           : `/hosts/${encodeURIComponent(host.host)}/manage`}
       >
-        <HostMark host={host} size="2.9rem" />
+        <HostMark host={host} size="2.9rem" small />
         <span class="cell-main">
           {host.displayName}
           {takeover

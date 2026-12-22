@@ -1,7 +1,7 @@
 import { asset } from "fresh/runtime";
 import { useEffect, useRef, useState } from "preact/hooks";
 import FlapBoard from "../components/FlapBoard.tsx";
-import { useLocale, useT } from "../i18n/mod.ts";
+import { useIslandT, useLocale } from "../i18n/island.ts";
 import {
   ACCOUNT_COUNT_REFRESH_MS,
   type AccountCountSnapshot,
@@ -13,7 +13,7 @@ const STORAGE_KEY = "atmosphere-account-count-v1";
 export default function JoinAtmosphere(
   { initialSnapshot }: { initialSnapshot: AccountCountSnapshot | null },
 ) {
-  const t = useT().join;
+  const t = useIslandT().join;
   const locale = useLocale();
   const [snapshot, setSnapshot] = useState(initialSnapshot);
   const count = snapshot?.count.toLocaleString(locale);

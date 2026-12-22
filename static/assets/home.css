@@ -59,6 +59,16 @@
   }
 }
 
+/* Draw the first screen without waiting for the rest of a long page. The script
+   lays the other sections out a moment later (static/nav-scroll.js). Anyone
+   who comes back partway down gets the whole page at once (Nav.tsx). */
+@media screen and (scripting: enabled) {
+  :root:not(.is-whole)
+    :is(.landing > :nth-child(n+3), .home-footer):not(.is-laid-out) {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 1100px;
+  }
+}
 .landing .container {
   padding: 0;
 }
@@ -6513,6 +6523,80 @@
     width: 6.9em;
     white-space: normal;
     line-height: 1.2;
+  }
+}
+/* Phones scroll through all of this in one column, so keep the gaps modest. */
+@media (max-width: 560px) {
+  .landing .section.sky-window:not(.flow-section, .one-place) {
+    padding-top: 3rem;
+    padding-bottom: 1.5rem;
+  }
+  .landing .section:not(.faq, .post-section) {
+    margin-bottom: 1.5rem;
+  }
+  .landing .about {
+    row-gap: 1.75rem;
+  }
+  .landing .about .text-body {
+    margin-top: 0.85rem;
+  }
+  .landing :is(.text-body, .text-body-sm) {
+    line-height: 1.5;
+  }
+  .landing .feature-visual {
+    margin-bottom: 0.9em;
+    font-size: 3.75cqi;
+  }
+  .landing .feature-post {
+    padding: 1rem 1.1rem;
+  }
+  .landing .feature-post p {
+    margin-top: 0.4rem;
+  }
+  .landing .post-wall {
+    gap: 0.65rem;
+  }
+  .landing .provider-welcome {
+    gap: 1.2rem;
+    margin-bottom: 1.6rem;
+  }
+  .landing .provider-grid {
+    gap: 0.7rem;
+  }
+  .landing .provider-card {
+    padding: 1.25rem 1.1rem 1rem;
+  }
+  .landing .provider-note {
+    margin-top: 1.1rem;
+  }
+  .landing .host-handle-explainer {
+    margin-top: 2.9rem;
+  }
+  .landing .home-section-cta-row {
+    margin-top: 1.2rem;
+  }
+  .landing .choice-list {
+    gap: 0.65rem;
+    margin-top: 1.4rem;
+  }
+  .landing .choice-card {
+    row-gap: 0.45rem;
+    padding: 0.8rem 1.1rem 1.05rem;
+  }
+  .landing .faq-list {
+    gap: 0.45rem;
+  }
+  .landing .faq-item summary {
+    min-height: 3.25rem;
+    padding-block: 0.5rem;
+  }
+}
+/* Here the last question reaches as far as the ball. */
+@media (max-width: 360px) {
+  .faq-row .t-eight-ball {
+    right: 3.4rem;
+    bottom: -2.5rem;
+    --w: 50px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

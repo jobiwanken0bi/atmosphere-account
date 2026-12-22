@@ -1,4 +1,4 @@
-import { isSafeRelativePath } from "./security.ts";
+import { isSafeRelativePath } from "./safe-relative-path.ts";
 import { createAtprotoTid } from "./tid.ts";
 
 export const PROFILE_UPDATE_RESUME_PARAM = "profile-update-resume";

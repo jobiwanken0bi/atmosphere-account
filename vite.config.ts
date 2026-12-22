@@ -12,6 +12,10 @@ if (!Deno.env.get("CI_COMMIT_SHA")) {
   Deno.env.set("CI_COMMIT_SHA", assetVersion(provenance.artifactDigest));
 }
 
+/** What starts an island up: Fresh's client, Preact and signals. */
+const ISLAND_RUNTIME =
+  /fresh:client-entry|\/@fresh\/core\/[^/]+\/src\/(?:runtime\/(?:client|shared)|jsonify\/)|\/preact\/(?:dist|hooks|jsx-runtime)\/|\/@preact\/signals(?:-core)?\//;
+
 export default defineConfig({
   define: {
     __ATMOSPHERE_ARTIFACT_GIT_SHA__: JSON.stringify(provenance.gitSha),
@@ -25,6 +29,25 @@ export default defineConfig({
       external: ["sharp", "@libsql/client"],
     },
   },
+  environments: {
+    client: {
+      build: {
+        rollupOptions: {
+          output: {
+            /**
+             * Every page with an island needs all of these. Left alone they
+             * become six files that the browser only hears about once it has
+             * read another, which costs a slow phone a second round trip.
+             */
+            manualChunks: (id) =>
+              ISLAND_RUNTIME.test(id.replaceAll("\\", "/"))
+                ? "client-entry"
+                : undefined,
+          },
+        },
+      },
+    },
+  },
   ssr: {
     /**
      * Load native dependencies from their installed packages. Bundling
@@ -35,6 +58,22 @@ export default defineConfig({
   },
   plugins: [
     fresh(),
+    {
+      // Fresh asks for each entry file to export exactly what its source does.
+      // Relax that, or the shared runtime is split off behind an empty file.
+      name: "atmosphere-one-client-runtime",
+      enforce: "post",
+      apply: "build",
+      config: () => ({
+        environments: {
+          client: {
+            build: {
+              rollupOptions: { preserveEntrySignatures: "allow-extension" },
+            },
+          },
+        },
+      }),
+    },
     {
       name: "atmosphere-fresh-island-dev-imports",
       apply: "serve",

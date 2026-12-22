@@ -3,6 +3,8 @@ import { trustedRequestOrigin } from "./atmosphere-origins.ts";
 import { IS_DEV } from "./env.ts";
 import { type RuntimeRelease, runtimeRelease } from "./release.ts";
 
+export { isSafeRelativePath } from "./safe-relative-path.ts";
+
 const UNSAFE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
 const PROD_CSP = [
@@ -201,24 +203,6 @@ export async function readResponseBytesWithLimit(
     offset += chunk.byteLength;
   }
   return { ok: true, bytes };
-}
-
-export function isSafeRelativePath(raw: string | null | undefined): boolean {
-  if (!raw || !raw.startsWith("/") || raw.startsWith("//")) return false;
-  if (raw.startsWith("/\\")) return false;
-  for (let i = 0; i < raw.length; i++) {
-    const code = raw.charCodeAt(i);
-    if (code < 32 || code === 127) return false;
-  }
-  // "/.//elsewhere.example" starts with one slash, but tidies up into
-  // "//elsewhere.example", which browsers read as another site.
-  try {
-    const base = "https://atmosphere.invalid";
-    const url = new URL(raw, base);
-    return url.origin === base && !url.pathname.startsWith("//");
-  } catch {
-    return false;
-  }
 }
 
 export function isPrivateNetworkHostname(hostname: string): boolean {

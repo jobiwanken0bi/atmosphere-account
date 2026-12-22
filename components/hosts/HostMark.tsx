@@ -4,7 +4,12 @@ import { hostPictures } from "../../lib/host-pictures.ts";
 import HostPicture from "./HostPicture.tsx";
 
 export default function HostMark(
-  { host, size, lazy }: { host: AccountHost; size?: string; lazy?: boolean },
+  { host, size, lazy, small }: {
+    host: AccountHost;
+    size?: string;
+    lazy?: boolean;
+    small?: boolean;
+  },
 ) {
   return (
     <HostPicture
@@ -13,6 +18,7 @@ export default function HostMark(
       pictures={hostPictures(host)}
       size={size}
       lazy={lazy}
+      small={small}
     />
   );
 }

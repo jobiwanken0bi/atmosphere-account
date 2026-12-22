@@ -35,170 +35,205 @@ export interface HostCatalogEntry {
 export interface HostApp {
   slug: string;
   name: string;
+  /** The app itself. */
+  site: string;
+  /** Its page in ATStore. */
   url: string;
   iconUrl: string | null;
 }
 
-const ATSTORE_APPS: Record<string, { name: string; icon?: string }> = {
-  "atchan.net": {
+/** By their slug in ATStore. `site` is where its listing says to open it.
+ * Checked 22 December 2026. */
+const ATSTORE_APPS: Record<
+  string,
+  { name: string; site: string; icon?: string }
+> = {
+  "atchan-net": {
     name: "atchan!",
+    site: "https://atchan.net/",
     icon:
       "did:plc:vshgahazzq7qwvp2xc6ai27o/bafkreiflxquptfbbn3ep2jptaqfk6en76ynomyfviol3qd6t4ydlefxcuy",
   },
   // Its icon on ATStore is only the logo of the framework it's built with.
-  "atmo-garden": { name: "atmo.garden" },
+  "atmo-garden": { name: "atmo.garden", site: "https://atmo.garden/" },
   "atmos": {
     name: "Atmos",
+    site: "https://atmos.cv/",
     icon:
       "did:plc:dvy6bdnofdfc4php4s5b457d/bafkreiatf7bgrgogwdyujnqovlujr3rrsb2y3qh63wwxgg26zdyks5xjum",
   },
   "blacksky": {
     name: "Blacksky",
+    site: "https://blacksky.community/",
     icon:
       "did:plc:dvy6bdnofdfc4php4s5b457d/bafkreictj3i4hxo3gjpsuubbxiy654nl22w2cdlxfw3u57t66hmow6eob4",
   },
   "bluesky": {
     name: "Bluesky",
+    site: "https://bsky.app/",
     icon:
       "did:plc:dvy6bdnofdfc4php4s5b457d/bafkreid47n5hlxezntc7inyj7asg6rwqtf32m7zj67mbg53r4vjx7qyka4",
   },
   "bridgy-fed": {
     name: "Bridgy Fed",
+    site: "https://fed.brid.gy/",
     icon:
       "did:plc:dvy6bdnofdfc4php4s5b457d/bafkreicezzkbhlitycgkpogerzrkritvkmbnzjkxsfcmvmz32pe4b3hcai",
   },
   "cavu-page": {
     name: "Cavu Reader",
+    site: "https://cavu.page/",
     icon:
       "did:plc:citulkqjdzbnf7wd5xb6lled/bafkreib7pudunlzcrysbtelzz5c2rqnslhsmv53cn2ilw7qdfpufacr25y",
   },
   "colibri": {
     name: "Colibri",
+    site: "https://colibri.social/",
     icon:
       "did:plc:mprdjqjluoswa7awzggaggj3/bafkreihpzfhbuhfuzeiaa2bt4e3qcdjqncg4nkissr4xsyycgyxjz4xuom",
   },
   "corkboard": {
     name: "Corkboard.at",
+    site: "https://corkboard.at/",
     icon:
       "did:plc:mgiqvyrag2e2reiksmfvpbjk/bafkreidk32fmr4fcgiyxznqe5s5u3f2l6txxcd6budy4vfira3jzcstaye",
   },
-  "eurosky": {
-    name: "Eurosky",
-    icon:
-      "did:plc:dvy6bdnofdfc4php4s5b457d/bafkreibr6w37qxnvn2oszjnkofoxrxbh42sbne3hmqvbcut4zjl3o76kei",
-  },
   "grain": {
     name: "Grain",
+    site: "https://grain.social/",
     icon:
       "did:plc:e7rftrdyz5e2rw4y6ocszew2/bafkreichcyxovnhplwfdsnva6jp4hyujenrpjxoik5nvglgmos7h4uhmnu",
   },
   "happyview": {
     name: "HappyView",
+    site: "https://happyview.dev/",
     icon:
       "did:plc:dvy6bdnofdfc4php4s5b457d/bafkreib7e5rxufg4raxdjnssfvtoapkjeq6zvl7p6sfjutdbaniodbweya",
   },
   "kelo-social": {
     name: "Kelo Social",
+    site: "https://kelosocial.eu/",
     icon:
       "did:plc:imrzw2qx5suox3y5pmcz5z57/bafkreib7lrtdotqikbrxrxu33o5xshymar4b6r5hwxshi3snqos3gsktre",
   },
   "latinsky": {
     name: "Latinsky",
+    site: "https://latinsky.community/",
     icon:
       "did:plc:an5cb3ab3cjswxhb3czqqjov/bafkreiegiab7e26j3wf3yia765zysgixt2wqiw4nqvszaobnbockzegtem",
   },
   "margin": {
     name: "Margin",
+    site: "https://margin.at/",
     icon:
       "did:plc:rjqn3agdb74cszhqcpii4sne/bafkreiadj53fs3oagj57ozoqvmd3eih27hqa7msj56l2umaebwr5wwmoje",
   },
   "medsky": {
     name: "Medsky",
+    site: "https://connect.medsky.network/",
     icon:
       "did:plc:an5cb3ab3cjswxhb3czqqjov/bafkreicuaibhashftvdjcnhixnecbu6ngzho73uonigpb6yfo7ueepgjma",
   },
   "mochott": {
     name: "mochott",
+    site: "https://mochott.site/",
     icon:
       "did:plc:dvy6bdnofdfc4php4s5b457d/bafkreif67pipdqfodz52qbc75rnzsumle7udtc4u74mtrcuh4h57ms476i",
   },
   "mu": {
     name: "Mu",
+    site: "https://mu.social/",
     icon:
       "did:plc:izttpdp3l6vss5crelt5kcux/bafkreihjrdlfhw6qf7qe6l2qgtfpiaxv4gjcnazincmr3jtf2ibrtnteuu",
   },
   "npmx": {
     name: "npmx",
+    site: "https://npmx.dev/",
+    // Its Bluesky picture. The ATStore one is white on nothing.
     icon:
-      "did:plc:u5zp7npt5kpueado77kuihyz/bafkreihlulzs3phqhzuef7jip654bu264j2uiohip5ugtj5i6wqznsxdgq",
+      "did:plc:u5zp7npt5kpueado77kuihyz/bafkreicwc2m2aiw2vu5hmwr5gql235fbtr42g7hpxvoirq2c66vucgacpi",
   },
   "openmeet": {
     name: "OpenMeet",
+    site: "https://platform.openmeet.net/",
     icon:
       "did:plc:dvy6bdnofdfc4php4s5b457d/bafkreidz43wxdhbastz5hd4k4wajgzvia4f4qc2elhtnjtysw6r2i3qdki",
   },
   "pckt-blog": {
     name: "pckt.blog",
+    site: "https://pckt.blog/",
     icon:
       "did:plc:revjuqmkvrw6fnkxppqtszpv/bafkreid4x6xr6iscxydpk67ddlqf25aslallkfkrcci3nhkha22kj2sypa",
   },
   "postgame": {
     name: "Postgame",
+    site: "https://postgame.at/",
     icon:
       "did:plc:crwol3wvv2w2lvvognhvd5cm/bafkreibh4vf6anc2zhqdppgr37dvwdzzapzjf2uphujmv3pg6ptf6idjxa",
   },
   "rocksky": {
     name: "Rocksky",
+    site: "https://rocksky.app/",
     icon:
       "did:plc:vegqomyce4ssoqs7zwqvgqty/bafkreig4d6gjo6jpvxwygmeop5sjz4bygl34mwounzopzqm7xaxiln5ypu",
   },
   "roomy": {
     name: "Roomy",
+    site: "https://a.roomy.space/",
     icon:
       "did:plc:cyqufxsezk33hqulcilckna6/bafkreienob6rx36dirivyfxgwcdojclo4qkgqwf4rc26opni3vy4o5vhaq",
   },
   "selfhosted-social": {
     name: "Selfhosted.social",
+    site: "https://selfhosted.social/",
     icon:
       "did:plc:dvy6bdnofdfc4php4s5b457d/bafkreiaj3f6jrq65hqbdfwr5ncqzdz66hqeuuxm2vas4mpbbqmdk2fbyga",
   },
-  "sprk.so": {
+  "spark": {
     name: "Spark",
+    site: "https://sprk.so/",
     icon:
       "did:plc:cveom2iroj3mt747sd4qqnr2/bafkreig7ejqklszljwkgnpj47der4fcnws4cxbkt7wxbpe3rmll2j3d2li",
   },
   "squire--85617a69": {
     name: "Squire",
+    site: "https://squire.guide/",
     icon:
       "did:plc:hwrvjq2sdnwezsciqr4vtngf/bafkreiddxw6btjpqmnh3k4r4ihhzaiqrmcwtkzcgwtbmiit5iwclktr6ge",
   },
   "surf": {
     name: "Surf",
+    site: "https://surf.social/",
     icon:
       "did:plc:34isotrs7rzjd3czk44hnkxh/bafkreiapszbg2fr4xldzw4udhdfzeokg4apc4qzgry2oe4wro645pg3y3u",
   },
   "tangled": {
     name: "Tangled",
+    site: "https://tangled.org/",
     icon:
       "did:plc:dvy6bdnofdfc4php4s5b457d/bafkreibqnz76zmmgkkqukemvv5gsew3hlmi3hwqvusjxvj4tq5revnc5we",
   },
   "teal-fm": {
     name: "teal.fm",
+    site: "https://teal.fm/",
     icon:
       "did:plc:iwhuynr6mm6xxuh25o4do2tx/bafkreiefkxhqbwwnylxq5utpbdig3be5k7g5lktl7565ohmx7qwjzap3ve",
   },
   "tempomusic": {
     name: "Tempo - Social Music Sharing",
+    site: "https://tempomusic.app/",
     icon:
       "did:plc:53hsogg7pwwb6cbqm53a7dn7/bafkreidkc5rkwdgip2aqsdagae2v7panjcclppu74htlznlqzyqfp7r3tm",
   },
   "tenna-party": {
     name: "tenna.party",
+    site: "https://tenna.party/",
     icon:
       "did:web:vessel.darkworld.download/bafkreiafino6jlz7wzxpl44m6iz7bfj2dhxjhzu37chqiszrr6f7n5a2jm",
   },
   "wisp-place": {
     name: "wisp.place",
+    site: "https://wisp.place/",
     icon:
       "did:plc:7puq73yz2hkvbcpdhnsze2qw/bafkreig5xpmxgxl4qifwmaxncju3ebed7n2iux5cc5sznh6shv27w645uy",
   },
@@ -537,7 +572,7 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
     signupUrl: "https://portal.eurosky.tech/create-account",
     supportUrl: "https://eurosky.tech/help",
     profileHandle: "eurosky.social",
-    apps: ["eurosky", "mu"],
+    apps: ["mu"],
   },
   "eve.snowpulse.net": {
     kind: "general",
@@ -856,7 +891,7 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
     signupUrl: "https://atchan.net/user/signup/",
     supportUrl: "https://atchan.net/pub/faq/",
     profileHandle: "atchan.net",
-    apps: ["atchan.net"],
+    apps: ["atchan-net"],
   },
   "pds.awoo.ren": {
     kind: "personal",
@@ -1580,7 +1615,7 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
     signupUrl: "https://sprk.so/downloads",
     supportUrl: "https://sprk.so/support",
     profileHandle: "sprk.so",
-    apps: ["sprk.so"],
+    apps: ["spark"],
   },
   "stux.network": {
     kind: "organization",
@@ -1724,6 +1759,7 @@ export function hostApps(host: string): HostApp[] {
   return (hostCatalogEntry(host)?.apps ?? []).map((slug) => ({
     slug,
     name: ATSTORE_APPS[slug].name,
+    site: ATSTORE_APPS[slug].site,
     url: `https://atstore.fyi/products/${encodeURIComponent(slug)}`,
     iconUrl: ATSTORE_APPS[slug].icon
       ? `https://cdn.bsky.app/img/avatar_thumbnail/plain/${

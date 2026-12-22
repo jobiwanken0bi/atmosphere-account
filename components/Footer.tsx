@@ -1,8 +1,22 @@
 import { ATSTORE_URL } from "../lib/app-discovery.ts";
+import {
+  HOST_MANAGEMENT_CAPABILITIES,
+  oauthSigninUrl,
+} from "../lib/oauth-action.ts";
 import { useT } from "../i18n/mod.ts";
 import LocaleSwitcher from "./LocaleSwitcher.tsx";
 import CloudMark from "./CloudMark.tsx";
 import Switch from "./Switch.tsx";
+
+/**
+ * For people who run a host and need to get back in. It asks for everything
+ * they'll need to edit it, and passes anyone still logged in straight through.
+ */
+const HOST_LOGIN_HREF = oauthSigninUrl({
+  next: "/account",
+  action: "host_manage",
+  capabilities: HOST_MANAGEMENT_CAPABILITIES,
+});
 
 interface FooterProps {
   /**
@@ -34,7 +48,8 @@ export default function Footer({ variant = "default" }: FooterProps = {}) {
         </a>
       )}
       <a href="/docs">{t.nav.docs}</a>
-      <a href="/account">{t.footer.links.manage}</a>
+      <a href="/account/developer/apps">{t.footer.links.developers}</a>
+      <a href={HOST_LOGIN_HREF} rel="nofollow">{t.footer.links.hostLogin}</a>
       <a href="/terms">{t.footer.links.terms}</a>
       <a href="/privacy">{t.footer.links.privacy}</a>
     </nav>

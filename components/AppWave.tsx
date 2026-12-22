@@ -34,7 +34,7 @@ export default function AppWave() {
 
   return (
     <div class="app-display">
-      <div class="app-stage" data-field={asset("/assets/union-field.png")}>
+      <div class="app-stage" data-field={asset("/assets/union-field.webp")}>
         <div class="app-wave" role="img" aria-label={t.lottie.networkAlt}>
           {[0, 12].map((start) => (
             <div key={start} class="app-trail">

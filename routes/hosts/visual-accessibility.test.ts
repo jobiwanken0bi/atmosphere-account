@@ -56,6 +56,21 @@ Deno.test("host detail offers an account before anything else", async () => {
   assert(!source.includes("getResolvedAppLinksForHost"));
 });
 
+Deno.test("a host's app opens with a button, and ATStore is a link below it", async () => {
+  const source = await Deno.readTextFile(
+    new URL("./[host].tsx", import.meta.url),
+  );
+  const open = source.indexOf("href={app.site}");
+  const store = source.indexOf("href={app.url}");
+  assert(open > source.indexOf('"Create Account"'));
+  assert(store > open);
+  // Creating an account stays the only blue button on the page.
+  assertStringIncludes(
+    source.slice(open - 80, open),
+    'class="gel gel-silver gel-sm"',
+  );
+});
+
 Deno.test("host management labels every control and keeps its sections in order", async () => {
   const [manageSource, profileSaveSource] = await Promise.all([
     Deno.readTextFile(new URL("./[host]/manage.tsx", import.meta.url)),

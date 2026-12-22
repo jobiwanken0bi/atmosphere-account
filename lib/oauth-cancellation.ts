@@ -1,7 +1,7 @@
 import type { OAuthAction } from "./oauth-action.ts";
 import { APP_PROFILE_RESUME_PARAM } from "./app-profile-resume.ts";
 import { HOST_PROFILE_RESUME_PARAM } from "./host-profile-resume.ts";
-import { isSafeRelativePath } from "./security.ts";
+import { isSafeRelativePath } from "./safe-relative-path.ts";
 import {
   ACCOUNT_REVIEW_DELETE_PARAM,
   REVIEW_RESPONSE_RESUME_PARAM,

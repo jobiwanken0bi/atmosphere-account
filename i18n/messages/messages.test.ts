@@ -58,10 +58,9 @@ Deno.test("translated catalogs may change text while preserving shape", () => {
 });
 
 Deno.test("account navigation names host and login settings", () => {
-  assert(
-    getMessages("en").footer.links.manage === "For Hosts and Developers",
-    "account management label drifted",
-  );
+  const { developers, hostLogin } = getMessages("en").footer.links;
+  assert(developers === "For Developers", "developer label drifted");
+  assert(hostLogin === "Host Login", "host login label drifted");
 });
 
 Deno.test("host preview account totals use compact numbers", () => {

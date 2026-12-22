@@ -282,8 +282,10 @@ Deno.test("a compact signup row has a separate preview with a full-page fallback
   assertStringIncludes(signupLink, 'data-opening="Opening Example Host…"');
   assertStringIncludes(
     signupLink,
-    'aria-label="Sign up with Example Host, Open, Europe"',
+    'aria-label="Sign up with Example Host, Open"',
   );
+  // Few hosts share where they are, so that waits in the preview.
+  assertEquals(signupLink.includes("Europe"), false);
   assertEquals(signupLink.includes(host.description), false);
   assertStringIncludes(signupLink, 'class="signin-host-arrow"');
   assertStringIncludes(signupLink, 'data-signup="open">Open<');

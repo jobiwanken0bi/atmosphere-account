@@ -48,6 +48,12 @@ export const HOST_MARKS: ReadonlyMap<string, string> = new Map([
   ["pds.vulpe.systems", "hosts/vulpe.webp"],
   ["social.w3bs.org", "hosts/w3bs.webp"],
   ["pds.workolio.app", "hosts/workolio.webp"],
+  // Their own Bluesky pictures, from 22 December 2026.
+  ["2ndscreen.social", "hosts/2ndscreen.webp"],
+  ["coseeker.org", "hosts/coseeker.webp"],
+  ["pds.oso.social", "hosts/oso.webp"],
+  ["pds.radial.fan", "hosts/radial.webp"],
+  ["pds.wsocial.network", "hosts/wsocial.webp"],
 ]);
 
 export function bundledHostMark(domain: string): string | undefined {

@@ -1,6 +1,7 @@
 import { define } from "../../utils.ts";
 import Nav from "../../components/Nav.tsx";
 import Footer from "../../components/Footer.tsx";
+import Sky from "../../components/Sky.tsx";
 import { WindowBack, WindowBar } from "../../components/SkyFrame.tsx";
 import HostMark from "../../components/hosts/HostMark.tsx";
 import WebsiteIcon from "../../components/icons/WebsiteIcon.tsx";
@@ -203,8 +204,9 @@ function HostDetailPage(
   return (
     <div id="page-top">
       <div class="content-layer">
-        <Nav account={account} active="hosts" />
-        <main class="page page-screen" id="main-content">
+        <Nav account={account} active="hosts" sky />
+        <main class="page page-screen page-wallpaper" id="main-content">
+          <Sky />
           <article class="screen screen-wide host-window">
             <WindowBar
               navigation={
@@ -423,36 +425,52 @@ function HostDetails(
           <h2 class="list-title">
             {apps.length === 1 ? "App" : "Apps"} from This Host
           </h2>
-          <ul class="list">
-            {apps.map((app) => (
-              <li key={app.slug}>
-                <a class="cell cell-out" href={app.url}>
-                  <span
-                    class="app-icon host-mark"
-                    style={{ "--s": "2.6rem" }}
-                    data-initial={app.name.slice(0, 1)}
-                    aria-hidden="true"
-                  >
-                    <b>{app.name.slice(0, 1)}</b>
-                    {app.iconUrl && (
-                      <img
-                        src={app.iconUrl}
-                        alt=""
-                        width="64"
-                        height="64"
-                        loading="lazy"
-                        decoding="async"
-                      />
-                    )}
-                  </span>
-                  <span class="cell-main">
-                    {app.name}
-                    <small>View in ATStore</small>
+          {apps.map((app) => (
+            <div class="list host-app" key={app.slug}>
+              <div class="cell">
+                <span
+                  class="app-icon host-mark"
+                  style={{ "--s": "2.9rem" }}
+                  data-initial={app.name.slice(0, 1)}
+                  aria-hidden="true"
+                >
+                  <b>{app.name.slice(0, 1)}</b>
+                  {app.iconUrl && (
+                    <img
+                      src={app.iconUrl}
+                      alt=""
+                      width="64"
+                      height="64"
+                      loading="lazy"
+                      decoding="async"
+                    />
+                  )}
+                </span>
+                <span class="cell-main">{app.name}</span>
+                <a
+                  class="gel gel-silver gel-sm"
+                  href={app.site}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title={linkHost(app.site)}
+                >
+                  <span>
+                    Open App <span aria-hidden="true">↗</span>
+                    <span class="sr-only">
+                      : {app.name} (opens in a new tab)
+                    </span>
                   </span>
                 </a>
-              </li>
-            ))}
-          </ul>
+              </div>
+              <a class="cell cell-out" href={app.url}>
+                <span class="cell-main">
+                  View in ATStore
+                  <span class="sr-only">: {app.name}</span>
+                  <small>Reviews, updates and more</small>
+                </span>
+              </a>
+            </div>
+          ))}
         </section>
       )}
 

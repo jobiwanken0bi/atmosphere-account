@@ -20,14 +20,18 @@ interface NavProps {
 /**
  * The bar is clear at the top of a page and solid once you scroll. When you come
  * back to a page partway down, this makes it solid from the first frame, before
- * static/nav-scroll.js is there to notice. No double quotes or angle brackets,
- * because they'd be escaped on the way out.
+ * static/nav-scroll.js is there to notice. It also has the whole page laid out
+ * straight away, because your place on it depends on the height of everything
+ * above. No double quotes or angle brackets, because they'd be escaped on the
+ * way out.
  */
 const KNOW_SCROLL = [
-  "try{const [n]=performance.getEntriesByType('navigation');",
+  "try{const page=document.documentElement.classList;",
+  "if(location.hash)page.add('is-whole');",
+  "const [n]=performance.getEntriesByType('navigation');",
   "const y=sessionStorage.getItem('scroll:'+location.pathname+location.search);",
-  "if(/reload|back/.test(n?.type))if(Number(y)>40)",
-  "document.currentScript.parentElement.classList.add('scrolled')}catch{}",
+  "if(/reload|back/.test(n?.type))if(Number(y)>40){page.add('is-whole');",
+  "document.currentScript.parentElement.classList.add('scrolled')}}catch{}",
 ].join("");
 
 export default function Nav(
