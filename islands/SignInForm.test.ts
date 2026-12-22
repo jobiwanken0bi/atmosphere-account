@@ -88,8 +88,14 @@ Deno.test("direct create mode is create-only and uses the requested account copy
     createAccountHostsEndpoint: "/api/login/account-hosts",
   }));
 
-  assertStringIncludes(html, "Choose a host to look after your account.");
-  assertStringIncludes(html, "You’ll sign up there");
+  assertStringIncludes(
+    html,
+    "Choose a host to store your account and keep it online.",
+  );
+  assertStringIncludes(
+    html,
+    "We’ll take you to its site to sign up, then bring you right back.",
+  );
   assertStringIncludes(html, 'href="https://atstore.fyi/"');
   assertStringIncludes(html, "move it to another host later");
   assertStringIncludes(html, "<strong>you.com</strong>");
@@ -281,7 +287,14 @@ Deno.test("a compact signup row has a separate preview with a full-page fallback
   assertEquals(signupLink.includes(host.description), false);
   assertStringIncludes(signupLink, 'class="signin-host-arrow"');
   assertStringIncludes(signupLink, 'data-signup="open">Open<');
-  assertStringIncludes(html, "You’ll sign up there");
+  assertStringIncludes(
+    html,
+    "We’ll take you to its site to sign up, then bring you right back.",
+  );
+  assertStringIncludes(
+    render({ returnTo: "/login/select?txn=1", returnAppName: "Daytrip" }),
+    "then bring you right back to <bdi>Daytrip</bdi>.",
+  );
 
   const info = (html: string) =>
     html.match(/<a\b[^>]*\bclass="signin-host-info-button"[^>]*>/)?.[0] ?? "";

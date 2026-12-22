@@ -159,24 +159,17 @@ export default function SignInForm(
           </p>
         )}
         <p class="screen-intro">
-          <span>Choose a host to look after your account.</span>{" "}
           <span>
-            You’ll sign up there, then come back {loginSelectionContinuation
-              ? (
-                <>
-                  to <bdi>{returnAppName ?? "the app"}</bdi>
-                </>
-              )
-              : returnTo === WELCOME_PATH
-              ? "to explore apps"
-              : "here"}.
+            Choose a host to store your account and keep it online.
+          </span>{" "}
+          <span>
+            We’ll take you to its site to sign up, then bring you right back
+            {loginSelectionContinuation && (
+              <>
+                {" "}to <bdi>{returnAppName ?? "the app"}</bdi>
+              </>
+            )}.
           </span>
-          {returnTo === WELCOME_PATH && (
-            <>
-              {" "}
-              <span>Already on Bluesky? You’ve got one.</span>
-            </>
-          )}
         </p>
         <CreateAccountHostChooser
           initialHosts={createAccountHosts}

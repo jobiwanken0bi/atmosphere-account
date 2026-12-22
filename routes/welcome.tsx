@@ -67,9 +67,7 @@ export function Welcome(
       <p class="screen-intro">
         <span>This is your Atmosphere account.</span>{" "}
         <span>
-          {hostName
-            ? `${hostName} looks after it.`
-            : "Your host looks after it."}
+          {hostName ? `It lives with ${hostName}.` : "It lives with your host."}
         </span>
       </p>
       <a class="gel gel-block" href={ATSTORE_URL} rel="noreferrer">
