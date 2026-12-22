@@ -149,8 +149,9 @@ const ATSTORE_APPS: Record<
   "npmx": {
     name: "npmx",
     site: "https://npmx.dev/",
+    // Its Bluesky picture. The ATStore one is white on nothing.
     icon:
-      "did:plc:u5zp7npt5kpueado77kuihyz/bafkreihlulzs3phqhzuef7jip654bu264j2uiohip5ugtj5i6wqznsxdgq",
+      "did:plc:u5zp7npt5kpueado77kuihyz/bafkreicwc2m2aiw2vu5hmwr5gql235fbtr42g7hpxvoirq2c66vucgacpi",
   },
   "openmeet": {
     name: "OpenMeet",
