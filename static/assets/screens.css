@@ -542,6 +542,12 @@
   height: 1.24rem;
   filter: drop-shadow(0 1px #fff);
 }
+.product-bsky svg {
+  color: #0786ff;
+  width: 1.42rem;
+  height: 1.26rem;
+  filter: drop-shadow(0 1px #fff);
+}
 @media (max-width: 720px) {
   .product-actions {
     grid-column: 1 / -1;
@@ -552,7 +558,7 @@
     padding-inline: 0.7rem;
   }
 }
-@media (max-width: 380px) {
+@media (max-width: 400px) {
   .product-actions {
     gap: 0.45rem;
   }
@@ -560,6 +566,22 @@
     padding-inline: 0.45rem;
     font-size: 0.9rem;
     gap: 0.28rem;
+  }
+}
+.product-actions > .gel.product-bsky {
+  flex: none;
+  width: 2.875rem;
+  padding-inline: 0;
+}
+/* The globe says enough when there's no room for the word. */
+@media (max-width: 359px) {
+  .product-actions:has(.product-bsky) > .gel.product-website {
+    flex: none;
+    width: 2.875rem;
+    padding-inline: 0;
+  }
+  .product-actions:has(.product-bsky) > .product-website > span {
+    display: none;
   }
 }
 /* The app this host was made for: open it, or read about it first. */
@@ -615,8 +637,36 @@
 .more[open] > summary::after {
   scale: 1 -1;
 }
+/* A line that takes no room, so opening starts from exactly where it was. */
 .more[open] > summary {
-  border-bottom: 1px solid var(--rule);
+  box-shadow: 0 1px var(--rule);
+}
+/* Safari drops content-visibility at once when closing, so nothing would slide.
+   Plain visibility hides it just as well and waits for the end. */
+.more:has(> dl)::details-content {
+  display: grid;
+  grid-template-rows: 0fr;
+  content-visibility: visible;
+  visibility: hidden;
+}
+.more:has(> dl)[open]::details-content {
+  grid-template-rows: 1fr;
+  visibility: visible;
+}
+.more > dl {
+  min-height: 0;
+  border-top: 0;
+  overflow: hidden;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .more:has(> dl)::details-content {
+    transition:
+      grid-template-rows 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+      visibility 0.38s;
+  }
+  .more > summary::after {
+    transition: scale 0.24s ease-out;
+  }
 }
 .more .cell-value {
   font-size: 0.9rem;
@@ -739,13 +789,17 @@
 }
 /* The rim starts frosted against the deep sky. Reveal its clouds as the
    wallpaper fades out, even when the host list grows to many screens.
-   Anchor a bank of clouds at the bottom and blend the repeats into blue. */
+   Anchor a bank of clouds at the bottom and blend the repeats into blue.
+   --opened is how much longer the details made it (static/host-details.js). */
 .page-wallpaper > :is([data-signin-page-copy], .host-window) {
-  --rim-fade: min(100%, var(--sky-photo-height) - var(--wallpaper-inset));
+  --rim-fade: min(
+    100% - var(--opened, 0px),
+    var(--sky-photo-height) - var(--wallpaper-inset)
+  );
   --band-height: clamp(24rem, 60vw, 36rem);
-  --cloud-band: center bottom calc(-0.15 * var(--band-height)) / 100% var(
-    --band-height
-  ) repeat-y border-box;
+  --cloud-band: center bottom calc(
+    var(--opened, 0px) - 0.15 * var(--band-height)
+  ) / 100% var(--band-height) repeat-y border-box;
   background:
     var(--screen-fill) padding-box,
     linear-gradient(#e7f8ffdf, #c3e6ffac 53%, transparent) top / 100%

@@ -233,6 +233,9 @@ export default define.page(function App(ctx) {
         {url.pathname === "/hosts" && (
           <script type="module" src={asset("/hosts.js")} />
         )}
+        {/^\/hosts\/[^/]+$/.test(url.pathname) && (
+          <script type="module" src={asset("/host-details.js")} />
+        )}
         {needsAccountImages && (
           <script type="module" src={asset("/account-images.js")} />
         )}
