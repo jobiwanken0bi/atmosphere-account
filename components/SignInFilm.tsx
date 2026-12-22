@@ -1,7 +1,7 @@
 import { asset } from "fresh/runtime";
 import { useT } from "../i18n/mod.ts";
 
-const FILM_SECONDS = 34;
+const FILM_SECONDS = 36;
 const FILM_TIME = `0:${FILM_SECONDS}`;
 
 export default function SignInFilm() {

@@ -16,9 +16,9 @@ Deno.test("the host explainer is a local movie link with no initial playback req
 Deno.test("the sign-in demo describes the host journey without invoking a real login", () => {
   const html = renderToString(<BlueskySection />);
   const film = getMessages("en").providers.film;
-  assertStringIncludes(html, film.watch(34));
-  assertStringIncludes(html, 'max="34"');
-  assertEquals(html.match(/>0:34<\/span>/g)?.length, 2);
+  assertStringIncludes(html, film.watch(36));
+  assertStringIncludes(html, 'max="36"');
+  assertEquals(html.match(/>0:36<\/span>/g)?.length, 2);
   for (const step of film.steps) assertStringIncludes(html, step);
   assertStringIncludes(html, 'aria-describedby="film-words"');
   assertEquals(
