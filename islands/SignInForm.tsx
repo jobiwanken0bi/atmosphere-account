@@ -172,12 +172,6 @@ export default function SignInForm(
               )
               : "here"}.
           </span>
-          {returnTo === WELCOME_PATH && (
-            <>
-              {" "}
-              <span>If you use Bluesky, you already have an account.</span>
-            </>
-          )}
         </p>
         <CreateAccountHostChooser
           initialHosts={createAccountHosts}
