@@ -5,17 +5,16 @@ Atmosphere Account ships three integration levels:
 - **Fresh/Deno reference app:** `/examples/atmosphere-login/app` is executable
   and performs selection-token verification, replay consumption, AT Protocol
   OAuth start, callback completion, and an app-owned session.
-- **Plain HTML:** `/examples/atmosphere-login-plain.html` demonstrates the
-  browser button without a framework. Server-side verification remains required
-  and is intentionally not hidden in client JavaScript.
-- **Next.js App Router:** `examples/nextjs-atmosphere-login/README.md` contains
-  a client button and a Route Handler that verifies the signed callback before
-  redirecting to the app's own OAuth start endpoint.
+- **Plain HTML:** `/examples/atmosphere-login-plain.html` is the button for an
+  app without a server. The script keeps the `state` in the browser, and the
+  app's own OAuth decides who is signed in.
+- **Next.js App Router:** `examples/nextjs-atmosphere-login` holds the button,
+  the two Route Handlers and the helper's setup. A test puts it together the way
+  its README says and logs in with it.
 
 For native mobile apps, open the same picker URL in the operating system's
 authentication browser (`ASWebAuthenticationSession` or an Android Custom Tab)
-and return through an app/universal link. Redirect mode remains the default for
-mobile websites; the JavaScript popup mode is a desktop-only convenience.
+and return through an app/universal link, never in an embedded webview.
 
 All examples preserve the same security boundary: Login with Atmosphere returns
 a short-lived account selection, while the relying app owns AT Protocol OAuth,

@@ -533,23 +533,9 @@ Deno.test("public HTML pages are unaffected by the account cache policy", () => 
   assertEquals(headers.has("cache-control"), false);
 });
 
-Deno.test("login popup routes keep opener-compatible COOP", () => {
-  for (
-    const pathname of [
-      "/login/select",
-      "/examples/atmosphere-login/app",
-      "/examples/atmosphere-login/callback",
-    ]
-  ) {
+Deno.test("every page, the picker included, is cut off from other windows", () => {
+  for (const pathname of ["/apps", "/login/select"]) {
     const headers = applySecurityHeadersForTest(pathname);
-    assertEquals(
-      headers.get("cross-origin-opener-policy"),
-      "same-origin-allow-popups",
-    );
+    assertEquals(headers.get("cross-origin-opener-policy"), "same-origin");
   }
-});
-
-Deno.test("ordinary pages keep strict COOP isolation", () => {
-  const headers = applySecurityHeadersForTest("/apps");
-  assertEquals(headers.get("cross-origin-opener-policy"), "same-origin");
 });

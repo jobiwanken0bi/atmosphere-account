@@ -7,9 +7,17 @@ import Sky from "../components/Sky.tsx";
 import { WindowBack, WindowBar } from "../components/SkyFrame.tsx";
 import Footer from "../components/Footer.tsx";
 import SignInForm, {
+  createAccountHostHref,
   type CreateAccountHostOption,
   existingAccountHref,
 } from "../islands/SignInForm.tsx";
+import {
+  createAccountPath,
+  loginAppView,
+} from "../components/login/AccountPicker.tsx";
+import HostChooser from "../components/login/HostChooser.tsx";
+import { renderLoginPage } from "../components/login/LoginPage.tsx";
+import { pickerCancelHref } from "./login/select.tsx";
 import { buildAccountMenuProps } from "../lib/account-menu-props.ts";
 import { getAppUser } from "../lib/account-types.ts";
 import { listCreateAccountHostOptions } from "../lib/create-account-hosts.ts";
@@ -29,6 +37,7 @@ import { knownAccountHostForPicker } from "../lib/account-hosts.ts";
 import { type HostHint, SignInReturn } from "../components/SignInHandoff.tsx";
 import AtmosphereHandle from "../components/AtmosphereHandle.tsx";
 import {
+  type AccountCreationError,
   accountCreationErrorMessage,
   isAccountCreationError,
   isActiveOAuthActionCapabilityRequest,
@@ -139,6 +148,9 @@ export const handler = define.handlers({
         }`,
       }
       : null;
+    if (mode === "create" && continuation === "login_selection" && next) {
+      return await renderCreateAccountForApp(next, createError);
+    }
     const createAccountApp = mode === "create"
       ? await createAccountAppForNext(next)
       : null;
@@ -821,6 +833,54 @@ async function loadCreateAccountHosts(
     console.warn("[signin] account host discovery failed");
     return { hosts: [], unavailable: true };
   });
+}
+
+/** For someone sent here by an app, so it looks like the rest of its login. */
+async function renderCreateAccountForApp(
+  next: string,
+  createError: AccountCreationError | null,
+): Promise<Response> {
+  const request = readLoginRequest(new URL(next, "https://local.invalid"));
+  const path = loginRequestToPath(request);
+  const resolved = await resolveLoginAppForRequest(request).catch(() => null);
+  // The picker knows how to say what's wrong.
+  if (!resolved) {
+    return new Response(null, {
+      status: 303,
+      headers: { location: path, "cache-control": "no-store" },
+    });
+  }
+  const { app, returnUri } = resolved;
+  const { hosts, unavailable } = await loadCreateAccountHosts(app);
+  const available = isOAuthConfigured();
+  const message = accountCreationErrorMessage(createError);
+  return await renderLoginPage(
+    <HostChooser
+      app={loginAppView(app, returnUri)}
+      path={path}
+      cancelHref={pickerCancelHref(app.clientId, request, returnUri)}
+      hosts={available
+        ? hosts.map((host) => ({
+          ...host,
+          signupHref: createAccountHostHref(
+            host,
+            path,
+            undefined,
+            ["identity"],
+            undefined,
+            undefined,
+            "login_selection",
+          ),
+        }))
+        : []}
+      unavailable={unavailable || !available}
+      searchPath={`${createAccountHostsEndpointForNext(path, app)}&`}
+      retryHref={createAccountPath(path)}
+      notice={message
+        ? { message, bad: createError !== "authorization_cancelled" }
+        : null}
+    />,
+  );
 }
 
 function pickerClientIdFromNext(next: string | null): string | null {

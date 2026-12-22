@@ -6,6 +6,11 @@
  * account for an app, or creating one to use in apps, aren't.
  */
 import { define } from "../../utils.ts";
+import {
+  EXPIRED_LOGIN,
+  loginMessageResponse,
+  unavailableLogin,
+} from "../../components/login/LoginPage.tsx";
 import { proxyAppviewApiResponse } from "../../lib/appview-client.ts";
 import {
   type CallbackResult,
@@ -55,6 +60,7 @@ import {
   readOAuthFlowBindingCookie,
 } from "../../lib/oauth-flow-binding.ts";
 import { normalizeSignInHandleHint } from "../../lib/signin-handle.ts";
+import { logOAuthFailure } from "../../lib/oauth-failure.ts";
 
 const MAX_OAUTH_CALLBACK_QUERY_BYTES = 16_384;
 
@@ -158,33 +164,26 @@ export const handler = define.handlers({
         redirectUri: oauth.redirectUri,
       })
     ) {
-      return new Response(
-        "Login with Atmosphere isn’t available right now. Try again shortly.",
-        { status: 503, headers: { "cache-control": "no-store" } },
-      );
+      return await loginMessageResponse(unavailableLogin(ctx.url), 503);
     }
     let callback;
     try {
       callback = readOAuthCallbackParameters(ctx.url);
     } catch {
-      return new Response("This sign-in link is invalid.", {
-        status: 400,
-        headers: { "cache-control": "no-store" },
-      });
+      return await loginMessageResponse(EXPIRED_LOGIN, 400);
     }
     const { state, code, iss, error } = callback;
     if (!state) {
-      return new Response(
-        "This sign-in link has expired or is incomplete. Return to the previous page and try again.",
-        { status: 400, headers: { "cache-control": "no-store" } },
-      );
+      return await loginMessageResponse(EXPIRED_LOGIN, 400);
     }
     const browserBinding = readOAuthFlowBindingCookie(ctx.req, state);
     if (!browserBinding) {
-      return new Response(
-        "This sign-in link was opened in a different browser or has expired. Return to the previous page and try again.",
-        { status: 400, headers: { "cache-control": "no-store" } },
-      );
+      return await loginMessageResponse({
+        title: EXPIRED_LOGIN.title,
+        message: "It may already be finished, or have opened in a different " +
+          "browser from the one it started in. Go back to the app and log in " +
+          "again.",
+      }, 400);
     }
     if (error) {
       const cancelled = await cancelOAuthFlow(
@@ -223,10 +222,7 @@ export const handler = define.handlers({
     }
     if (!code || !iss) {
       return withClearedOAuthFlowBinding(
-        new Response(
-          "This sign-in link has expired or is incomplete. Return to the previous page and try again.",
-          { status: 400, headers: { "cache-control": "no-store" } },
-        ),
+        await loginMessageResponse(EXPIRED_LOGIN, 400),
         state,
       );
     }
@@ -240,8 +236,10 @@ export const handler = define.handlers({
       );
       completedResult = result;
       return await finishCallback(result, ctx.req, state);
-    } catch {
-      console.error("[oauth] callback failed");
+    } catch (failure) {
+      logOAuthFailure(completedResult ? "finish" : "callback", failure, {
+        forApp: completedResult?.continuation === "login_selection",
+      });
       if (completedResult) {
         return withClearedOAuthFlowBinding(
           new Response(null, {
@@ -293,6 +291,21 @@ const LIVE = {
   destroySession,
 };
 
+const EXTRAS_TIMEOUT_MS = 2_500;
+
+/** What it came to, or null if it failed or took too long. */
+async function withinReason<T>(work: Promise<T>): Promise<T | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const tooLong = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), EXTRAS_TIMEOUT_MS);
+  });
+  try {
+    return await Promise.race([work.catch(() => null), tooLong]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** The host has vouched for someone. Save the account in their browser, log
  * them in if that's what they came for, and send them on. */
 export async function finishCallback(
@@ -307,10 +320,11 @@ export async function finishCallback(
   const session = staysLoggedIn
     ? await via.createSession({ did: result.did, handle: result.handle })
     : null;
-  await via.observeAccountHost(result.pdsUrl).catch(() => {});
-
-  const bskyProfile = await via.getBskyProfile(result.pdsUrl, result.did)
-    .catch(() => null);
+  // Nice to have, so a slow host doesn't hold anyone up for them.
+  const [bskyProfile] = await Promise.all([
+    withinReason(via.getBskyProfile(result.pdsUrl, result.did)),
+    withinReason(via.observeAccountHost(result.pdsUrl)),
+  ]);
   const identityProfile = microblogAccountIdentity(bskyProfile);
   const remembered = await readRememberedAccountsFromHeader(
     req.headers.get("cookie"),
@@ -501,13 +515,7 @@ function withClearedOAuthFlowBinding(
   return response;
 }
 
-function appviewUnavailable(): Response {
+function appviewUnavailable(): Promise<Response> {
   console.error("[appview] OAuth callback proxy failed");
-  return new Response("Sign in callback is temporarily unavailable.", {
-    status: 503,
-    headers: {
-      "cache-control": "no-store",
-      "content-type": "text/plain; charset=utf-8",
-    },
-  });
+  return loginMessageResponse(unavailableLogin(), 503);
 }

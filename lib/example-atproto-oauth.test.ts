@@ -6,10 +6,8 @@ import {
   buildExampleAppSessionCookie,
   buildExampleLoginState,
   buildExampleOAuthStartPath,
-  createMemorySelectionReplayStore,
   exampleAtmosphereLoginCallbackUri,
   exampleAtmosphereLoginClientId,
-  exampleAtmosphereLoginPopupCallbackUri,
   exampleAtmosphereLoginVerifiedReturnUri,
   exampleAtprotoOAuthCallbackUri,
   exampleAtprotoOAuthClientId,
@@ -78,7 +76,7 @@ Deno.test("example handoff verifies selection and builds app OAuth start URL", a
   );
 });
 
-Deno.test("example Atmosphere Login helpers expose redirect and popup callbacks", () => {
+Deno.test("example Atmosphere Login helpers name its client and callback", () => {
   const origin = "https://app.example";
   assertEquals(
     exampleAtmosphereLoginClientId(origin),
@@ -88,41 +86,16 @@ Deno.test("example Atmosphere Login helpers expose redirect and popup callbacks"
     exampleAtmosphereLoginCallbackUri(origin),
     "https://app.example/examples/atmosphere-login/callback",
   );
-  assertEquals(
-    exampleAtmosphereLoginPopupCallbackUri(origin),
-    "https://app.example/examples/atmosphere-login/callback?mode=popup",
-  );
 });
 
 Deno.test("example callback return URI preserves fixed params and removes callback params", () => {
   const url = new URL(
-    "https://app.example/examples/atmosphere-login/callback?mode=popup&selection_token=token&client_id=client&state=abc&handle=user.example&handoff=1&inspect=1#ignored",
+    "https://app.example/examples/atmosphere-login/callback?tenant=one&selection_token=token&client_id=client&state=abc&handle=user.example&inspect=1#ignored",
   );
   assertEquals(
     exampleAtmosphereLoginVerifiedReturnUri(url),
-    "https://app.example/examples/atmosphere-login/callback?mode=popup",
+    "https://app.example/examples/atmosphere-login/callback?tenant=one",
   );
-});
-
-Deno.test("example replay store rejects active JTIs and prunes expired entries", async () => {
-  let now = 10;
-  const replayStore = createMemorySelectionReplayStore(10, () => now);
-  await replayStore.add("selection-a", 12);
-  assertEquals(await replayStore.has("selection-a"), true);
-
-  now = 13;
-  assertEquals(await replayStore.has("selection-a"), false);
-});
-
-Deno.test("example replay store caps retained entries", async () => {
-  const replayStore = createMemorySelectionReplayStore(2, () => 10);
-  await replayStore.add("selection-a", 20);
-  await replayStore.add("selection-b", 30);
-  await replayStore.add("selection-c", 40);
-
-  assertEquals(await replayStore.has("selection-a"), false);
-  assertEquals(await replayStore.has("selection-b"), true);
-  assertEquals(await replayStore.has("selection-c"), true);
 });
 
 Deno.test("example OAuth metadata helpers use the example app routes", () => {

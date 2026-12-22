@@ -169,19 +169,21 @@ Deno.test("invalid-session deletion is compare-and-swap guarded", async () => {
         return Promise.resolve({ rowsAffected: 1 });
       },
     },
-    current,
+    current.did,
+    "stored",
   );
   assertEquals(deleted, true);
   assertEquals(calls, [{
     sql: "DELETE FROM oauth_session WHERE did = ? AND value = ?",
-    args: [current.did, JSON.stringify(current)],
+    args: [current.did, "stored"],
   }]);
 
   const raced = await deleteSessionIfUnchangedForTest(
     {
       execute: () => Promise.resolve({ rowsAffected: 0 }),
     },
-    current,
+    current.did,
+    "stored",
   );
   assertEquals(raced, false);
 });

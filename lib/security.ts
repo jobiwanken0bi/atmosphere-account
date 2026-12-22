@@ -417,12 +417,6 @@ function isHostClaimRoute(pathname: string): boolean {
     /^\/hosts\/[^/]+\/claim$/.test(pathname);
 }
 
-function isPopupCompatibleLoginRoute(pathname: string): boolean {
-  return pathname === "/login/select" ||
-    pathname === "/examples/atmosphere-login/app" ||
-    pathname === "/examples/atmosphere-login/callback";
-}
-
 function isRenderedAccountHtml(headers: Headers, pathname: string): boolean {
   if (pathname !== "/account" && !pathname.startsWith("/account/")) {
     return false;
@@ -490,15 +484,6 @@ function applySecurityHeaders(headers: Headers, pathname: string): void {
   }
   if (isRenderedPrivateApplicationHtml(headers, pathname)) {
     forcePrivateCachePolicy(headers);
-  }
-  if (isPopupCompatibleLoginRoute(pathname)) {
-    headers.set("cross-origin-opener-policy", "same-origin-allow-popups");
-  }
-  if (
-    pathname === "/atmosphere-login.js" ||
-    pathname === "/atmosphere-login-server.js"
-  ) {
-    setDefault(headers, "access-control-allow-origin", "*");
   }
 }
 

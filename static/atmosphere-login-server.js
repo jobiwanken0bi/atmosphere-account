@@ -1,12 +1,187 @@
+/**
+ * Login with Atmosphere 1.0.0, for the server of an app that offers it.
+ *
+ * Runs anywhere with web-standard `fetch` and `crypto`: Node 20 or later, Deno,
+ * Bun and edge runtimes. It has no dependencies, so save a copy in your project.
+ *
+ *   const login = createAtmosphereLogin({ clientId, returnUri });
+ *   const { url, cookie } = login.start();        // send the person to `url`
+ *   const result = await login.finish(request);   // when they come back
+ *
+ * A result only says which account the person chose. It isn't proof that the
+ * account is theirs: always finish with your own AT Protocol OAuth.
+ */
+const ATMOSPHERE_ORIGIN = "https://login.atmosphereaccount.com";
+const STATE_COOKIE = "atmosphere_login_";
+const STATE_COOKIE_MAX_AGE_SEC = 15 * 60;
+const MAX_REMEMBERED_TOKENS = 10_000;
 const DEFAULT_MAX_TOKEN_AGE_SEC = 5 * 60;
 const DEFAULT_JWKS_TIMEOUT_MS = 3000;
 const DEFAULT_JWKS_CACHE_TTL_MS = 5 * 60 * 1000;
 const DEFAULT_JWKS_MAX_BYTES = 64 * 1024;
 const MAX_SELECTION_TOKEN_BYTES = 8 * 1024;
+// Someone sending made-up tokens can't make us ask for the keys over and over.
+const MIN_JWKS_REFRESH_MS = 30 * 1000;
 const jwksCache = new Map();
+const jwksRequests = new Map();
+
+/**
+ * @typedef {object} AtmosphereLoginOptions
+ * @property {string} clientId Your registered client ID.
+ * @property {string} returnUri The registered address `finish` runs at.
+ * @property {string} [scope] Shown to the picker. Your own OAuth sets the scopes.
+ * @property {string} [atmosphereOrigin] Another deployment, for testing.
+ * @property {ReplayStore} [replayStore] Needed once you run more than one server.
+ * @property {typeof fetch} [fetchImpl]
+ *
+ * @typedef {object} ReplayStore
+ * @property {(id: string, expiresAtSec: number) => boolean | Promise<boolean>} consume
+ * Remember `id` until it expires. Say `false` if it was already there.
+ *
+ * @typedef {object} ChosenAccount
+ * @property {string} did Permanent. Compare it with the `sub` your OAuth returns.
+ * @property {string} handle A name to show. People can change it.
+ * @property {string | null} pdsUrl
+ *
+ * @typedef {{ ok: true, account: ChosenAccount, claims: any, cookie: string }
+ *   | { ok: false, error: string, cancelled: boolean, cookie: string | null }
+ * } AtmosphereLoginResult
+ */
+
+/** Everything an app's server needs for Login with Atmosphere.
+ * @param {AtmosphereLoginOptions} options */
+export function createAtmosphereLogin(options) {
+  for (const key of ["clientId", "returnUri"]) {
+    if (!options?.[key] || !isSafeAbsoluteUrl(options[key])) {
+      throw new Error(`Login with Atmosphere needs a full ${key} address`);
+    }
+  }
+  const { clientId, returnUri, scope, replayStore, fetchImpl } = options;
+  const atmosphereOrigin = new URL(
+    options.atmosphereOrigin || ATMOSPHERE_ORIGIN,
+  ).origin;
+  // Only an https address may use the cookie name other subdomains can't set.
+  const secure = new URL(returnUri).protocol === "https:";
+  const cookieName = (state) =>
+    `${secure ? "__Host-" : ""}${STATE_COOKIE}${state}`;
+  const cookieFlags = (maxAge) =>
+    `Path=/; Max-Age=${maxAge}; HttpOnly; SameSite=Lax${
+      secure ? "; Secure" : ""
+    }`;
+
+  return {
+    /** Send the person to `url`, and set `cookie` on the same response.
+     * @returns {{ url: string, cookie: string, state: string }} */
+    start() {
+      const state = b64uEncode(crypto.getRandomValues(new Uint8Array(24)));
+      const url = new URL("/login/select", atmosphereOrigin);
+      url.searchParams.set("client_id", clientId);
+      url.searchParams.set("return_uri", returnUri);
+      url.searchParams.set("state", state);
+      if (scope) url.searchParams.set("scope", scope);
+      return {
+        url: url.toString(),
+        state,
+        cookie: `${cookieName(state)}=1; ${
+          cookieFlags(STATE_COOKIE_MAX_AGE_SEC)
+        }`,
+      };
+    },
+
+    /** Check the request that came back to `returnUri`. Takes a web `Request`,
+     * or a Node one (`{ url, headers }`). Set `cookie` on your response.
+     * @param {{ url: string, headers: any }} request
+     * @returns {Promise<AtmosphereLoginResult>} */
+    async finish(request) {
+      const fail = (error, cookie = null, cancelled = false) => ({
+        ok: false,
+        error,
+        cancelled,
+        cookie,
+      });
+      let params;
+      try {
+        params = new URL(request.url, returnUri).searchParams;
+      } catch {
+        return fail("invalid callback URL");
+      }
+      const state = params.get("state") || "";
+      if (
+        !/^[A-Za-z0-9_-]{32}$/.test(state) ||
+        !hasCookie(request.headers, cookieName(state))
+      ) return fail("login was not started in this browser");
+      const cookie = `${cookieName(state)}=; ${cookieFlags(0)}`;
+      if (params.has("error")) {
+        const cancelled = params.get("error") === "access_denied";
+        return fail(
+          cancelled ? "cancelled" : "login failed",
+          cookie,
+          cancelled,
+        );
+      }
+      let result;
+      try {
+        result = await verifyAtmosphereLoginCallback({
+          url: `${returnUri.split("#")[0].split("?")[0]}?${params}`,
+          atmosphereOrigin,
+          expectedClientId: clientId,
+          expectedReturnUri: returnUri,
+          expectedState: state,
+          replayStore,
+          fetchImpl,
+        });
+      } catch (error) {
+        return fail(
+          error instanceof Error ? error.message : "login failed",
+          cookie,
+        );
+      }
+      if (!result.ok) return fail(result.error, cookie);
+      const { claims } = result;
+      return {
+        ok: true,
+        account: {
+          did: claims.sub,
+          handle: claims.handle,
+          pdsUrl: claims.pds_url || null,
+        },
+        claims,
+        cookie,
+      };
+    },
+  };
+}
+
+/** Remembers used logins in this process. Several servers need a shared store.
+ * @returns {ReplayStore} */
+export function createMemoryReplayStore() {
+  const used = new Map();
+  return {
+    consume(id, expiresAtSec) {
+      const nowSec = Date.now() / 1000;
+      for (const [usedId, expires] of used) {
+        // Oldest first, and they all last equally long.
+        if (expires > nowSec && used.size < MAX_REMEMBERED_TOKENS) break;
+        used.delete(usedId);
+      }
+      if (used.has(id)) return false;
+      used.set(id, expiresAtSec);
+      return true;
+    },
+  };
+}
+const defaultReplayStore = createMemoryReplayStore();
+
+function hasCookie(headers, name) {
+  const header = typeof headers?.get === "function"
+    ? headers.get("cookie")
+    : headers?.cookie;
+  return typeof header === "string" &&
+    header.split(";").some((pair) => pair.trim() === `${name}=1`);
+}
 
 export async function fetchAtmosphereLoginPublicJwk(
-  atmosphereOrigin = "https://login.atmosphereaccount.com",
+  atmosphereOrigin = ATMOSPHERE_ORIGIN,
   options = {},
 ) {
   const jwks = await fetchAtmosphereLoginJwks(atmosphereOrigin, options);
@@ -16,7 +191,7 @@ export async function fetchAtmosphereLoginPublicJwk(
     if (!options.kid || options.cache === false) throw error;
     const refreshed = await fetchAtmosphereLoginJwks(atmosphereOrigin, {
       ...options,
-      cache: false,
+      refresh: true,
     });
     return selectAtmosphereLoginPublicJwk(refreshed, options.kid);
   }
@@ -24,7 +199,7 @@ export async function fetchAtmosphereLoginPublicJwk(
 
 export async function fetchAtmosphereLoginPublicJwkForToken(
   token,
-  atmosphereOrigin = "https://login.atmosphereaccount.com",
+  atmosphereOrigin = ATMOSPHERE_ORIGIN,
   options = {},
 ) {
   const kid = readAtmosphereLoginTokenKid(token);
@@ -40,18 +215,41 @@ export async function fetchAtmosphereLoginPublicJwkForToken(
 }
 
 export async function fetchAtmosphereLoginJwks(
-  atmosphereOrigin = "https://login.atmosphereaccount.com",
+  atmosphereOrigin = ATMOSPHERE_ORIGIN,
   options = {},
 ) {
   const url = new URL("/oauth/jwks.json", atmosphereOrigin);
   const cacheTtlMs = options.cacheTtlMs ?? DEFAULT_JWKS_CACHE_TTL_MS;
-  const cacheEnabled = options.cache !== false && cacheTtlMs > 0;
-  const cacheKey = url.toString();
-  const nowMs = Date.now();
-  if (cacheEnabled) {
-    const cached = jwksCache.get(cacheKey);
-    if (cached && cached.expiresAtMs > nowMs) return cached.jwks;
+  if (options.cache === false || cacheTtlMs <= 0) {
+    return await requestJwks(url, options);
   }
+  const cacheKey = url.toString();
+  const cached = jwksCache.get(cacheKey);
+  if (cached) {
+    const age = Date.now() - cached.fetchedAtMs;
+    const maxAge = options.refresh
+      ? Math.min(MIN_JWKS_REFRESH_MS, cacheTtlMs)
+      : cacheTtlMs;
+    if (age < maxAge) return cached.jwks;
+  }
+  let request = jwksRequests.get(cacheKey);
+  if (!request) {
+    request = requestJwks(url, options).then((jwks) => {
+      jwksCache.set(cacheKey, { jwks, fetchedAtMs: Date.now() });
+      return jwks;
+    }).finally(() => jwksRequests.delete(cacheKey));
+    jwksRequests.set(cacheKey, request);
+  }
+  try {
+    return await request;
+  } catch (error) {
+    // The keys rarely change, so the last ones beat no login at all.
+    if (cached) return cached.jwks;
+    throw error;
+  }
+}
+
+async function requestJwks(url, options) {
   const fetchImpl = options.fetchImpl || fetch;
   const timeoutMs = options.timeoutMs ?? DEFAULT_JWKS_TIMEOUT_MS;
   const controller = typeof AbortController === "function"
@@ -64,8 +262,11 @@ export async function fetchAtmosphereLoginJwks(
   try {
     response = await fetchImpl(url, {
       signal: controller?.signal,
-      redirect: "error",
-      cache: "no-store",
+      headers: { accept: "application/json" },
+      // Edge runtimes don't have "error". A redirect still fails as not ok.
+      redirect: "manual",
+      // Next.js would otherwise be free to keep the first answer forever.
+      next: { revalidate: 0 },
     });
   } catch (error) {
     if (error?.name === "AbortError") {
@@ -91,7 +292,7 @@ export async function fetchAtmosphereLoginJwks(
     !contentType.includes("application/jwk-set+json")
   ) {
     await response.body?.cancel().catch(() => {});
-    throw new Error("Atmosphere Login JWKS response was not JSON");
+    throw new Error("Login with Atmosphere JWKS response was not JSON");
   }
   const bodyTimeoutId =
     controller && Number.isFinite(timeoutMs) && timeoutMs > 0
@@ -106,7 +307,7 @@ export async function fetchAtmosphereLoginJwks(
     );
   } catch (error) {
     if (controller?.signal.aborted) {
-      throw new Error("Atmosphere Login JWKS request timed out");
+      throw new Error("Login with Atmosphere JWKS request timed out");
     }
     throw error;
   } finally {
@@ -118,17 +319,15 @@ export async function fetchAtmosphereLoginJwks(
   } catch {
     throw new Error("Login with Atmosphere JWKS was not valid JSON");
   }
-  if (cacheEnabled) {
-    jwksCache.set(cacheKey, {
-      jwks,
-      expiresAtMs: nowMs + cacheTtlMs,
-    });
+  if (!Array.isArray(jwks?.keys) || jwks.keys.length === 0) {
+    throw new Error("Login with Atmosphere JWKS did not include a key");
   }
   return jwks;
 }
 
 export function clearAtmosphereLoginJwksCache() {
   jwksCache.clear();
+  jwksRequests.clear();
 }
 
 export function selectAtmosphereLoginPublicJwk(jwks, kid = null) {
@@ -160,7 +359,7 @@ export function readAtmosphereLoginTokenHeader(token) {
     typeof token !== "string" ||
     new TextEncoder().encode(token).byteLength > MAX_SELECTION_TOKEN_BYTES
   ) {
-    throw new Error("Atmosphere Login selection token is malformed");
+    throw new Error("Login with Atmosphere selection token is malformed");
   }
   const parts = token.split(".");
   if (parts.length !== 3 || !parts[0]) {
@@ -218,6 +417,8 @@ export async function verifyAtmosphereLoginCallback(options) {
   const result = await verifyAtmosphereSelectionToken({
     token,
     publicJwk: options.publicJwk,
+    atmosphereOrigin: options.atmosphereOrigin,
+    fetchImpl: options.fetchImpl,
     expectedIssuer: options.expectedIssuer,
     expectedAudience: options.expectedClientId,
     expectedState: options.expectedState,
@@ -240,14 +441,14 @@ export async function verifyAtmosphereLoginCallback(options) {
 
 async function readBoundedResponseText(response, maxBytes, signal) {
   if (!Number.isSafeInteger(maxBytes) || maxBytes <= 0) {
-    throw new Error("Atmosphere Login JWKS response limit was invalid");
+    throw new Error("Login with Atmosphere JWKS response limit was invalid");
   }
   const rawLength = response.headers.get("content-length");
   if (rawLength) {
     const length = Number(rawLength);
     if (Number.isFinite(length) && length > maxBytes) {
       await response.body?.cancel().catch(() => {});
-      throw new Error("Atmosphere Login JWKS response was too large");
+      throw new Error("Login with Atmosphere JWKS response was too large");
     }
   }
   if (!response.body) return "";
@@ -267,7 +468,7 @@ async function readBoundedResponseText(response, maxBytes, signal) {
       total += value.byteLength;
       if (total > maxBytes) {
         await reader.cancel().catch(() => {});
-        throw new Error("Atmosphere Login JWKS response was too large");
+        throw new Error("Login with Atmosphere JWKS response was too large");
       }
       chunks.push(value);
     }
@@ -286,7 +487,26 @@ async function readBoundedResponseText(response, maxBytes, signal) {
 }
 
 export async function verifyAtmosphereSelectionToken(options) {
-  const verified = await verifyEs256(options.token, options.publicJwk).catch(
+  // Leaving one of these out would accept a token meant for another app.
+  if (!options.expectedAudience) {
+    return { ok: false, error: "missing expected audience" };
+  }
+  if (!options.expectedState) {
+    return { ok: false, error: "missing expected state" };
+  }
+  if (!options.expectedReturnUri) {
+    console.warn(
+      "Login with Atmosphere: pass expectedReturnUri to check where the login was sent",
+    );
+  }
+  const origin = options.atmosphereOrigin || options.expectedIssuer ||
+    ATMOSPHERE_ORIGIN;
+  const expectedIssuer = options.expectedIssuer || new URL(origin).origin;
+  const publicJwk = options.publicJwk ||
+    await fetchAtmosphereLoginPublicJwkForToken(options.token, origin, {
+      fetchImpl: options.fetchImpl,
+    });
+  const verified = await verifyEs256(options.token, publicJwk).catch(
     () => null,
   );
   if (!verified) return { ok: false, error: "invalid signature" };
@@ -314,13 +534,13 @@ export async function verifyAtmosphereSelectionToken(options) {
   if (claims.iat < now - maxAge) {
     return { ok: false, error: "token is too old", claims };
   }
-  if (options.expectedIssuer && claims.iss !== options.expectedIssuer) {
+  if (claims.iss !== expectedIssuer) {
     return { ok: false, error: "issuer mismatch", claims };
   }
-  if (options.expectedAudience && claims.aud !== options.expectedAudience) {
+  if (claims.aud !== options.expectedAudience) {
     return { ok: false, error: "audience mismatch", claims };
   }
-  if (options.expectedState && claims.state !== options.expectedState) {
+  if (claims.state !== options.expectedState) {
     return { ok: false, error: "state mismatch", claims };
   }
   if (options.expectedReturnUri) {
@@ -333,18 +553,16 @@ export async function verifyAtmosphereSelectionToken(options) {
       return { ok: false, error: "return URI mismatch", claims };
     }
   }
-  if (options.replayStore) {
-    if (options.replayStore.consume) {
-      const consumed = await options.replayStore.consume(
-        claims.jti,
-        claims.exp,
-      );
-      if (!consumed) return { ok: false, error: "replayed token", claims };
-    } else {
-      const seen = await options.replayStore.has(claims.jti);
-      if (seen) return { ok: false, error: "replayed token", claims };
-      await options.replayStore.add(claims.jti, claims.exp);
+  const replayStore = options.replayStore || defaultReplayStore;
+  if (replayStore.consume) {
+    if (!await replayStore.consume(claims.jti, claims.exp)) {
+      return { ok: false, error: "replayed token", claims };
     }
+  } else {
+    if (await replayStore.has(claims.jti)) {
+      return { ok: false, error: "replayed token", claims };
+    }
+    await replayStore.add(claims.jti, claims.exp);
   }
   return { ok: true, claims };
 }
@@ -410,6 +628,15 @@ async function verifyEs256(jwt, publicJwk) {
     new TextEncoder().encode(`${encodedHeader}.${encodedPayload}`),
   );
   return ok ? { header, payload } : null;
+}
+
+function b64uEncode(bytes) {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(
+    /=+$/,
+    "",
+  );
 }
 
 function b64uDecode(input) {

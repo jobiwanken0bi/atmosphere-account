@@ -6,6 +6,7 @@ import {
   type LoginApp,
   verifyLoginSelectionTokenDetailed,
 } from "../../../lib/atmosphere-login.ts";
+import { dbSelectionReplayStore } from "../../../lib/atmosphere-login-replay.ts";
 import { checkDurableRateLimit } from "../../../lib/rate-limit.ts";
 import {
   readFormDataRequestWithLimit,
@@ -136,33 +137,38 @@ async function readInput(
   return qs;
 }
 
-async function handle(ctx: { req: Request; url: URL }): Promise<Response> {
+/** One app's server checks every login from one address, so only the checks
+ * that fail count towards a limit. */
+async function refuse(
+  req: Request,
+  status: number,
+  error: string,
+  corsHeaders: HeadersInit = {},
+): Promise<Response> {
   const limited = await checkDurableRateLimit(
-    ctx.req,
+    req,
     SELECTION_VERIFICATION_RATE_LIMIT,
   );
-  if (!limited.ok) {
-    return json({ active: false, error: "rate_limited" }, {
+  return limited.ok
+    ? json({ active: false, bound: false, error }, { status }, corsHeaders)
+    : json({ active: false, bound: false, error: "rate_limited" }, {
       status: 429,
       headers: { "retry-after": String(limited.retryAfter) },
-    });
-  }
+    }, corsHeaders);
+}
+
+async function handle(ctx: { req: Request; url: URL }): Promise<Response> {
   const large = rejectLargeRequest(ctx.req, MAX_SELECTION_REQUEST_BODY_BYTES);
   if (large) {
-    return json({ active: false, error: "request body too large" }, {
-      status: 413,
-    });
+    return await refuse(ctx.req, 413, "request body too large");
   }
   let input: SelectionVerificationInput;
   try {
     input = await readInput(ctx.req, ctx.url);
   } catch (error) {
-    return json({
-      active: false,
-      error: error instanceof RequestBodyTooLargeError
-        ? "request body too large"
-        : "invalid request",
-    }, { status: error instanceof RequestBodyTooLargeError ? 413 : 400 });
+    return error instanceof RequestBodyTooLargeError
+      ? await refuse(ctx.req, 413, "request body too large")
+      : await refuse(ctx.req, 400, "invalid request");
   }
   const normalizedClientId = normalizeUrl(input.expectedClientId);
   const currentApp = normalizedClientId
@@ -171,76 +177,35 @@ async function handle(ctx: { req: Request; url: URL }): Promise<Response> {
   const corsHeaders = await selectionCorsHeaders(ctx.req, input, {
     getLoginApp: () => Promise.resolve(currentApp),
   });
+  const no = (status: number, error: string) =>
+    refuse(ctx.req, status, error, corsHeaders);
   const token = input.token;
-  if (!token) {
-    return json(
-      { active: false, error: "missing token" },
-      { status: 400 },
-      corsHeaders,
-    );
-  }
+  if (!token) return await no(400, "missing token");
   if (token.length > MAX_SELECTION_TOKEN_LENGTH) {
-    return json(
-      { active: false, error: "token is too long" },
-      { status: 400 },
-      corsHeaders,
-    );
+    return await no(400, "token is too long");
   }
   if (!hasCompleteSelectionBinding(input)) {
-    return json(
-      {
-        active: false,
-        bound: false,
-        error:
-          "complete binding expectations are required: provide client_id, return_uri, state, and iss",
-      },
-      { status: 400 },
-      corsHeaders,
+    return await no(
+      400,
+      "complete binding expectations are required: provide client_id, return_uri, state, and iss",
     );
   }
   if (!canAppVerifySelection(input, currentApp)) {
-    return json(
-      {
-        active: false,
-        bound: false,
-        error: "login environment is unavailable",
-      },
-      { status: 403 },
-      corsHeaders,
-    );
+    return await no(403, "login environment is unavailable");
   }
   const result = await verifyLoginSelectionTokenDetailed(token, {
     expectedIssuer: input.expectedIssuer ?? undefined,
   });
-  if (!result.ok) {
-    return json(
-      {
-        active: false,
-        bound: false,
-        error: result.error,
-      },
-      { status: 401 },
-      corsHeaders,
-    );
-  }
+  if (!result.ok) return await no(401, result.error);
   const bindingError = verifySelectionBinding(result.claims, input);
-  if (bindingError) {
-    return json(
-      {
-        active: true,
-        bound: false,
-        error: bindingError,
-      },
-      { status: 200 },
-      corsHeaders,
-    );
+  if (bindingError) return await no(401, bindingError);
+  // Last, so a check that fails for another reason doesn't use it up.
+  const { jti, exp } = result.claims;
+  if (!await dbSelectionReplayStore.consume!(jti, exp)) {
+    return await no(401, "token was already used");
   }
   return json(
-    {
-      active: true,
-      bound: true,
-      payload: result.claims,
-    },
+    { active: true, bound: true, payload: result.claims },
     {},
     corsHeaders,
   );

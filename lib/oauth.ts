@@ -16,7 +16,7 @@ import { withDb } from "./db.ts";
 import {
   generateEs256KeyPair,
   importEs256PrivateKey,
-  loadClientPrivateKey,
+  loadSigningKey,
   publicJwkOnly,
   randomB64u,
   sha256B64u,
@@ -29,6 +29,7 @@ import {
   normalizeServiceEndpoint,
   resolveIdentity,
 } from "./identity.ts";
+import { lookUpHost, lookUpIdentity } from "./login-lookup.ts";
 import {
   ATPROTO_FETCH_TIMEOUT_MS,
   clientId as defaultMetadataClientId,
@@ -53,6 +54,9 @@ import type { OAuthAction } from "./oauth-action.ts";
 import { hasValidLoginSelectionContinuationBinding } from "./oauth-continuation.ts";
 import { readResponseTextWithLimit } from "./security.ts";
 import { OAuthStateCleanup } from "./oauth-state-cleanup.ts";
+import { openFromStorage, sealForStorage } from "./secret-storage.ts";
+import { atHost, logOAuthFailure } from "./oauth-failure.ts";
+import { releaseWorkerLease, tryAcquireWorkerLease } from "./worker-lease.ts";
 
 const STATE_TTL_MS = 10 * 60 * 1000;
 const ACCESS_TOKEN_REFRESH_THRESHOLD_MS = 60 * 1000;
@@ -315,7 +319,10 @@ async function buildClientAssertion(
     throw new Error("local OAuth client does not use client assertions");
   }
   if (!OAUTH_PRIVATE_JWK || !OAUTH_KID) throw new OAuthNotConfiguredError();
-  const privateKey = await loadClientPrivateKey(OAUTH_PRIVATE_JWK!);
+  const privateKey = await loadSigningKey(
+    "OAUTH_PRIVATE_JWK",
+    OAUTH_PRIVATE_JWK,
+  );
   const iat = Math.floor(Date.now() / 1000);
   return signEs256({
     header: { kid: OAUTH_KID! },
@@ -334,6 +341,7 @@ async function buildClientAssertion(
 /* ---------------- DB-backed flow + session storage ---------------- */
 
 async function saveFlowState(state: FlowState): Promise<void> {
+  const sealed = await sealForStorage(`oauth_state:${state.state}`, state);
   await withDb(async (c) => {
     await c.execute({
       sql: `INSERT INTO oauth_state (key, value, expires_at)
@@ -341,7 +349,7 @@ async function saveFlowState(state: FlowState): Promise<void> {
          ON CONFLICT(key) DO UPDATE SET
            value = excluded.value,
            expires_at = excluded.expires_at`,
-      args: [state.state, JSON.stringify(state), Date.now() + STATE_TTL_MS],
+      args: [state.state, sealed, Date.now() + STATE_TTL_MS],
     });
     await oauthStateCleanup.run(c);
   });
@@ -362,7 +370,10 @@ async function loadFlowState(stateKey: string): Promise<FlowState | null> {
       });
       return null;
     }
-    return JSON.parse(row.value as string) as FlowState;
+    return await openFromStorage<FlowState>(
+      `oauth_state:${stateKey}`,
+      String(row.value),
+    );
   });
 }
 
@@ -376,25 +387,35 @@ async function deleteFlowState(stateKey: string): Promise<void> {
 }
 
 interface StoredSession {
-  session: SessionData;
+  /** Null when the row can't be read any more, so it's free to replace. */
+  session: SessionData | null;
   serialized: string;
 }
 
+/** The exact text of the row each login was read from or saved to. Every seal
+ * looks different, so this is what shows whether the row has changed since. */
+const storedAs = new WeakMap<SessionData, string>();
+
+export function sealSession(session: SessionData): Promise<string> {
+  return sealForStorage(`oauth_session:${session.did}`, session);
+}
+
 async function loadStoredSession(did: string): Promise<StoredSession | null> {
-  return await withDb(async (c) => {
+  const serialized = await withDb(async (c) => {
     const r = await c.execute({
       sql: `SELECT value FROM oauth_session WHERE did = ?`,
       args: [did],
     });
-    if (r.rows.length === 0) return null;
-    const serialized = String(
-      (r.rows[0] as Record<string, unknown>).value,
-    );
-    return {
-      session: JSON.parse(serialized) as SessionData,
-      serialized,
-    };
+    const row = r.rows[0] as Record<string, unknown> | undefined;
+    return row ? String(row.value) : null;
   });
+  if (serialized === null) return null;
+  const session = await openFromStorage<SessionData>(
+    `oauth_session:${did}`,
+    serialized,
+  );
+  if (session) storedAs.set(session, serialized);
+  return { session, serialized };
 }
 
 export async function loadSession(did: string): Promise<SessionData | null> {
@@ -402,12 +423,13 @@ export async function loadSession(did: string): Promise<SessionData | null> {
 }
 
 async function insertSessionIfAbsent(session: SessionData): Promise<boolean> {
+  const sealed = await sealSession(session);
   return await withDb(async (c) => {
     const result = await c.execute({
       sql: `INSERT INTO oauth_session (did, value, expires_at)
          VALUES (?, ?, ?)
          ON CONFLICT(did) DO NOTHING`,
-      args: [session.did, JSON.stringify(session), session.expiresAt],
+      args: [session.did, sealed, session.expiresAt],
     });
     return Number(result.rowsAffected ?? 0) === 1;
   });
@@ -415,22 +437,21 @@ async function insertSessionIfAbsent(session: SessionData): Promise<boolean> {
 
 async function replaceSessionIfUnchanged(
   session: SessionData,
-  expectedSerialized: string,
+  expectedSerialized: string | undefined,
 ): Promise<boolean> {
-  return await withDb(async (c) => {
+  if (!expectedSerialized) return false;
+  const sealed = await sealSession(session);
+  const replaced = await withDb(async (c) => {
     const result = await c.execute({
       sql: `UPDATE oauth_session
          SET value = ?, expires_at = ?
          WHERE did = ? AND value = ?`,
-      args: [
-        JSON.stringify(session),
-        session.expiresAt,
-        session.did,
-        expectedSerialized,
-      ],
+      args: [sealed, session.expiresAt, session.did, expectedSerialized],
     });
     return Number(result.rowsAffected ?? 0) === 1;
   });
+  if (replaced) storedAs.set(session, sealed);
+  return replaced;
 }
 
 async function deleteSessionIfUnchangedOnClient(
@@ -452,7 +473,8 @@ async function deleteSessionIfUnchangedOnClient(
 async function deleteSessionIfUnchanged(
   session: SessionData,
 ): Promise<boolean> {
-  const expectedSerialized = JSON.stringify(session);
+  const expectedSerialized = storedAs.get(session);
+  if (!expectedSerialized) return false;
   return await withDb(async (c) =>
     await deleteSessionIfUnchangedOnClient(
       c,
@@ -468,13 +490,10 @@ export async function deleteSessionIfUnchangedForTest(
       rowsAffected?: number | bigint;
     }>;
   },
-  session: SessionData,
+  did: string,
+  serialized: string,
 ): Promise<boolean> {
-  return await deleteSessionIfUnchangedOnClient(
-    c,
-    session.did,
-    JSON.stringify(session),
-  );
+  return await deleteSessionIfUnchangedOnClient(c, did, serialized);
 }
 
 function oauthClientIdForSession(session: SessionData): string {
@@ -515,19 +534,19 @@ async function saveRefreshedSession(
   let expected = previous;
   let next = refreshed;
   for (let attempt = 0; attempt < 4; attempt++) {
-    if (await replaceSessionIfUnchanged(next, JSON.stringify(expected))) {
+    if (await replaceSessionIfUnchanged(next, storedAs.get(expected))) {
       return next;
     }
-    const current = await loadStoredSession(previous.did);
+    const current = await loadSession(previous.did);
     if (!current) throw new Error("OAuth session was removed during refresh");
-    if (!sameRefreshAuthorization(current.session, previous)) {
+    if (!sameRefreshAuthorization(current, previous)) {
       // A callback or another refresh installed newer authorization. Never
       // replace it with the result of this now-stale refresh request.
-      return current.session;
+      return current;
     }
-    expected = current.session;
+    expected = current;
     next = {
-      ...current.session,
+      ...current,
       accessToken: refreshed.accessToken,
       refreshToken: refreshed.refreshToken,
       expiresAt: refreshed.expiresAt,
@@ -588,8 +607,9 @@ async function saveCallbackSession(
       continue;
     }
     if (
-      replaceableSessionHash &&
-      await sha256B64u(current.serialized) === replaceableSessionHash
+      !current.session ||
+      (replaceableSessionHash &&
+        await sha256B64u(current.serialized) === replaceableSessionHash)
     ) {
       if (await replaceSessionIfUnchanged(session, current.serialized)) {
         return "saved";
@@ -676,7 +696,7 @@ export async function startLogin(
       capabilities ?? ["identity"],
     )
   ) throw new Error("invalid OAuth continuation binding");
-  const id = await resolveIdentity(handleOrDid);
+  const id = await lookUpIdentity(handleOrDid);
   const persistSession = shouldPersistOAuthSession(
     options?.persistSession,
     options?.continuation,
@@ -706,7 +726,9 @@ export async function startLogin(
     : DEFAULT_OAUTH_SCOPE);
   assertCurrentOAuthScope(requestedScope);
   const config = oauthClientConfig({ ...options, scope: requestedScope });
-  const asMeta = await discoverAuthServer(id.pdsUrl);
+  const asMeta = await lookUpHost(id.pdsUrl).catch((error) => {
+    throw atHost(error, id.pdsUrl);
+  });
   const clientId = oauthClientId(config);
 
   const dpop = await generateEs256KeyPair();
@@ -740,7 +762,9 @@ export async function startLogin(
   };
   await saveFlowState(flow);
 
-  const parRes = await pushParRequest(flow);
+  const parRes = await pushParRequest(flow).catch((error) => {
+    throw atHost(error, flow.pdsUrl);
+  });
   const authUrl = new URL(asMeta.authorization_endpoint);
   authUrl.searchParams.set("client_id", clientId);
   authUrl.searchParams.set("request_uri", parRes.requestUri);
@@ -788,7 +812,11 @@ export async function startHostAccountCreation(
   assertCurrentOAuthScope(requestedScope);
   const config = oauthClientConfig({ ...options, scope: requestedScope });
   const pdsUrl = normalizeServiceEndpoint(serviceEndpoint);
-  const asMeta = await discoverAccountCreationAuthServer(pdsUrl);
+  const asMeta = await discoverAccountCreationAuthServer(pdsUrl).catch(
+    (error) => {
+      throw atHost(error, pdsUrl);
+    },
+  );
   if (!asMeta.prompt_values_supported?.includes("create")) {
     throw new OAuthAccountCreationUnsupportedError(
       new URL(pdsUrl).hostname,
@@ -825,7 +853,9 @@ export async function startHostAccountCreation(
   };
   await saveFlowState(flow);
 
-  const parRes = await pushParRequest(flow);
+  const parRes = await pushParRequest(flow).catch((error) => {
+    throw atHost(error, flow.pdsUrl);
+  });
   const authUrl = new URL(asMeta.authorization_endpoint);
   authUrl.searchParams.set("client_id", clientId);
   authUrl.searchParams.set("request_uri", parRes.requestUri);
@@ -1072,6 +1102,8 @@ export async function completeCallback(
     code: params.code,
     redirect_uri: flow.redirectUri ?? defaultRedirectUri(),
     code_verifier: flow.pkceVerifier,
+  }).catch((error) => {
+    throw atHost(error, flow.pdsUrl);
   });
   const requestedScope = flow.scope ?? DEFAULT_OAUTH_SCOPE;
   if (!scopeSafelyCoversScope(requestedScope, tokenRes.scope)) {
@@ -1383,7 +1415,7 @@ async function refreshSessionIdentity(
       asIssuer,
       identityCheckedAt: Date.now(),
     };
-    if (await replaceSessionIfUnchanged(updated, JSON.stringify(session))) {
+    if (await replaceSessionIfUnchanged(updated, storedAs.get(session))) {
       return updated;
     }
     return (await loadSession(session.did)) ?? null;
@@ -1394,6 +1426,60 @@ async function refreshSessionIdentity(
   }
 }
 
+/** Long enough for a slow host. If a server stops halfway, another one may
+ * take over after this. */
+const RENEWAL_LEASE_MS = 45_000;
+const RENEWAL_WAIT_MS = 15_000;
+const renewals = new Map<string, Promise<SessionData | null>>();
+
+/**
+ * A host gives out one renewal key at a time, and ends the login if an old one
+ * comes back. So each account renews once: everyone else here waits for that
+ * answer, and the other servers wait on a lease in the database.
+ */
+export function renewSessionOnce(
+  stale: SessionData,
+  renew: (session: SessionData) => Promise<SessionData> = refreshSession,
+): Promise<SessionData | null> {
+  const running = renewals.get(stale.did);
+  if (running) return running;
+  const renewal = renewUnderLease(stale, renew).finally(() =>
+    renewals.delete(stale.did)
+  );
+  renewals.set(stale.did, renewal);
+  return renewal;
+}
+
+async function renewUnderLease(
+  stale: SessionData,
+  renew: (session: SessionData) => Promise<SessionData>,
+): Promise<SessionData | null> {
+  const lease = `oauth-refresh:${stale.did}`;
+  const owner = randomB64u(12);
+  const giveUpAt = Date.now() + RENEWAL_WAIT_MS;
+  while (true) {
+    if (await tryAcquireWorkerLease(lease, owner, RENEWAL_LEASE_MS)) {
+      try {
+        // Someone may have finished just before this got the lease.
+        const latest = await loadSession(stale.did);
+        return !latest || !isDueForRenewal(latest)
+          ? latest
+          : await renew(latest);
+      } finally {
+        await releaseWorkerLease(lease, owner).catch(() => {});
+      }
+    }
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    const latest = await loadSession(stale.did);
+    if (!latest || !isDueForRenewal(latest)) return latest;
+    if (Date.now() > giveUpAt) throw new Error("renewal is taking too long");
+  }
+}
+
+function isDueForRenewal(session: SessionData): boolean {
+  return session.expiresAt - ACCESS_TOKEN_REFRESH_THRESHOLD_MS <= Date.now();
+}
+
 export async function getValidSession(
   did: string,
   options: { quiet?: boolean } = {},
@@ -1402,16 +1488,16 @@ export async function getValidSession(
   if (!session) return null;
   session = await refreshSessionIdentity(session);
   if (!session) return null;
-  if (session.expiresAt - ACCESS_TOKEN_REFRESH_THRESHOLD_MS > Date.now()) {
-    return session;
-  }
+  if (!isDueForRenewal(session)) return session;
   try {
-    session = await refreshSession(session);
-    return await refreshSessionIdentity(session);
-  } catch {
-    // Refresh errors can retain access, refresh, DPoP, or private-key data.
-    if (IS_DEV && !options.quiet) console.warn("session refresh failed");
-    return null;
+    const renewed = await renewSessionOnce(session);
+    return renewed && await refreshSessionIdentity(renewed);
+  } catch (error) {
+    if (!options.quiet) logOAuthFailure("renew", atHost(error, session.pdsUrl));
+    // Renewal starts a minute early, so a host that's briefly down doesn't
+    // have to end anything.
+    const latest = await loadSession(did).catch(() => null);
+    return latest && latest.expiresAt > Date.now() ? latest : null;
   }
 }
 
@@ -1474,7 +1560,7 @@ export async function authedFetch(
   requireDpopNonce(newNonce, "PDS");
   if (newNonce && newNonce !== session.pdsNonce) {
     const updated = { ...session, pdsNonce: newNonce };
-    await replaceSessionIfUnchanged(updated, JSON.stringify(session));
+    await replaceSessionIfUnchanged(updated, storedAs.get(session));
     if (res.status === 401 && attempt === 0) {
       return await authedFetch(did, url, init, 1);
     }

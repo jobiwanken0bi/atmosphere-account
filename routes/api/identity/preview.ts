@@ -10,7 +10,8 @@
  */
 
 import { define } from "../../../utils.ts";
-import { isDid, isHandle, resolveIdentity } from "../../../lib/identity.ts";
+import { isDid, isHandle } from "../../../lib/identity.ts";
+import { getHostReady, lookUpIdentity } from "../../../lib/login-lookup.ts";
 import { knownAccountHostForPicker } from "../../../lib/account-hosts.ts";
 import { bskyCdnAvatarUrl } from "../../../lib/avatar.ts";
 import { getBskyProfile } from "../../../lib/pds.ts";
@@ -157,7 +158,9 @@ export function resolvedPreviewMatch(
 }
 
 async function resolvePreview(identifier: string, hostOnly = false) {
-  const identity = await resolveIdentity(identifier);
+  const identity = await lookUpIdentity(identifier);
+  // Whoever looks up one exact person is about to log in as them.
+  getHostReady(identity.pdsUrl);
   const match = resolvedPreviewMatch(identity);
   if (hostOnly) return match;
   const profile = await getBskyProfile(identity.pdsUrl, identity.did);
@@ -216,7 +219,7 @@ export const handler = define.handlers({
     }
   }, {
     scope: "identity-preview",
-    capacity: 120,
+    capacity: 300,
     refillMs: 60_000,
   }),
 });

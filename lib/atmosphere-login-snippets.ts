@@ -1,42 +1,89 @@
-export type AtmosphereLoginButtonMode = "redirect" | "popup";
+import { LOGIN_SDK_RELEASE, loginSdkPath } from "./atmosphere-login-release.ts";
 
-export interface AtmosphereLoginButtonSnippetApp {
-  clientId: string;
-  appName: string;
-  appUri?: string | null;
-  logoUri?: string | null;
-}
+const LOGIN_ORIGIN = "https://login.atmosphereaccount.com";
 
+/** The button: a link to the app's own login address, which works by itself.
+ * The script only gives it its look. */
 export function loginButtonSnippet(
-  app: AtmosphereLoginButtonSnippetApp,
-  options: {
-    returnUri: string;
-    mode: AtmosphereLoginButtonMode;
-    scope?: string | null;
-  },
+  options: { atmosphereOrigin?: string; loginPath?: string } = {},
 ): string {
-  const attributes = [
-    "data-atmosphere-login",
-    attr("data-client-id", app.clientId),
-    attr("data-return-uri", options.returnUri),
-    attr("data-scope", options.scope || "atproto"),
-    attr("data-mode", options.mode),
-    attr("data-app-name", app.appName),
-  ];
-  if (app.logoUri) attributes.push(attr("data-app-logo", app.logoUri));
-  if (app.appUri) attributes.push(attr("data-app-homepage", app.appUri));
-  return `<button\n  ${attributes.join("\n  ")}\n></button>`;
+  const { atmosphereOrigin = LOGIN_ORIGIN, loginPath = "/login" } = options;
+  return `<a href="${
+    htmlAttr(loginPath)
+  }" data-atmosphere-login>Login with Atmosphere</a>
+${loginScriptSnippet(atmosphereOrigin)}`;
 }
 
-export function atmosphereLoginScriptSnippet(atmosphereOrigin: string): string {
-  const origin = normalizeOrigin(atmosphereOrigin);
+export function loginScriptSnippet(atmosphereOrigin = LOGIN_ORIGIN): string {
   return `<script src="${
-    htmlAttr(origin)
+    htmlAttr(normalizeOrigin(atmosphereOrigin))
   }/atmosphere-login.js" defer></script>`;
 }
 
-function attr(name: string, value: string): string {
-  return `${name}="${htmlAttr(value)}"`;
+/** One exact version, which the browser refuses if a single byte is different. */
+export function pinnedLoginScriptSnippet(): string {
+  return `<script
+  src="${LOGIN_ORIGIN}${loginSdkPath("atmosphere-login.js")}"
+  integrity="${LOGIN_SDK_RELEASE.integrity["atmosphere-login.js"]}"
+  crossorigin="anonymous"
+  defer
+></script>`;
+}
+
+/** For an app without a server. The script keeps the state in the browser. */
+export function browserOnlyButtonSnippet(
+  options: { clientId: string; returnUri: string; atmosphereOrigin?: string },
+): string {
+  return `<button
+  data-atmosphere-login
+  data-client-id="${htmlAttr(options.clientId)}"
+  data-return-uri="${htmlAttr(options.returnUri)}"
+></button>
+${loginScriptSnippet(options.atmosphereOrigin)}`;
+}
+
+/** Both halves of the server's part, ready to paste. */
+export function loginServerSnippet(
+  options: { clientId: string; returnUri: string; atmosphereOrigin?: string },
+): string {
+  const origin = normalizeOrigin(options.atmosphereOrigin ?? LOGIN_ORIGIN);
+  let callbackPath = "/login/callback";
+  try {
+    callbackPath = new URL(options.returnUri).pathname;
+  } catch {
+    // Not a full address yet, so show the usual one.
+  }
+  const values: [string, string][] = [
+    ["clientId", options.clientId],
+    ["returnUri", options.returnUri],
+  ];
+  if (origin !== LOGIN_ORIGIN) values.push(["atmosphereOrigin", origin]);
+  return `import { createAtmosphereLogin } from "./atmosphere-login-server.js";
+
+const atmosphere = createAtmosphereLogin({
+${
+    values.map(([key, value]) => `  ${key}: ${JSON.stringify(value)},`)
+      .join("\n")
+  }
+});
+
+// GET /login
+function startLogin() {
+  const { url, cookie } = atmosphere.start();
+  return new Response(null, {
+    status: 302,
+    headers: { location: url, "set-cookie": cookie },
+  });
+}
+
+// GET ${callbackPath}
+async function finishLogin(request) {
+  const result = await atmosphere.finish(request);
+  if (!result.ok) return backToLogin(result.error);
+
+  // They chose this account. Your own OAuth proves that it's theirs.
+  return startOAuth(result.account.did);
+}`;
 }
 
 function htmlAttr(value: string): string {

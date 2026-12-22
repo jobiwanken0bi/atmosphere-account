@@ -180,7 +180,10 @@ export const handler = define.handlers({
       let removed: boolean;
       try {
         removed = await deleteLoginAppForOwner(user.did, clientId);
-      } catch {
+      } catch (error) {
+        if (error instanceof LoginRequestError) {
+          return recoveryActionError(error.message, error.status);
+        }
         return appviewUnavailable();
       }
       if (!removed) {

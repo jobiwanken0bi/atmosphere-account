@@ -259,13 +259,23 @@ Deno.test("static server helper refreshes cached JWKS on kid miss", async () => 
     kid: "old",
     fetchImpl,
   });
+  // Made-up key names can't make us ask again straight away.
+  await helper.fetchAtmosphereLoginPublicJwk("https://login.example", {
+    kid: "made-up",
+    fetchImpl,
+  }).then(() => {
+    throw new Error("Expected an unknown key to be refused");
+  }, () => {});
+  assertEquals(fetchCount, 1);
+  const realNow = Date.now;
+  Date.now = () => realNow() + 31_000;
   const selected = await helper.fetchAtmosphereLoginPublicJwk(
     "https://login.example",
     {
       kid: "current",
       fetchImpl,
     },
-  );
+  ).finally(() => Date.now = realNow);
 
   assertEquals(jwkKid(selected), "current");
   assertEquals(fetchCount, 2);
@@ -287,7 +297,7 @@ Deno.test("static server helper requires a JSON JWKS media type", async () => {
   } catch (error) {
     assertEquals(
       error instanceof Error ? error.message : String(error),
-      "Atmosphere Login JWKS response was not JSON",
+      "Login with Atmosphere JWKS response was not JSON",
     );
     return;
   }
@@ -309,7 +319,7 @@ Deno.test("static server helper bounds streamed JWKS bodies", async () => {
   } catch (error) {
     assertEquals(
       error instanceof Error ? error.message : String(error),
-      "Atmosphere Login JWKS response was too large",
+      "Login with Atmosphere JWKS response was too large",
     );
     return;
   }
@@ -328,7 +338,7 @@ Deno.test("static server helper times out a stalled JWKS body", async () => {
   } catch (error) {
     assertEquals(
       error instanceof Error ? error.message : String(error),
-      "Atmosphere Login JWKS request timed out",
+      "Login with Atmosphere JWKS request timed out",
     );
     return;
   }

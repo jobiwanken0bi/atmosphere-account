@@ -120,14 +120,7 @@ Deno.test("app shell emits a Standard.site document verification backlink", () =
 });
 
 Deno.test("global app eagerly loads sign-in enhancement only for initial forms", () => {
-  for (
-    const pathname of [
-      "/signin",
-      "/login/select",
-    ]
-  ) {
-    assertEquals(needsEagerSigninEnhancer(pathname), true);
-  }
+  assertEquals(needsEagerSigninEnhancer("/signin"), true);
 
   for (
     const pathname of [
@@ -195,8 +188,6 @@ Deno.test("pages load early only where opening one changes nothing", () => {
     renderAppShell(path).match(
       /<script type="speculationrules">(.*?)<\/script>/,
     )?.[1];
-  // Nothing in a login that's under way is fetched before it's asked for.
-  assertEquals(rules("/login/select"), undefined);
   const { prefetch: [{ where }] } = JSON.parse(rules("/hosts")!);
   const [reading, doing] = where.and;
   const matches = (patterns: string[], path: string) =>
@@ -239,7 +230,7 @@ Deno.test("the explainer loads the app wave and homepage styles only on home", (
   const font = home.match(/as="font"[^>]*href="([^"]+)"/)![1];
   assertIncludes(font, "/assets/dm-sans-latin.woff2?__frsh_c=");
   assertIncludes(home, `src:url('${font}')`);
-  for (const route of ["/hosts", "/login/select", "/docs", "/account"]) {
+  for (const route of ["/hosts", "/signin", "/docs", "/account"]) {
     const html = renderAppShell(route);
     assertIncludes(html, "/assets/kit.css?__frsh_c=");
     assertIncludes(html, "/assets/screens.css?__frsh_c=");

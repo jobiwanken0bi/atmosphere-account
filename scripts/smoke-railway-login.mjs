@@ -26,13 +26,13 @@ assert.notEqual(site, login);
 const example = site + "/examples/atmosphere-login";
 const browser = await chromium.launch({ channel: "chromium", headless: true });
 try {
-  await checkPicker(390, 844, false);
-  await checkPicker(1366, 850, true);
+  await checkPicker(390, 844);
+  await checkPicker(1366, 850);
 } finally {
   await browser.close();
 }
 
-async function checkPicker(width, height, popup) {
+async function checkPicker(width, height) {
   const context = await browser.newContext({
     viewport: { width, height },
     reducedMotion: "reduce",
@@ -57,40 +57,26 @@ async function checkPicker(width, height, popup) {
     });
     const page = await context.newPage();
     await page.goto(example + "/app", { waitUntil: "domcontentloaded" });
-    const button = page.locator(
-      popup
-        ? 'button[data-atmosphere-login][data-mode="popup"]'
-        : "button[data-atmosphere-login]:not([data-mode])",
-    );
+    const button = page.locator("a[data-atmosphere-login]");
     await button.waitFor({ state: "visible" });
     assert(
       scripts.has(site + "/atmosphere-login.js"),
       "The example SDK must load under the site CSP",
     );
-    const callback = example + "/callback" + (popup ? "?mode=popup" : "");
-    const state = await button.getAttribute("data-state");
-    assert(state && state.length > 10);
-    assert.equal(
-      await button.getAttribute("data-client-id"),
-      example + "/client-metadata.json",
-    );
-    assert.equal(await button.getAttribute("data-return-uri"), callback);
-    const opened = popup ? page.waitForEvent("popup") : Promise.resolve(page);
+    const callback = example + "/callback";
     await button.click();
-    const picker = await opened;
-    await picker.waitForURL(
+    await page.waitForURL(
       (url) => url.origin === login && url.pathname === "/login/select",
       { waitUntil: "domcontentloaded" },
     );
-    const url = new URL(picker.url());
-    assert(
-      url.searchParams.get("state") === state,
-      "Picker state did not match",
-    );
-    assert.equal(url.searchParams.get("return_uri"), callback);
-    const cancel = picker.locator(".login-picker-cancel");
+    const asked = new URL(page.url()).searchParams;
+    const state = asked.get("state");
+    assert(state && state.length > 10, "The app must send a one-time state");
+    assert.equal(asked.get("client_id"), example + "/client-metadata.json");
+    assert.equal(asked.get("return_uri"), callback);
+    const cancel = page.getByRole("link", { name: "Cancel", exact: true });
     await cancel.waitFor({ state: "visible" });
-    await picker.locator(".login-picker-app-mark").first().waitFor();
+    await page.getByRole("heading", { level: 1 }).waitFor();
     const back = new URL(await cancel.getAttribute("href"));
     assert.equal(back.origin, site);
     assert.equal(back.pathname, "/examples/atmosphere-login/callback");
@@ -99,19 +85,15 @@ async function checkPicker(width, height, popup) {
       back.searchParams.get("state") === state,
       "Cancel state did not match",
     );
-    const input = picker.locator("input[name=handle]").first();
-    if (!await input.isVisible()) {
-      await picker.locator("details.signin-account-entry summary").first()
-        .click();
-    }
+    const input = page.getByRole("combobox", { name: "Handle" });
     await input.waitFor({ state: "visible" });
     await input.focus();
     assert(
-      await picker.evaluate(() =>
+      await page.evaluate(() =>
         document.documentElement.scrollWidth <= innerWidth + 1
       ),
     );
-    assert(scripts.has(login + "/submit-once.js"));
+    assert(scripts.has(login + "/assets/login.js"));
     const returned = context.waitForEvent(
       "response",
       (r) => r.url().startsWith(example + "/callback?"),
@@ -122,9 +104,7 @@ async function checkPicker(width, height, popup) {
     await response.finished();
     assert.deepEqual(errors, []);
     console.log(
-      `[login] ${width}px ${
-        popup ? "popup" : "redirect"
-      } passed picker, state and cancellation`,
+      `[login] ${width}px passed picker, state and cancellation`,
     );
   } finally {
     await context.close();

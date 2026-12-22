@@ -24,7 +24,7 @@ import { isJsonMediaType, readResponseTextWithLimit } from "./security.ts";
 import { safeBrowserNavigationUrl } from "./browser-navigation.ts";
 import { isBrowserDocumentRequest } from "./canonical-origin.ts";
 import { EdgeStaleCache } from "./edge-cache.ts";
-import { IS_STAGING } from "./env.ts";
+import { CLIENT_JWKS_PATH, IS_STAGING } from "./env.ts";
 import { hostCatalogEntry } from "./host-catalog.ts";
 import { isPlaceholderHostDescription } from "./host-friendly.ts";
 
@@ -254,7 +254,8 @@ export function appviewAssetSourceUrlForTest(url: URL): URL {
 
 function isEdgeOwnedOauthDocument(pathname: string): boolean {
   return pathname === "/oauth/client-metadata.json" ||
-    pathname === "/oauth/jwks.json";
+    pathname === "/oauth/jwks.json" ||
+    pathname === CLIENT_JWKS_PATH;
 }
 
 function isEdgeRenderedPublicDirectory(pathname: string): boolean {

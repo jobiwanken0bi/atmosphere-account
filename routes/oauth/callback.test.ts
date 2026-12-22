@@ -146,7 +146,7 @@ Deno.test("choosing an account for an app leaves nothing but a saved account", a
   assertEquals(end.saved.map(({ handle }) => handle), ["maya.example"]);
   assertEquals(end.saved[0].avatarCid, `bafkrei${"a".repeat(52)}`);
   assertEquals(end.loggedIn, false);
-  assertEquals(end.did, ["note host", "read profile", "pass choice on"]);
+  assertEquals(end.did, ["read profile", "note host", "pass choice on"]);
 });
 
 Deno.test("creating an account to use in apps ends on the welcome page", async () => {
@@ -154,7 +154,7 @@ Deno.test("creating an account to use in apps ends on the welcome page", async (
   assertEquals(end.location, "/welcome");
   assertEquals(end.saved.map(({ handle }) => handle), ["maya.example"]);
   assertEquals(end.loggedIn, false);
-  assertEquals(end.did, ["note host", "read profile"]);
+  assertEquals(end.did, ["read profile", "note host"]);
 });
 
 Deno.test("someone claiming a host is logged in, even with a new account", async () => {

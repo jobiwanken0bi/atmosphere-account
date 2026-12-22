@@ -80,8 +80,8 @@ Keep production on the signing-key rollover release or a descendant. Resolve
 [the rollout PR](https://github.com/jobiwanken0bi/atmosphere-account/pull/86)
 before merging these changes. Recheck the web digest after integration. Use both
 native deployment IDs from the isolated `cutover-rehearsal` environment. The
-example client must be registered there with its exact HTTPS callback and its
-`?mode=popup` variant. Install Playwright Chromium as for the login E2E.
+example client must be registered there with its exact HTTPS callback. Install
+Playwright Chromium as for the login E2E.
 
 ```sh
 site=https://cutover-web-cutover-rehearsal.up.railway.app
@@ -99,8 +99,8 @@ This rehearsal runs without ingestion workers. Its historical Harbor fixture
 uses a reserved `.example` host and no longer qualifies for signup. The explicit
 empty-directory check requires the API and UI to agree. Omit that flag when
 testing a populated rehearsal. Check real host results separately on both public
-domains. The browser test exercises redirect and popup entry, state binding,
-handle entry and cancellation. Use `deno task e2e:login` for the isolated signed
+domains. The browser test exercises the example login, state binding, handle
+entry and cancellation. Use `deno task e2e:login` for the isolated signed
 callback and successful OAuth session fixture.
 
 ## DNS records

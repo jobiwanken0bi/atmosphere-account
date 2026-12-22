@@ -14,7 +14,7 @@ import { getMessages, I18nProvider, localeDirection } from "../i18n/mod.ts";
 export function needsEagerSigninEnhancer(
   pathname: string,
 ): boolean {
-  return pathname === "/signin" || pathname === "/login/select";
+  return pathname === "/signin";
 }
 
 /**
@@ -43,7 +43,6 @@ export function screenName(url: URL): string | null {
       ? "Create Account"
       : "Login";
   }
-  if (path === "/login/select") return "Login with Atmosphere";
   if (path === "/welcome") return "You’re All Set";
   if (path === "/account") return "Manage";
   if (path.startsWith("/account/developer/")) return "Your App";
@@ -77,7 +76,6 @@ export default define.page(function App(ctx) {
   const t = getMessages(locale);
   const htmlClass = url.pathname === "/" ? "sky-static is-home" : "sky-static";
   const bodyClass = "sky-bg";
-  const isStandaloneLoginPicker = url.pathname === "/login/select";
   const signedIn = Boolean(state.user);
   const needsSigninPreview = needsEagerSigninEnhancer(url.pathname);
   const hasRememberedAccounts = (state.rememberedAccounts?.length ?? 0) > 0;
@@ -87,12 +85,11 @@ export default define.page(function App(ctx) {
   const needsDocsScript = url.pathname === "/docs" ||
     url.pathname.startsWith("/docs/");
   const needsAccountImages = signedIn || url.pathname.startsWith("/hosts") ||
-    url.pathname === "/signin" || url.pathname === "/login/select" ||
+    url.pathname === "/signin" ||
     url.pathname === "/welcome";
   const needsBskyCdnPreconnect = url.pathname.startsWith("/hosts") ||
     url.pathname.startsWith("/account") ||
     url.pathname.startsWith("/signin") ||
-    url.pathname.startsWith("/login") ||
     url.pathname.startsWith("/users");
   const pageMeta = state.pageMeta ?? {};
   const name = screenName(url);
@@ -199,13 +196,11 @@ export default define.page(function App(ctx) {
         <I18nProvider locale={locale}>
           <Component />
         </I18nProvider>
-        {!isStandaloneLoginPicker && (
-          <script
-            type="speculationrules"
-            // deno-lint-ignore react-no-danger
-            dangerouslySetInnerHTML={{ __html: EARLY_LOADING }}
-          />
-        )}
+        <script
+          type="speculationrules"
+          // deno-lint-ignore react-no-danger
+          dangerouslySetInnerHTML={{ __html: EARLY_LOADING }}
+        />
         <script type="module" src={asset("/page-skeleton.js")} />
         <script
           id="submit-once-runtime"
@@ -219,9 +214,7 @@ export default define.page(function App(ctx) {
             src={asset("/login-handoff.js")}
           />
         )}
-        {!isStandaloneLoginPicker && (
-          <script type="module" src={asset("/nav-scroll.js")} />
-        )}
+        <script type="module" src={asset("/nav-scroll.js")} />
         {url.pathname === "/" && (
           <>
             <script type="module" src={asset("/app-wave.js")} />

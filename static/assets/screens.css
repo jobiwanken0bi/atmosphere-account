@@ -790,11 +790,11 @@
 }
 
 /* Someone's account, in a list. */
-.signin-account-row, .login-picker-account-row {
+.signin-account-row {
   gap: 0.75rem;
   min-height: 3.9rem;
 }
-.signin-account-avatar, .login-picker-avatar {
+.signin-account-avatar {
   position: relative;
   flex: none;
   display: grid;
@@ -810,7 +810,7 @@
   font-weight: 700;
   text-shadow: 0 -1px #1f355866;
 }
-:is(.signin-account-avatar, .login-picker-avatar) > img {
+.signin-account-avatar > img {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -821,72 +821,40 @@
   background: var(--gel-green);
   font-size: 1.6rem;
 }
-.signin-account-copy, .login-picker-account-copy {
+.signin-account-copy {
   display: grid;
   flex: 1;
   min-width: 0;
 }
-:is(.signin-account-copy, .login-picker-account-copy) > * {
+.signin-account-copy > * {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-:is(.signin-account-copy, .login-picker-account-copy) > strong {
+.signin-account-copy > strong {
   font-size: 1.06rem;
 }
-:is(.signin-account-copy, .login-picker-account-copy) > span {
+.signin-account-copy > span {
   color: #55657d;
   font-size: 0.88rem;
   font-weight: 450;
 }
 /* The part after the last dot often distinguishes two saved accounts. */
-:is(.signin-account-copy, .login-picker-account-copy) .atmosphere-handle-text,
-.signin-account-copy > span[data-account-host],
-.login-picker-account-copy > span:not(.signin-link-opening) {
+.signin-account-copy .atmosphere-handle-text,
+.signin-account-copy > span[data-account-host] {
   white-space: normal;
   overflow-wrap: anywhere;
 }
 /* The arrow already says it. Screen readers still hear the word. */
-.signin-account-status:not([aria-busy] *), .login-picker-account-action {
+.signin-account-status:not([aria-busy] *) {
   position: absolute;
   width: 1px;
   height: 1px;
   overflow: hidden;
   clip-path: inset(50%);
 }
-.signin-account-row:active :is(span, strong):not(.signin-account-avatar *),
-.login-picker-account-row:active :is(span, strong):not(.login-picker-avatar *) {
+.signin-account-row:active :is(span, strong):not(.signin-account-avatar *) {
   color: #fff;
-}
-.login-picker-portrait {
-  position: relative;
-  flex: none;
-}
-.login-picker-host-badge {
-  position: absolute;
-  right: -0.35rem;
-  bottom: -0.3rem;
-  display: grid;
-  place-items: center;
-  width: 1.35rem;
-  height: 1.35rem;
-  overflow: hidden;
-  border-radius: 0.3rem;
-  background: #fff;
-  box-shadow: 0 0 0 1px #12345440, 0 1px 2px #12345459;
-  color: #1c3c6c;
-  font-size: 0.75rem;
-  font-weight: 750;
-}
-.login-picker-host-badge svg {
-  width: 0.95rem;
-  height: 0.95rem;
-  color: #0786ff;
-}
-.login-picker-host-logo {
-  position: absolute;
-  inset: 0;
-  background: #fff center / cover no-repeat;
 }
 
 /* Typing a handle: one field with its own button. */
@@ -1234,13 +1202,11 @@
   background: #e6f1ff;
   cursor: progress;
 }
-.login-picker-account-copy .signin-link-opening,
 .signin-host-row .signin-link-opening {
   color: #1153ae;
   font-weight: 640;
 }
 .signin-account-row[aria-busy="true"]::after,
-.login-picker-account-row:has(.signin-link-opening)::after,
 .signin-host-row:has(.signin-link-opening)::after,
 .gel:has(.signin-link-opening)::after,
 .signin-form-preview-spinner {
@@ -1303,23 +1269,6 @@
 .signin-account-switch-form .signin-form-error {
   margin: 0;
   padding: 0 0.85rem 0.8rem;
-}
-
-/* Both lists share one space, so the panel keeps its size between them. */
-.saved-swap {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-}
-.saved-swap > * {
-  grid-area: 1 / 1;
-  align-self: start;
-}
-.screen:has(.edit-toggle) .saved-swap > :is(.saved-editing, .saved-picking) {
-  display: block;
-}
-.screen:not(:has(.edit-toggle :checked)) .saved-swap > .saved-editing,
-.screen:has(.edit-toggle :checked) .saved-swap > .saved-picking {
-  visibility: hidden;
 }
 
 .signin-form-input:placeholder-shown {
@@ -1398,148 +1347,8 @@
   text-align: left;
 }
 
-/* The account picker other apps send people to. */
-.login-picker-page {
-  display: grid;
-  min-height: 100dvh;
-}
-.login-picker-section {
-  display: grid;
-  align-content: safe center;
-  padding-block: max(1.2rem, env(safe-area-inset-top))
-    max(1.2rem, env(safe-area-inset-bottom));
-}
-/* A window of its own, so the sky goes all the way down. */
-.login-picker-section > .sky, .login-picker-section .sky-photo {
-  min-height: 100%;
-  mask-image: none;
-}
-.screen-bar > .login-picker-title {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-}
-.login-picker-title-brand {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-}
-.login-picker-title-brand img {
-  width: 1.45rem;
-  height: 1.45rem;
-  filter: drop-shadow(0 -1px #1f3558cc);
-}
-/* Beside Edit on a phone, the name starts at the left to make room. */
-@media (max-width: 480px) {
-  .login-picker-container > .screen-bar:has(.edit-toggle) {
-    grid-template-columns: minmax(0, 1fr) auto;
-    padding-left: 0.95rem;
-  }
-  .login-picker-container > .screen-bar:has(.edit-toggle) > * {
-    grid-column: auto;
-  }
-  .login-picker-container > .screen-bar > .login-picker-title {
-    justify-content: start;
-    font-size: clamp(0.94rem, 5vw - 0.1rem, 1.06rem);
-  }
-}
-.login-picker-app {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-content: center;
-  justify-items: start;
-  gap: 0.35rem 0.95rem;
-  margin-bottom: 1.2rem;
-}
-.login-picker-app-mark {
-  grid-row: span 2;
-  align-self: center;
-  --s: 4.4rem;
-  --tint: #4b6fa8;
-}
-.login-picker-app-copy {
-  align-self: end;
-  min-width: 0;
-}
-.login-picker-label {
-  color: #44577a;
-  font-size: 0.92rem;
-  text-shadow: 0 1px #fffc;
-}
-.login-picker-app h2 {
-  font-size: 1.3rem;
-  letter-spacing: -0.03em;
-  line-height: 1.2;
-  text-shadow: 0 1px #fff;
-  overflow-wrap: anywhere;
-}
-.login-picker-status {
-  grid-column: 2;
-  padding: 0.16rem 0.5rem;
-  border-radius: 0.4rem;
-  background: #5f7597;
-  box-shadow: inset 0 1px 2px #12345459, 0 1px #fff;
-  color: #fff;
-  font-size: 0.76rem;
-  font-weight: 680;
-}
-.login-picker-status.is-trusted {
-  background: #33803d;
-}
-.login-picker-status.is-unverified {
-  background: #a8601a;
-}
-.screen-body:has(> .signin-flow, > .signin-upgrade-panel) > .notice,
-.login-picker-card > .notice {
+.screen-body:has(> .signin-flow, > .signin-upgrade-panel) > .notice {
   margin-bottom: 1.1rem;
-}
-/* The list and the row that adds an account are one list. */
-.login-picker-accounts > .list {
-  border-bottom: 0;
-  border-radius: 0.8rem 0.8rem 0 0;
-  box-shadow: none;
-}
-.login-picker-accounts > .signin-account-entry {
-  margin: 0;
-  border-top-color: var(--rule);
-  border-radius: 0 0 0.8rem 0.8rem;
-}
-.login-picker-accounts .signin-account-entry-toggle {
-  border-radius: 0 0 0.8rem 0.8rem;
-}
-.login-picker-footnote {
-  text-align: center;
-}
-.login-picker-card:has(.signin-account-entry[open]) .login-picker-footnote {
-  display: none;
-}
-.login-picker-cancel {
-  margin-top: 1.2rem;
-}
-/* Leave room for the handle field below the full trust notice. */
-@media (max-width: 480px) and (max-height: 680px) {
-  .login-picker-section {
-    padding-block: max(0.6rem, env(safe-area-inset-top))
-      max(0.6rem, env(safe-area-inset-bottom));
-  }
-  .login-picker-card {
-    padding-block: 0.9rem;
-  }
-  .login-picker-app {
-    column-gap: 0.7rem;
-    margin-bottom: 0.75rem;
-  }
-  .login-picker-app-mark {
-    --s: 3.25rem;
-  }
-  .login-picker-app h2 {
-    font-size: 1.15rem;
-  }
-  .login-picker-card > .notice {
-    margin-bottom: 0.8rem;
-    padding: 0.65rem 0.75rem;
-    font-size: 0.94rem;
-  }
 }
 
 /* Choosing a host for a new account. */
@@ -1988,7 +1797,6 @@ a.signin-host-row:active {
   .signin-opening .signin-host-symbol::before,
   .signin-form-preview-spinner,
   .signin-account-row[aria-busy="true"]::after,
-  .login-picker-account-row:has(.signin-link-opening)::after,
   .signin-host-row:has(.signin-link-opening)::after,
   .gel:has(.signin-link-opening)::after {
     animation: signin-spin 850ms linear infinite;

@@ -4,6 +4,9 @@
  *   - OAUTH_PRIVATE_JWK  (set in production secrets; never check in)
  *   - OAUTH_PUBLIC_JWK   (used by /oauth/jwks.json)
  *
+ * With --login-links, prints the separate key that signs login links for apps:
+ *   - LOGIN_SELECTION_PRIVATE_JWK, LOGIN_SELECTION_PUBLIC_JWK, LOGIN_SELECTION_KID
+ *
  * Usage:
  *   deno run --allow-read --allow-env scripts/generate-oauth-key.ts
  */
@@ -44,6 +47,9 @@ async function main(): Promise<void> {
   const priv = enrich(privateJwk);
   const pub = enrich(publicJwk);
 
+  const loginLinks = Deno.args.includes("--login-links");
+  const name = loginLinks ? "LOGIN_SELECTION" : "OAUTH";
+
   console.log("# Add the following to your environment.");
   console.log("# - For .env / .env.local: paste the lines below as-is.");
   console.log(
@@ -52,15 +58,16 @@ async function main(): Promise<void> {
   console.log(
     "#   to the right of '=' (the raw JSON object including the braces).",
   );
-  console.log("# DO NOT commit OAUTH_PRIVATE_JWK to source control.\n");
+  console.log(`# DO NOT commit ${name}_PRIVATE_JWK to source control.\n`);
   /** Print values WITHOUT shell quotes. The raw JSON has no whitespace
    *  (JSON.stringify packs tightly) so it's a valid bare value for any
    *  reasonable .env parser, and it removes any temptation to strip
    *  surrounding quotes (which several users have accidentally done by
    *  also stripping the leading `{` / trailing `}`). */
-  console.log(`OAUTH_PRIVATE_JWK=${JSON.stringify(priv)}`);
-  console.log(`OAUTH_PUBLIC_JWK=${JSON.stringify(pub)}`);
-  console.log(`OAUTH_KID=${kid}`);
+  console.log(`${name}_PRIVATE_JWK=${JSON.stringify(priv)}`);
+  console.log(`${name}_PUBLIC_JWK=${JSON.stringify(pub)}`);
+  console.log(`${name}_KID=${kid}`);
+  if (loginLinks) return;
   console.log();
   console.log(
     "# Optional: a 32+ byte random string for signing session cookies.",

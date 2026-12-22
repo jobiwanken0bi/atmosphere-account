@@ -20,15 +20,11 @@ type AtmosphereLoginGlobal = {
     scope?: string;
     atmosphereOrigin?: string;
     popup?: boolean;
-    closePopupOnComplete?: boolean;
-  }): { state: string; url: string; cleanup?: (() => void) | null };
+  }): { state: string; url: string };
   consumeSelection(options?: {
     clientId?: string;
     clearUrl?: boolean;
-    closePopup?: boolean;
     expectedState?: string;
-    notifyOpener?: boolean;
-    openerOrigin?: string;
   }): {
     token: string;
     state: string;
@@ -54,6 +50,8 @@ async function loadBrowserSdk(
     "sessionStorage",
     "history",
     "AtmosphereLogin",
+    "MutationObserver",
+    "addEventListener",
   ];
   const extraKeys = Object.keys(overrides);
   const allGlobalKeys = Array.from(new Set([...globalKeys, ...extraKeys]));
@@ -93,6 +91,13 @@ async function loadBrowserSdk(
     readyState: "complete",
     querySelectorAll: () => [],
   });
+  setGlobal(
+    "MutationObserver",
+    class {
+      observe() {}
+    },
+  );
+  setGlobal("addEventListener", () => {});
   setGlobal("location", { href: inputUrl });
   setGlobal(
     "sessionStorage",
@@ -152,26 +157,20 @@ Deno.test("browser SDK consumeSelection clears token-bearing URL params by defau
   }
 });
 
-Deno.test("browser SDK default button label has no loading ellipsis", async () => {
+Deno.test("the button has its full name and needs nothing from our server", async () => {
   const source = await Deno.readTextFile(
     new URL("./atmosphere-login.js", import.meta.url),
   );
-  if (!source.includes('label.textContent = "Login with Atmosphere";')) {
-    throw new Error("Expected exact default Login with Atmosphere label");
-  }
-  if (source.includes("Login with Atmosphere...")) {
-    throw new Error("Default button label must not include trailing dots");
-  }
-  if (
-    !source.includes(
-      "`Login with Atmosphere to continue to ${options.appName}`",
-    )
-  ) {
-    throw new Error("Expected the accessible label to use the product name");
-  }
-  if (source.includes("`Continue to ${options.appName} with Atmosphere`")) {
-    throw new Error("Legacy accessible label returned");
-  }
+  assertEquals(
+    source.includes('label.textContent = "Login with Atmosphere";'),
+    true,
+  );
+  assertEquals(/<img|createElement\("img"\)|union\.svg/.test(source), false);
+  // The mark is drawn from a copy, so it has to follow the real one.
+  const logo = await Deno.readTextFile(
+    new URL("./union.svg", import.meta.url),
+  );
+  assertEquals(source.includes(logo.match(/\sd="([^"]+)"/)![1]), true);
 });
 
 Deno.test("browser SDK consumeSelection can preserve callback URL for custom routers", async () => {
@@ -376,209 +375,19 @@ Deno.test("browser SDK caps stored Atmosphere state entries", async () => {
   }
 });
 
-Deno.test("browser SDK consumeSelection posts popup selections to opener", async () => {
-  const clientId = "https://app.example/client.json";
-  const posted: Array<{ data: Record<string, unknown>; targetOrigin: string }> =
-    [];
-  let closed = false;
-  const sdk = await loadBrowserSdk(
-    `https://app.example/callback?selection_token=token-123&client_id=${
-      encodeURIComponent(clientId)
-    }&state=state-123&did=did%3Aplc%3Aexample&handle=alice.example`,
-    {
-      opener: {
-        postMessage: (data: Record<string, unknown>, targetOrigin: string) => {
-          posted.push({ data, targetOrigin });
-        },
-      },
-      close: () => {
-        closed = true;
-      },
-    },
-  );
-  try {
-    const selection = sdk.login.consumeSelection({
-      clientId,
-      clearUrl: false,
-      closePopup: true,
-    });
-
-    assertEquals(selection?.token, "token-123");
-    assertEquals(posted[0]?.targetOrigin, "https://app.example");
-    assertEquals(posted[0]?.data.type, "atmosphere-login:selection");
-    assertEquals(
-      (posted[0]?.data.selection as { state?: string })?.state,
-      "state-123",
-    );
-    assertEquals(closed, true);
-  } finally {
-    sdk.cleanup();
-  }
-});
-
-Deno.test("browser SDK popup listener accepts only matching origin client and state", async () => {
-  const clientId = "https://app.example/client.json";
-  type MessageHandler = (
-    event: { origin: string; source?: unknown; data: unknown },
-  ) => void;
-  const messageHandlers: MessageHandler[] = [];
-  let removed = false;
-  let popupClosed = false;
-  const dispatched: Event[] = [];
-  let intervalCleared = false;
-  const popup = {
-    closed: false,
-    close: () => {
-      popupClosed = true;
-    },
-  };
+Deno.test("browser SDK uses this tab for apps that still ask for a popup", async () => {
   const sdk = await loadBrowserSdk("https://app.example/start", {
-    open: () => popup,
-    addEventListener: (type: string, handler: MessageHandler) => {
-      if (type === "message") messageHandlers.push(handler);
-    },
-    removeEventListener: (type: string, handler: MessageHandler) => {
-      if (type === "message" && handler === messageHandlers[0]) {
-        removed = true;
-      }
-    },
-    dispatchEvent: (event: Event) => {
-      dispatched.push(event);
-      return true;
-    },
-    setInterval: () => 1,
-    clearInterval: () => {
-      intervalCleared = true;
+    open: () => {
+      throw new Error("A popup was opened");
     },
   });
   try {
-    sdk.login.continueWithAtmosphere({
-      clientId,
-      returnUri: "https://app.example/callback",
-      state: "state-123",
-      popup: true,
-    });
-
-    const messageHandler = messageHandlers[0];
-    if (!messageHandler) throw new Error("Expected popup message listener");
-    messageHandler({
-      origin: "https://evil.example",
-      source: popup,
-      data: {
-        type: "atmosphere-login:selection",
-        version: 1,
-        selection: { clientId, state: "state-123", token: "bad" },
-      },
-    });
-    assertEquals(dispatched.length, 0);
-    assertEquals(popupClosed, false);
-
-    messageHandler({
-      origin: "https://app.example",
-      source: {},
-      data: {
-        type: "atmosphere-login:selection",
-        version: 1,
-        selection: { clientId, state: "state-123", token: "bad-source" },
-      },
-    });
-    assertEquals(dispatched.length, 0);
-    assertEquals(popupClosed, false);
-
-    messageHandler({
-      origin: "https://app.example",
-      source: popup,
-      data: {
-        type: "atmosphere-login:selection",
-        version: 1,
-        selection: { clientId, state: "wrong-state", token: "bad" },
-      },
-    });
-    assertEquals(dispatched.length, 0);
-    assertEquals(popupClosed, false);
-
-    messageHandler({
-      origin: "https://app.example",
-      source: popup,
-      data: {
-        type: "atmosphere-login:selection",
-        version: 1,
-        selection: { clientId, state: "state-123", token: "token-123" },
-      },
-    });
-
-    assertEquals(dispatched[0]?.type, "atmosphere-login:complete");
-    assertEquals(
-      ((dispatched[0] as CustomEvent).detail.selection as { token?: string })
-        .token,
-      "token-123",
-    );
-    assertEquals(popupClosed, true);
-    assertEquals(removed, true);
-    assertEquals(intervalCleared, true);
-  } finally {
-    sdk.cleanup();
-  }
-});
-
-Deno.test("browser SDK sizes and centers the popup for the available screen", async () => {
-  const clientId = "https://app.example/client.json";
-  let popupFeatures = "";
-  const sdk = await loadBrowserSdk("https://app.example/start", {
-    screen: {
-      availLeft: 100,
-      availTop: 40,
-      availWidth: 1440,
-      availHeight: 900,
-    },
-    open: (_url: string, _target: string, features: string) => {
-      popupFeatures = features;
-      return null;
-    },
-  });
-  try {
-    sdk.login.continueWithAtmosphere({
-      clientId,
-      returnUri: "https://app.example/callback",
-      state: "state-123",
-      popup: true,
-    });
-
-    assertEquals(
-      popupFeatures,
-      "popup,width=800,height=868,left=420,top=56",
-    );
-  } finally {
-    sdk.cleanup();
-  }
-});
-
-Deno.test("browser SDK keeps the popup inside a compact screen", async () => {
-  let popupFeatures = "";
-  const sdk = await loadBrowserSdk("https://app.example/start", {
-    screen: {
-      availLeft: 0,
-      availTop: 0,
-      availWidth: 390,
-      availHeight: 844,
-    },
-    open: (_url: string, _target: string, features: string) => {
-      popupFeatures = features;
-      return null;
-    },
-  });
-  try {
-    sdk.login.continueWithAtmosphere({
+    const { url } = sdk.login.continueWithAtmosphere({
       clientId: "https://app.example/client.json",
-      returnUri: "https://app.example/callback",
-      state: "state-123",
+      returnUri: "https://app.example/callback?mode=popup",
       popup: true,
     });
-
-    assertEquals(
-      popupFeatures,
-      "popup,width=358,height=812,left=16,top=16",
-    );
+    assertEquals(globalThis.location.href, url);
   } finally {
     sdk.cleanup();
   }

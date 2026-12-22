@@ -83,12 +83,24 @@ export async function writeLoginIdentity(
     ) return false;
     const changed = await c.execute({
       sql:
-        "UPDATE login_profile SET name=?, homepage=?, logo_uri=?, updated_at=? WHERE owner_did=? AND updated_at=? AND availability='available'",
+        // The version is what trust was given to. Saving without changing
+        // anything leaves it alone.
+        `UPDATE login_profile SET
+          updated_at = CASE
+            WHEN name = ? AND COALESCE(homepage, '') = ?
+              AND COALESCE(logo_uri, '') = ? THEN updated_at
+            ELSE ?
+          END,
+          name = ?, homepage = ?, logo_uri = ?
+        WHERE owner_did = ? AND updated_at = ? AND availability = 'available'`,
       args: [
+        name,
+        homepage ?? "",
+        logoUri ?? "",
+        Math.max(now, expectedVersion + 1),
         name,
         homepage,
         logoUri,
-        Math.max(now, expectedVersion + 1),
         owner,
         expectedVersion,
       ],

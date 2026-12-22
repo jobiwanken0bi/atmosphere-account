@@ -6,6 +6,7 @@ import process from "node:process";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { chromium } from "playwright";
+import { smokeLoginScreens } from "./e2e-login-screens.mjs";
 
 const requestedPort = Number.parseInt(process.env.E2E_PORT ?? "5173", 10);
 if (
@@ -17,6 +18,11 @@ if (
 const ORIGIN = `http://127.0.0.1:${requestedPort}`;
 const LOGIN_ORIGIN = `http://localhost:${requestedPort}`;
 const SERVER_READY_TIMEOUT_MS = 45_000;
+// "site" or "login" runs half of this, so the halves can run side by side.
+const PART = process.env.E2E_PART ?? "all";
+if (!["all", "site", "login"].includes(PART)) {
+  throw new Error("E2E_PART must be site or login");
+}
 
 async function main() {
   const tempDir = mkdtempSync(join(tmpdir(), "atmosphere-login-e2e-"));
@@ -78,11 +84,15 @@ async function main() {
       headless: true,
       timeout: 15_000,
     });
-    await smokePublicExperience(browser);
-    await smokeIndependentRegistration(browser);
-    await smokeDocsAccessibility(browser);
-    await smokeActionHoverColors(browser);
-    await smokeEarlyAvatarFailure(browser);
+    if (PART !== "login") {
+      await smokePublicExperience(browser);
+      await smokeIndependentRegistration(browser);
+      await smokeDocsAccessibility(browser);
+      await smokeActionHoverColors(browser);
+      await smokeEarlyAvatarFailure(browser);
+    }
+    if (PART === "site") return;
+    await smokeSiteSignIn(browser);
     console.log("[e2e:login] Chromium launched; opening picker");
     const page = await browser.newPage();
     page.setDefaultTimeout(10_000);
@@ -109,30 +119,9 @@ async function main() {
         }`,
       );
     }
-    const knownHost = page.locator(".login-picker-account-row").filter({
-      hasText: "alice.bsky.social",
-    });
-    const unknownHost = page.locator(".login-picker-account-row").filter({
-      hasText: "local-picker.test",
-    });
-    for (const width of [333, 1280]) {
-      await page.setViewportSize({ width, height: 844 });
-      if (
-        !await knownHost.getByText("Hosted by Bluesky", { exact: true })
-          .isVisible() ||
-        !await knownHost.locator(".login-picker-host-badge svg").isVisible() ||
-        await unknownHost.locator(".login-picker-host-badge").count()
-      ) {
-        throw new Error(
-          "Saved host hints should appear only for known endpoints",
-        );
-      }
-      await assertPageShell(page, "saved accounts at " + width);
-    }
-    await smokeInlineAccountEntry(browser, page);
-    await smokeEditSavedAccounts(page);
+    await smokeLoginScreens(browser, page, { ORIGIN, LOGIN_ORIGIN });
     console.log("[e2e:login] picker loaded; selecting local account");
-    const selectedAccount = page.locator("a.login-picker-account-row").filter({
+    const selectedAccount = page.locator("a.row").filter({
       hasText: "local-picker.test",
     });
     if (await selectedAccount.count() !== 1) {
@@ -254,11 +243,9 @@ async function smokeHostHandoff(page) {
   }
 }
 
-// Taking an account off this browser keeps the app's request, and choosing an
-// app's account never logs anyone in to this site.
+// Taking an account off this browser keeps where this sign-in was going.
 async function smokeEditSavedAccounts(page) {
-  const picker = page.url();
-  const rows = page.locator(".login-picker-account-row");
+  const rows = page.locator(".saved-picking .signin-account-row");
   const before = await rows.count();
   await page.evaluate(() => globalThis.samePage = true);
   const edit = page.locator(".edit-toggle input");
@@ -273,13 +260,13 @@ async function smokeEditSavedAccounts(page) {
     await rows.first().isVisible() ||
     !await page.evaluate(() => globalThis.samePage)
   ) throw new Error("Edit left the list in place or reloaded the page");
-  await assertMinimumTarget(page, ".edit-toggle", 32);
+  // Drawn small, but the whole height of the bar around it can be tapped.
+  await assertMinimumTarget(page, ".edit-toggle", 28);
   await Promise.all([page.waitForURL(/[?&]edit=1/), remove.click()]);
   if (!await edit.isChecked()) throw new Error("removing one ended Edit");
-  if (
-    new URL(page.url()).searchParams.get("state") !==
-      new URL(picker).searchParams.get("state")
-  ) throw new Error("removing an account lost the app's request");
+  if (new URL(page.url()).searchParams.get("next") !== "/account") {
+    throw new Error("removing an account lost where sign-in was going");
+  }
   await edit.press("Space");
   if (
     await rows.count() !== before - 1 ||
@@ -288,19 +275,23 @@ async function smokeEditSavedAccounts(page) {
   console.log("[e2e:login] ok Edit removes a saved account in place");
 }
 
-async function smokeInlineAccountEntry(browser, page) {
-  // Exercise the real login-domain router without an upstream search request.
-  // Browser response fixtures below must not conceal cross-origin redirects.
-  const previewEndpoint = `${LOGIN_ORIGIN}/api/identity/preview?handle=`;
-  const previewResponse = await page.request.get(previewEndpoint, {
-    maxRedirects: 0,
-  });
-  if (
-    previewResponse.status() !== 200 ||
-    (await previewResponse.json()).reason !== "invalid_handle"
-  ) {
-    throw new Error("login-origin handle typeahead is not served in place");
-  }
+// The site's own sign-in, for hosts and developers.
+async function smokeSiteSignIn(browser) {
+  // The local fixture uses separate public and login hostnames. Seed its
+  // fictional accounts on both, as if they had been saved here.
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  page.setDefaultTimeout(10_000);
+  const signIn = `${LOGIN_ORIGIN}/signin?choose=another&next=%2Faccount`;
+  const seedAccounts = async (into, tab) => {
+    await tab.goto(`${ORIGIN}/dev/login-picker?current=local-picker.test`);
+    const cookies = await into.cookies(ORIGIN);
+    await into.addCookies(
+      cookies.map((cookie) => ({ ...cookie, domain: "localhost" })),
+    );
+  };
+  await seedAccounts(context, page);
+  await page.goto(signIn);
   const hostLookups = [];
   await page.route("**/api/identity/preview?*", async (route) => {
     const params = new URL(route.request().url()).searchParams;
@@ -328,7 +319,6 @@ async function smokeInlineAccountEntry(browser, page) {
       }),
     }).catch(() => {});
   });
-  const pickerUrl = page.url();
   const disclosure = page.locator("details.signin-account-entry");
   const summary = disclosure.locator("summary");
   const input = disclosure.getByRole("textbox", {
@@ -336,7 +326,7 @@ async function smokeInlineAccountEntry(browser, page) {
     exact: true,
   });
   let escapeReachedDialog = false;
-  await page.exposeFunction("reportPickerEscapeToDialog", () => {
+  await page.exposeFunction("reportEscapeToDialog", () => {
     escapeReachedDialog = true;
   });
   await page.evaluate(() => {
@@ -344,7 +334,7 @@ async function smokeInlineAccountEntry(browser, page) {
       if (
         event.key === "Escape" &&
         event.target.closest("[data-signin-disclosure-body]")
-      ) globalThis.reportPickerEscapeToDialog();
+      ) globalThis.reportEscapeToDialog();
     });
   });
   await disclosure.waitFor();
@@ -352,16 +342,11 @@ async function smokeInlineAccountEntry(browser, page) {
     document.querySelector("[data-signin-disclosure]")?.dataset
       .signinDisclosureEnhanced === "true"
   );
-  if (
-    (await page.locator(".login-picker-account-action").allTextContents()).some(
-      (text) => text !== "Continue",
-    )
-  ) throw new Error("saved picker actions must say Continue");
   for (const width of [320, 390, 1440]) {
     await page.setViewportSize({ width, height: 1000 });
     if (width <= 390) {
       const handles = page.locator(
-        ".login-picker-account-copy .atmosphere-handle-text",
+        ".saved-picking .signin-account-copy .atmosphere-handle-text",
       );
       const readable = await handles.evaluateAll((items) =>
         items.length > 0 &&
@@ -375,8 +360,9 @@ async function smokeInlineAccountEntry(browser, page) {
       document.activeElement?.getAttribute("name") === "handle"
     );
     if (
-      new URL(page.url()).pathname !== "/login/select" ||
-      !await page.locator(".login-picker-account-row").first().isVisible()
+      new URL(page.url()).pathname !== "/signin" ||
+      !await page.locator(".saved-picking .signin-account-row").first()
+        .isVisible()
     ) {
       throw new Error(
         "inline entry replaced the saved accounts or navigated away",
@@ -391,9 +377,11 @@ async function smokeInlineAccountEntry(browser, page) {
       document.querySelector("[data-signin-disclosure-body]").getAnimations()
         .length === 0
     );
-    await assertPageShell(page, "expanded picker");
+    await assertPageShell(page, "expanded sign-in");
     await assertMinimumTarget(page, "details.signin-account-entry summary", 44);
-    const lastAccount = await page.locator(".login-picker-account-row").last()
+    const lastAccount = await page.locator(
+      ".saved-picking .signin-account-row",
+    ).last()
       .boundingBox();
     const toggleBox = await summary.boundingBox();
     const handleBox = await input.boundingBox();
@@ -405,14 +393,15 @@ async function smokeInlineAccountEntry(browser, page) {
       .boundingBox();
     const labelBox = await disclosure.locator("label").boundingBox();
     if (
-      Math.abs(toggleBox.y - (lastAccount.y + lastAccount.height)) > 2 ||
+      toggleBox.y < lastAccount.y + lastAccount.height ||
+      toggleBox.y - (lastAccount.y + lastAccount.height) > 24 ||
       Math.abs(handleBox.y - continueBox.y) > 1 ||
       continueBox.x < handleBox.x + handleBox.width ||
       createBox.y - (handleBox.y + handleBox.height) < 8 ||
       labelBox.width > 1 || labelBox.height > 1
     ) {
       throw new Error(
-        "picker entry has a row gap, visible label or stacked/touching actions: " +
+        "account entry has a wide gap, visible label or stacked/touching actions: " +
           JSON.stringify({
             width,
             lastAccount,
@@ -442,7 +431,7 @@ async function smokeInlineAccountEntry(browser, page) {
     });
     if (!unobstructed || suggestionBox.width < handleBox.width) {
       throw new Error(
-        "picker typeahead is clipped or does not use the handle/action row",
+        "typeahead is clipped or does not use the handle/action row",
       );
     }
     if (lookupsBefore !== hostLookups.length) {
@@ -460,10 +449,8 @@ async function smokeInlineAccountEntry(browser, page) {
       hostLookups.length !== lookupsBefore + 1 ||
       hostLookups.at(-1) !== "preview-picker.test" ||
       await disclosure.locator("[data-host-name]").textContent() !==
-        "Bluesky" ||
-      await disclosure.locator(".signin-return bdi").textContent() !==
-        await page.locator(".login-picker-app h2").textContent()
-    ) throw new Error("selection did not identify its host and return app");
+        "Bluesky"
+    ) throw new Error("selection did not identify its host");
     await page.waitForTimeout(250);
     if (await suggestion.isVisible()) {
       throw new Error("typeahead reopened after selecting an account");
@@ -486,7 +473,7 @@ async function smokeInlineAccountEntry(browser, page) {
         await pendingLookup;
         if (dismissal === "escape") await input.press("Escape");
         else {await page.getByRole("heading", {
-            name: "Login with Atmosphere",
+            name: "Saved Accounts",
             exact: true,
           }).click();}
         await page.waitForTimeout(500);
@@ -569,39 +556,17 @@ async function smokeInlineAccountEntry(browser, page) {
   await disclosure.getByRole("button", { name: "Continue", exact: true })
     .click();
   const started = new URL((await oauthRequest).url());
-  const original = new URL(pickerUrl);
-  const next = new URL(started.searchParams.get("next"), original.origin);
-  for (const key of ["client_id", "return_uri", "state", "scope"]) {
-    if (next.searchParams.get(key) !== original.searchParams.get(key)) {
-      throw new Error("inline handle entry changed picker binding");
-    }
-  }
   if (
-    started.searchParams.get("continuation") !== "login_selection" ||
-    started.searchParams.getAll("capability").join() !== "identity" ||
+    started.searchParams.get("next") !== "/account" ||
+    started.searchParams.has("continuation") ||
     started.searchParams.get("choose") !== "another" ||
     started.searchParams.get("handle") !== "new-account.example"
-  ) throw new Error("inline entry lost identity-only another-account context");
+  ) throw new Error("inline entry lost where this sign-in was going");
   await page.unroute("**/oauth/login?*");
-  const legacy = new URL("/signin", original.origin);
-  legacy.search = new URLSearchParams({
-    next: original.pathname + original.search,
-    continuation: "login_selection",
-    action: "account",
-    capability: "identity",
-    choose: "another",
-  });
-  await page.goto(legacy.href, { waitUntil: "domcontentloaded" });
-  if (
-    new URL(page.url()).pathname !== "/login/select" || !await input.isVisible()
-  ) {
-    throw new Error(
-      "legacy picker sign-in did not consolidate into expanded account entry",
-    );
-  }
-  await page.goto(pickerUrl, { waitUntil: "domcontentloaded" });
   await page.unroute("**/api/identity/preview?*");
-  await page.emulateMedia({ reducedMotion: null });
+  await page.goto(signIn);
+  await smokeEditSavedAccounts(page);
+  await context.close();
 
   const direct = await browser.newPage();
   try {
@@ -609,7 +574,7 @@ async function smokeInlineAccountEntry(browser, page) {
     await direct.exposeFunction("reportDirectImeEscape", () => {
       composingEscapeReachedDialog = true;
     });
-    await direct.goto(`${LOGIN_ORIGIN}/signin?choose=another&next=%2Faccount`);
+    await direct.goto(signIn);
     await direct.waitForFunction(() =>
       document.querySelector("form[data-signin-preview-enhanced=true]")
     );
@@ -644,9 +609,8 @@ async function smokeInlineAccountEntry(browser, page) {
       await gate;
       await route.continue();
     });
-    await early.goto(`${ORIGIN}/dev/login-picker?current=local-picker.test`, {
-      waitUntil: "commit",
-    });
+    await seedAccounts(delayed, early);
+    await early.goto(signIn, { waitUntil: "commit" });
     await early.locator("details.signin-account-entry summary").click();
     releaseEnhancer();
     await early.waitForFunction(() =>
@@ -670,18 +634,8 @@ async function smokeInlineAccountEntry(browser, page) {
   const noJs = await browser.newContext({ javaScriptEnabled: false });
   try {
     const native = await noJs.newPage();
-    await native.goto(`${ORIGIN}/dev/login-picker?current=local-picker.test`);
-    await native.locator("details.signin-account-entry summary").click();
-    if (!await native.locator(".signin-form-input").isVisible()) {
-      throw new Error("native disclosure failed without JavaScript");
-    }
-    // The local fixture uses separate public/login hostnames. Seed its
-    // fictional cookies on the login host to exercise the generic saved list.
-    const fixtureCookies = await noJs.cookies(ORIGIN);
-    await noJs.addCookies(
-      fixtureCookies.map((cookie) => ({ ...cookie, domain: "localhost" })),
-    );
-    await native.goto(`${LOGIN_ORIGIN}/signin?choose=another&next=%2Faccount`);
+    await seedAccounts(noJs, native);
+    await native.goto(signIn);
     await native.locator("details.signin-account-entry summary").click();
     if (!await native.locator(".signin-form-input").isVisible()) {
       throw new Error("generic sign-in disclosure failed without JavaScript");
@@ -690,7 +644,7 @@ async function smokeInlineAccountEntry(browser, page) {
     await noJs.close();
   }
   console.log(
-    "[e2e:login] ok inline account entry, keyboard, phone/desktop, reduced motion, OAuth bindings, legacy consolidation and no-JS fallback",
+    "[e2e:login] ok the site’s own sign-in: account entry, keyboard, phone/desktop, reduced motion and no-JS fallback",
   );
 }
 

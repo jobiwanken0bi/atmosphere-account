@@ -1,17 +1,4 @@
-const target = document.querySelector("[data-login-handoff-target]");
-
-if (target instanceof HTMLAnchorElement) {
-  const destination = safeNavigationDestination(
-    target.href,
-    target.dataset.loginHandoffLoopback === "true",
-  );
-  if (destination) globalThis.location.replace(destination);
-}
-
-const HANDOFF_PATHS = new Set([
-  "/login/select",
-  "/oauth/login",
-]);
+const HANDOFF_PATHS = new Set(["/oauth/login"]);
 const HANDOFF_TIMEOUT_MS = 12_000;
 
 function isLoopbackNavigationHost(hostname) {
@@ -60,7 +47,7 @@ function isPrivateNavigationHost(hostname) {
     /^fe[89ab]/.test(host) || host.startsWith("ff");
 }
 
-function safeNavigationDestination(value, allowLoopbackCallback = false) {
+function safeNavigationDestination(value) {
   if (typeof value !== "string" || !value.trim()) return null;
   try {
     const current = new URL(globalThis.location.href);
@@ -76,10 +63,6 @@ function safeNavigationDestination(value, allowLoopbackCallback = false) {
     ) {
       return target.toString();
     }
-    if (
-      allowLoopbackCallback && target.protocol === "http:" &&
-      ["localhost", "127.0.0.1", "[::1]"].includes(target.hostname)
-    ) return target.toString();
     if (
       target.protocol === "http:" &&
       isLoopbackNavigationHost(current.hostname) &&
@@ -173,12 +156,7 @@ document.addEventListener("submit", async (event) => {
       signal: controller.signal,
     });
     const body = await response.json().catch(() => null);
-    let destination = body
-      ? safeNavigationDestination(
-        body.redirectUrl,
-        action.pathname === "/login/select",
-      )
-      : null;
+    let destination = body ? safeNavigationDestination(body.redirectUrl) : null;
     if (
       destination && form.dataset.loginHandoffNextCurrent === "true" &&
       globalThis.location.hash

@@ -1,61 +1,64 @@
-# Next.js Login with Atmosphere example
+# Login with Atmosphere in Next.js
 
-This is the minimal App Router shape for a relying app. Login with Atmosphere
-chooses an account; the Next.js server verifies the signed choice and starts the
-app's own AT Protocol OAuth flow.
+For the App Router. Copy the files in this folder into your project, then:
 
-## Button (`app/page.tsx`)
+1. **Register your app** at
+   [atmosphereaccount.com/account/developer/apps](https://atmosphereaccount.com/account/developer/apps).
+   Do this first: the picker doesn't open for public apps it doesn't know. You
+   need a client ID (`https://app.example/oauth/client-metadata.json`) and a
+   return address (`https://app.example/login/callback`). Put both in
+   [`lib/atmosphere.ts`](lib/atmosphere.ts).
+2. **Save the helper** next to it. It's one file with nothing to install:
 
-```tsx
-"use client";
+   ```sh
+   curl -o lib/atmosphere-login-server.js \
+     https://login.atmosphereaccount.com/sdk/1.0.0/atmosphere-login-server.js
+   ```
+3. **Connect your own OAuth** in `lib/oauth.ts`. It needs one function that
+   starts it and returns the address to send people to. With
+   [`@atproto/oauth-client-node`](https://www.npmjs.com/package/@atproto/oauth-client-node):
 
-import Script from "next/script";
+   ```ts
+   export const startOAuth = (did: string) => oauthClient.authorize(did);
+   ```
 
-export default function Page() {
-  return (
-    <>
-      <button
-        data-atmosphere-login
-        data-client-id="https://app.example/oauth/client-metadata.json"
-        data-return-uri="https://app.example/api/atmosphere/callback"
-        data-scope="atproto"
-        data-app-name="Example app"
-        data-app-homepage="https://app.example"
-      />
-      <Script src="https://login.atmosphereaccount.com/atmosphere-login.js" />
-    </>
-  );
-}
-```
+| File                           | What it does                                          |
+| ------------------------------ | ----------------------------------------------------- |
+| `app/page.tsx`                 | The button, which is a link to `/login`               |
+| `app/login/route.ts`           | Remembers this browser and opens the picker           |
+| `app/login/callback/route.ts`  | Checks the answer and starts your OAuth               |
 
-## Server callback (`app/api/atmosphere/callback/route.ts`)
+## Don't skip your own OAuth
+
+The picker tells you which account someone chose. It doesn't prove that the
+account is theirs. Only sign them in when your OAuth finishes, and check that the
+`sub` it returns is the DID you started with.
+
+## More than one server
+
+The helper refuses a login it has already seen, but only remembers inside one
+process. On several servers, which includes most serverless hosting, give
+`createAtmosphereLogin` a `replayStore` they share. With Postgres:
 
 ```ts
-import { NextRequest, NextResponse } from "next/server";
-import {
-  verifyAtmosphereLoginCallback,
-} from "https://login.atmosphereaccount.com/atmosphere-login-server.js";
-
-export async function GET(request: NextRequest) {
-  const verified = await verifyAtmosphereLoginCallback({
-    url: request.url,
-    expectedIssuer: "https://login.atmosphereaccount.com",
-    expectedClientId: "https://app.example/oauth/client-metadata.json",
-    expectedReturnUri: "https://app.example/api/atmosphere/callback",
-    // Supply a durable replayStore in production.
-  });
-  if (!verified.ok) {
-    return NextResponse.json({ error: verified.error }, { status: 400 });
-  }
-  const oauth = new URL("/api/oauth/start", request.url);
-  oauth.searchParams.set(
-    "login_hint",
-    verified.claims.handle || verified.claims.sub,
-  );
-  return NextResponse.redirect(oauth);
-}
+replayStore: {
+  async consume(id, expiresAtSec) {
+    const added = await sql`
+      insert into used_logins (id, expires_at)
+      values (${id}, to_timestamp(${expiresAtSec}))
+      on conflict do nothing returning id`;
+    return added.length === 1;
+  },
+},
 ```
 
-The `/api/oauth/start` handler belongs to the relying app. It must create the
-app's own AT Protocol OAuth request; Login with Atmosphere never receives or
-brokers the resulting app token.
+## On your own computer
+
+Local addresses don't need registering. Use `http://127.0.0.1:3000`, not
+`localhost`, and change both values in `lib/atmosphere.ts`:
+
+```ts
+clientId: "http://localhost/?redirect_uri=" +
+  encodeURIComponent("http://127.0.0.1:3000/login/callback"),
+returnUri: "http://127.0.0.1:3000/login/callback",
+```

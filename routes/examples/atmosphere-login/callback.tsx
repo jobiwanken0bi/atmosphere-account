@@ -2,7 +2,6 @@ import { define } from "../../../utils.ts";
 import { singleSearchValue } from "../../../lib/oauth-request-input.ts";
 
 const MAX_EXAMPLE_CALLBACK_QUERY_BYTES = 16_384;
-import { asset } from "fresh/runtime";
 import Nav from "../../../components/Nav.tsx";
 import Footer from "../../../components/Footer.tsx";
 import AtmosphereHandle from "../../../components/AtmosphereHandle.tsx";
@@ -17,8 +16,6 @@ import {
   clearExampleLoginStateCookie,
   exampleAtmosphereLoginVerifiedReturnUri,
   exampleSelectionReplayStore,
-  isExampleAtmosphereLoginPopupCallback,
-  isExampleAtmosphereLoginPopupHandoff,
   readExampleLoginState,
 } from "../../../lib/example-atproto-oauth.ts";
 
@@ -38,11 +35,6 @@ interface CallbackProps {
   clientId: string | null;
   state: string | null;
   continueHref: string | null;
-}
-
-interface PopupCompletionProps {
-  clientId: string;
-  handle: string | null;
 }
 
 export const handler = define.handlers({
@@ -83,20 +75,7 @@ export const handler = define.handlers({
     });
     const allPassed = checks.length > 0 && checks.every((check) => check.ok);
     const inspect = ctx.url.searchParams.get("inspect") === "1";
-    const isPopup = isExampleAtmosphereLoginPopupCallback(ctx.url);
-    const isPopupHandoff = isExampleAtmosphereLoginPopupHandoff(ctx.url);
     if (token && allPassed && verified && expectedState && !inspect) {
-      if (isPopup && !isPopupHandoff) {
-        return clearExampleStateResponse(
-          await ctx.render(
-            <PopupCompletionPage
-              clientId={clientId ?? verified.aud}
-              handle={verified.handle}
-            />,
-          ),
-          expectedState,
-        );
-      }
       const consumed = await verifyLoginSelectionTokenDetailed(token, {
         expectedAudience: clientId ?? undefined,
         expectedState,
@@ -288,42 +267,6 @@ function CallbackPage(props: CallbackProps) {
   );
 }
 
-function PopupCompletionPage(
-  { clientId, handle }: PopupCompletionProps,
-) {
-  return (
-    <main
-      id="main-content"
-      class="page page-screen"
-      data-example-popup-callback
-      data-client-id={clientId}
-    >
-      <div class="screen">
-        <div class="screen-body">
-          <header class="screen-hero">
-            <span class="app-icon" aria-hidden="true">
-              <img src="/app-icon.svg" alt="" width="80" height="80" />
-            </span>
-            <h1>Account Selected</h1>
-            <p data-example-popup-callback-status>
-              Sending{" "}
-              {handle ? <AtmosphereHandle handle={handle} /> : "the account"}
-              {" "}
-              back to the example app.
-            </p>
-          </header>
-        </div>
-      </div>
-      <script src="/atmosphere-login.js" defer></script>
-      <script
-        src={asset("/example-atmosphere-login-popup-callback.js")}
-        defer
-      >
-      </script>
-    </main>
-  );
-}
-
 function buildChecks(input: {
   verified: Awaited<ReturnType<typeof verifyLoginSelectionToken>>;
   clientId: string | null;
@@ -391,7 +334,6 @@ function clearExampleStateResponse(
 function callbackHandoffHref(url: URL): string {
   const out = new URL(url);
   out.searchParams.delete("inspect");
-  out.searchParams.set("handoff", "1");
   return `${out.pathname}${out.search}`;
 }
 

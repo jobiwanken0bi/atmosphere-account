@@ -136,6 +136,14 @@ export function LoginAppReviewPage(
                 Check who the app is, its return URLs and its notes before
                 marking it Trusted. {reviewRangeLabel(pagination)}
               </p>
+              <div class="list">
+                <a class="cell cell-go" href="/admin/login-apps/all">
+                  <span class="cell-main">
+                    All Login Apps
+                    <small>Find any app, and block or unblock it.</small>
+                  </span>
+                </a>
+              </div>
               {rows.length === 0
                 ? (
                   <div class="list acct-apart">

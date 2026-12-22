@@ -2,8 +2,8 @@ import { useSignal } from "@preact/signals";
 import { useId } from "preact/hooks";
 import { buildAtmosphereLoginUrl } from "../lib/atmosphere-login-sdk.ts";
 import {
-  type AtmosphereLoginButtonMode,
   loginButtonSnippet,
+  loginServerSnippet,
 } from "../lib/atmosphere-login-snippets.ts";
 
 export interface DeveloperAppTestApp {
@@ -14,8 +14,6 @@ export interface DeveloperAppTestApp {
   allowedReturnUris: string[];
   status: string;
 }
-
-const PICKER_MODES: AtmosphereLoginButtonMode[] = ["redirect", "popup"];
 
 interface VerificationCheck {
   label: string;
@@ -46,7 +44,6 @@ export default function DeveloperAppTestConsole(
 ) {
   const returnUri = useSignal(app.allowedReturnUris[0] ?? "");
   const state = useSignal(randomState());
-  const mode = useSignal<AtmosphereLoginButtonMode>("redirect");
   const copied = useSignal<string | null>(null);
   const verificationInput = useSignal("");
   const verification = useSignal<VerificationResult | null>(null);
@@ -180,10 +177,11 @@ export default function DeveloperAppTestConsole(
 
   const url = pickerUrl();
   const payload = expectedPayload();
-  const buttonMarkup = loginButtonSnippet(app, {
+  const buttonMarkup = loginButtonSnippet({ atmosphereOrigin: defaultOrigin });
+  const serverCode = loginServerSnippet({
+    clientId: app.clientId,
     returnUri: returnUri.value,
-    mode: mode.value,
-    scope: "atproto",
+    atmosphereOrigin: defaultOrigin,
   });
 
   return (
@@ -224,33 +222,7 @@ export default function DeveloperAppTestConsole(
             New
           </button>
         </div>
-        <div class="cell">
-          <span class="cell-main">Opens As</span>
-          <div
-            class="segments acct-mode"
-            role="radiogroup"
-            aria-label="Opens as"
-          >
-            {PICKER_MODES.map((option) => (
-              <label key={option}>
-                <input
-                  type="radio"
-                  class="sr-only"
-                  name={`${id}-mode`}
-                  value={option}
-                  checked={mode.value === option}
-                  onChange={() => (mode.value = option)}
-                />
-                {option === "redirect" ? "Redirect" : "Popup"}
-              </label>
-            ))}
-          </div>
-        </div>
       </div>
-      <p class="list-note">
-        Redirect is the default. Popup keeps your app’s page open and tells it
-        when someone has chosen.
-      </p>
       <div class="acct-actions">
         <a
           class="gel"
@@ -283,6 +255,12 @@ export default function DeveloperAppTestConsole(
           text={buttonMarkup}
           copied={copied.value === "button"}
           onCopy={() => copy(buttonMarkup, "button")}
+        />
+        <Sample
+          label="Your Server"
+          text={serverCode}
+          copied={copied.value === "server"}
+          onCopy={() => copy(serverCode, "server")}
         />
       </div>
 

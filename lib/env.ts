@@ -25,6 +25,10 @@ export const IS_HOSTED_RUNTIME = !!(safeGet("DENO_DEPLOYMENT_ID") ??
   safeGet("NETLIFY") ??
   safeGet("K_SERVICE"));
 
+/** Railway's edge overwrites `X-Real-IP` with the visitor's own address. */
+export const BEHIND_RAILWAY_EDGE = !!(safeGet("RAILWAY_PROJECT_ID") ??
+  safeGet("RAILWAY_ENVIRONMENT_ID"));
+
 const RAW_SITE_URL = safeGet("FRESH_PUBLIC_SITE_URL");
 const RAW_LOGIN_SITE_URL = safeGet("FRESH_PUBLIC_LOGIN_URL") ??
   safeGet("LOGIN_SITE_URL");
@@ -101,6 +105,17 @@ export const IS_LOCAL_DEV = IS_DEV && isLocalhostUrl(SITE_URL);
 export const OAUTH_PRIVATE_JWK = safeGet("OAUTH_PRIVATE_JWK");
 export const OAUTH_PUBLIC_JWK = safeGet("OAUTH_PUBLIC_JWK");
 export const OAUTH_KID = safeGet("OAUTH_KID");
+
+/**
+ * The key that signs login links for apps. Hosts never see it, and the key
+ * hosts know us by never signs a login link, so losing one doesn't lose both.
+ * Until all three are set, the key above does both jobs.
+ */
+export const LOGIN_SELECTION_PRIVATE_JWK = safeGet(
+  "LOGIN_SELECTION_PRIVATE_JWK",
+);
+export const LOGIN_SELECTION_PUBLIC_JWK = safeGet("LOGIN_SELECTION_PUBLIC_JWK");
+export const LOGIN_SELECTION_KID = safeGet("LOGIN_SELECTION_KID");
 
 /** Transactional delivery used by host contact-email verification. */
 export const COMAIL_API_KEY = safeGet("COMAIL_API_KEY");
@@ -318,10 +333,9 @@ export function redirectUriForOrigin(origin: string): string {
   return `${origin.replace(/\/$/, "")}/oauth/callback`;
 }
 
-export function jwksUri(): string {
-  return `${siteOrigin()}/oauth/jwks.json`;
-}
+/** The keys hosts check us by. Apps read /oauth/jwks.json. */
+export const CLIENT_JWKS_PATH = "/oauth/client-jwks.json";
 
 export function jwksUriForOrigin(origin: string): string {
-  return `${origin.replace(/\/$/, "")}/oauth/jwks.json`;
+  return `${origin.replace(/\/$/, "")}${CLIENT_JWKS_PATH}`;
 }

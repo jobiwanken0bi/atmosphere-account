@@ -1,4 +1,5 @@
 import {
+  bestEffortCallerAddress,
   callerRequestIdentity,
   createProxyClientKey,
   PROXY_CLIENT_KEY_HEADER,
@@ -85,4 +86,41 @@ Deno.test("untrusted direct appview requests cannot vary identity with forwarded
     await callerRequestIdentity(second, options),
     "network:untrusted-direct",
   );
+});
+
+Deno.test("visitors behind our own HTTPS proxy each get their own limit", async () => {
+  // Railway ends HTTPS first, so our own address reaches us as http.
+  const from = (address: string) =>
+    callerRequestIdentity(
+      new Request("http://atmosphereaccount.com/oauth/login", {
+        headers: { "x-forwarded-for": address },
+      }),
+      options,
+    );
+  assertEquals(
+    await from("198.51.100.1") === await from("198.51.100.2"),
+    false,
+  );
+  assertEquals(await from("198.51.100.1"), await from("198.51.100.1"));
+});
+
+Deno.test("on Railway a made-up forwarded address changes nothing", () => {
+  const address = (forwarded: string, railway: boolean) =>
+    bestEffortCallerAddress(
+      new Headers({ "x-forwarded-for": forwarded, "x-real-ip": "203.0.113.9" }),
+      railway,
+    );
+  assertEquals(address("1.1.1.1", true), "203.0.113.9");
+  assertEquals(address("2.2.2.2, 203.0.113.9", true), "203.0.113.9");
+  assertEquals(address("1.1.1.1", false), "1.1.1.1");
+});
+
+Deno.test("one IPv6 network counts as one visitor", () => {
+  const network = (address: string) =>
+    bestEffortCallerAddress(new Headers({ "x-real-ip": address }), true);
+  assertEquals(network("2001:db8:1:2::1"), "2001:db8:1:2::/64");
+  assertEquals(network("2001:0DB8:0001:0002:9:8:7:6"), "2001:db8:1:2::/64");
+  assertEquals(network("2001:db8::1"), "2001:db8:0:0::/64");
+  assertEquals(network("::1"), "0:0:0:0::/64");
+  assertEquals(network("::ffff:203.0.113.9"), "203.0.113.9");
 });

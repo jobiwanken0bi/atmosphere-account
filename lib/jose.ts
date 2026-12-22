@@ -47,8 +47,6 @@ export async function sha256B64u(input: string): Promise<string> {
 
 /* ---------------- ES256 (ECDSA P-256) ---------------- */
 
-let _privateKeyPromise: Promise<CryptoKey> | null = null;
-
 export function importEs256PrivateKey(jwk: JsonWebKey): Promise<CryptoKey> {
   return crypto.subtle.importKey(
     "jwk",
@@ -111,14 +109,19 @@ export function parseJwkEnv(varName: string, raw: string): JsonWebKey {
   }
 }
 
-export function loadClientPrivateKey(
+const signingKeys = new Map<string, Promise<CryptoKey>>();
+
+/** A signing key from its environment variable, imported once. */
+export function loadSigningKey(
+  varName: "OAUTH_PRIVATE_JWK" | "LOGIN_SELECTION_PRIVATE_JWK",
   privateJwkJson: string,
 ): Promise<CryptoKey> {
-  if (!_privateKeyPromise) {
-    const jwk = parseJwkEnv("OAUTH_PRIVATE_JWK", privateJwkJson);
-    _privateKeyPromise = importEs256PrivateKey(jwk);
+  let key = signingKeys.get(privateJwkJson);
+  if (!key) {
+    key = importEs256PrivateKey(parseJwkEnv(varName, privateJwkJson));
+    signingKeys.set(privateJwkJson, key);
   }
-  return _privateKeyPromise;
+  return key;
 }
 
 export async function generateEs256KeyPair(): Promise<{

@@ -8,39 +8,58 @@ Login with Atmosphere does **not** broker OAuth access tokens. The picker
 returns a signed account-selection token, then the relying app starts its own AT
 Protocol OAuth flow with the selected account.
 
-## Browser SDK
+## Adding it to an app
 
-```html
-<button
-  data-atmosphere-login
-  data-client-id="https://app.example.com/oauth/client-metadata.json"
-  data-return-uri="https://app.example.com/auth/atmosphere/selected"
->
-</button>
-<script src="https://login.atmosphereaccount.com/atmosphere-login.js"></script>
+Public apps register first, in Developer settings. The picker refuses a client
+ID it doesn't know unless it's on the developer's own computer.
+
+The server helper has no dependencies. Save a copy in the app:
+
+```sh
+curl -o atmosphere-login-server.js \
+  https://login.atmosphereaccount.com/sdk/1.0.0/atmosphere-login-server.js
 ```
 
-The browser script exposes:
+```js
+import { createAtmosphereLogin } from "./atmosphere-login-server.js";
 
-- `AtmosphereLogin.buildUrl(options)`
-- `AtmosphereLogin.continue(options)`
-- `AtmosphereLogin.continueWithAtmosphere(options)`
-- `AtmosphereLogin.consumeSelection(options)`
+const atmosphere = createAtmosphereLogin({
+  clientId: "https://app.example.com/oauth/client-metadata.json",
+  returnUri: "https://app.example.com/login/callback",
+});
 
-Required options:
+// GET /login
+const { url, cookie } = atmosphere.start(); // redirect to url, set cookie
 
-- `clientId`: absolute app client identifier.
-- `returnUri`: absolute URL that receives the selection.
+// GET /login/callback
+const result = await atmosphere.finish(request);
+if (result.ok) startOAuth(result.account.did); // the app's own OAuth
+```
 
-Optional options:
+The button is a link to the app's own login address. The script gives it its
+look, so logging in doesn't depend on it:
 
-- `state`: caller-provided nonce. If omitted, the SDK creates one.
-- `scope`: app-specific request hint displayed by Login with Atmosphere.
-- `atmosphereOrigin`: alternate Login with Atmosphere origin for dev/test.
-- `popup`: opt into a separate browser window. Redirecting the current page is
-  the default and recommended behavior.
-- `closePopupOnComplete`: close an SDK-opened popup after a valid selection
-  message. Defaults to `true`.
+```html
+<a href="/login" data-atmosphere-login>Login with Atmosphere</a>
+<script
+  src="https://login.atmosphereaccount.com/atmosphere-login.js"
+  defer
+></script>
+```
+
+`data-atmosphere-theme` can be `dark` (the default), `light`, `auto` or `none`.
+
+An app without a server puts `data-client-id` and `data-return-uri` on a
+`<button>` instead. The script then makes the `state` and keeps it in the
+browser, and `AtmosphereLogin.consumeSelection()` reads the answer.
+
+### Versions
+
+`/atmosphere-login.js` and `/atmosphere-login-server.js` are always the latest.
+Numbered copies under `/sdk/<version>/` never change, and can be pinned with the
+integrity value in `lib/atmosphere-login-release.ts`. To release one, raise the
+version in both files and run `deno task login:release`. A test fails when the
+latest files differ from their numbered copy.
 
 ## Local development with the hosted picker
 
@@ -76,18 +95,14 @@ validates the signed selection.
 
 ## Launch Behavior
 
-Redirect mode navigates the app's existing browser tab to the picker and returns
-to the registered `return_uri`. It is the default for desktop and mobile web.
-
-Popup mode is an optional desktop convenience. The SDK centers the popup and
-sizes it to the available screen, up to 800 by 900 CSS pixels with a 16-pixel
-inset on each edge. Browsers may ignore those hints, promote the flow to a full
-tab, or block it unless it starts directly from a user action.
+The picker opens in the app's own tab and returns to the registered
+`return_uri`. There is no popup: browsers block them, turn them into tabs, and
+cut them off from the page that opened them. Scripts and buttons that still ask
+for one use the same tab.
 
 Native mobile apps should open the picker URL in the platform authentication
 browser (`ASWebAuthenticationSession` on Apple platforms or a Custom Tab on
-Android) and return through an app/universal link. Native apps should not depend
-on the JavaScript popup handoff.
+Android) and return through an app/universal link.
 
 ## Picker Presentation
 
@@ -96,7 +111,7 @@ status. Trusted and local development apps use a compact status pill. Unverified
 apps receive an expanded warning before account selection. Blocked apps cannot
 open the picker.
 
-“Add another account” expands the full Login with Atmosphere flow inside the
+“Use Another Account” expands the full Login with Atmosphere flow inside the
 picker, so the requesting app and return path remain in place. Its Create
 Account page searches the grouped account-host directory by host name, domain,
 description, or location. Hosts that advertise direct OAuth account creation in
@@ -136,6 +151,16 @@ PDS permissions. The app completes its own OAuth authorization with its own
 client ID and scopes; the host may reuse its newly established login session, so
 another handle/password entry is usually unnecessary. Tokens issued to the
 picker are never passed to the destination app.
+
+## Who owns a client ID
+
+A client ID is usually an address on the app's website, so its owner is whoever
+runs that website. Registering first isn't enough: the owner can publish their
+DID as `owner_did` for that client ID in `/.well-known/atmosphere-login.json`,
+then register it to take it over. Trust doesn't move with it.
+
+Only an admin can block or unblock an app, at any time. A blocked app's owner
+can't delete it, register more, or hand the client ID on.
 
 ## App-owned login environments
 
@@ -202,19 +227,22 @@ Claims:
 
 ## Verification
 
-Relying apps must verify:
+`atmosphere.finish(request)` checks all of this. An app that does it by hand
+must verify:
 
-- JWT signature using `/oauth/jwks.json`.
-- `iss` equals the expected Login with Atmosphere origin.
-- `aud` equals their `client_id`.
-- `state` equals the state they created.
-- `return_uri` equals the route receiving the token.
+- the JWT signature, using the key in `/oauth/jwks.json` with the token's `kid`.
+- `iss` equals `https://login.atmosphereaccount.com`.
+- `aud` equals its `client_id`.
+- `state` equals the state it made for this browser.
+- `return_uri` equals the address receiving the token.
 - `exp` has not passed and `iat` is recent.
-- `jti` has not already been consumed.
+- `jti` has not been used before. The helper remembers used ones in one process,
+  so apps on several servers pass a shared `replayStore`.
 
-After verification, the app should start its own AT Protocol OAuth flow using
-the selected `handle` or DID as the login hint. OAuth tokens stay between the
-app and the user's account host.
+**A verified token is not a login.** It says which account someone chose in this
+browser, not that the account is theirs. The app must start its own AT Protocol
+OAuth with that account and only sign the person in when the `sub` it gets back
+is the same DID.
 
 Users manage the resulting PDS OAuth grants, devices, passwords, account
 security, backups, recovery, deletion, and migration at their host-owned PDS
@@ -224,23 +252,6 @@ record of which apps they choose. Saved accounts live in a signed cookie in the
 person's browser, and Edit in the picker removes them. The reference interface
 is documented in the official
 [AT Protocol account-management guide](https://atproto.com/guides/account-management).
-
-## Server Helper
-
-The repo exports a Deno/TypeScript helper from `lib/atmosphere-login-sdk.ts`:
-
-```ts
-import { verifyAtmosphereSelectionToken } from "./lib/atmosphere-login-sdk.ts";
-
-const result = await verifyAtmosphereSelectionToken({
-  token,
-  publicJwk,
-  expectedIssuer: "https://login.atmosphereaccount.com",
-  expectedAudience: "https://app.example.com/oauth/client-metadata.json",
-  expectedState: state,
-  expectedReturnUri: "https://app.example.com/auth/atmosphere/selected",
-});
-```
 
 ## Security Boundary
 

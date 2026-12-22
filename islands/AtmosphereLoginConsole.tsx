@@ -2,9 +2,8 @@ import { useSignal } from "@preact/signals";
 import { useEffect, useId } from "preact/hooks";
 import { buildAtmosphereLoginUrl } from "../lib/atmosphere-login-sdk.ts";
 import {
-  type AtmosphereLoginButtonMode,
-  atmosphereLoginScriptSnippet,
   loginButtonSnippet,
+  loginServerSnippet,
 } from "../lib/atmosphere-login-snippets.ts";
 
 interface RegisteredLoginApp {
@@ -28,8 +27,6 @@ interface VerificationCheck {
   ok: boolean;
   detail: string;
 }
-
-const BUTTON_MODES: AtmosphereLoginButtonMode[] = ["redirect", "popup"];
 
 function randomState(): string {
   const bytes = new Uint8Array(18);
@@ -55,7 +52,6 @@ export default function AtmosphereLoginConsole(
     new URL("/examples/atmosphere-login/callback", initialOrigin).toString(),
   );
   const scope = useSignal("atproto");
-  const mode = useSignal<AtmosphereLoginButtonMode>("redirect");
   const state = useSignal(randomState());
   const copied = useSignal<string | null>(null);
   const registeredApps = useSignal<RegisteredLoginApp[]>([]);
@@ -105,17 +101,6 @@ export default function AtmosphereLoginConsole(
     selectedClientId.value = value;
     const app = registeredApps.value.find((entry) => entry.clientId === value);
     if (app) applyRegisteredApp(app);
-  }
-
-  function selectButtonMode(nextMode: AtmosphereLoginButtonMode) {
-    mode.value = nextMode;
-    if (!selectedClientId.value && isReferenceCallbackUri(returnUri.value)) {
-      const nextReturnUri = referenceCallbackUri(
-        nextMode,
-        atmosphereOrigin.value,
-      );
-      if (nextReturnUri) returnUri.value = nextReturnUri;
-    }
   }
 
   function pickerUrl(): string {
@@ -224,40 +209,20 @@ export default function AtmosphereLoginConsole(
         app_name: selectedApp?.appName || "Example App",
         iat: 1767225600,
         exp: 1767225900,
-        jti: "short-lived-replay-key",
+        jti: "used-once",
       },
     },
     null,
     2,
   );
-  const htmlSnippet = `${
-    loginButtonSnippet({
-      clientId: clientId.value,
-      appName: selectedApp?.appName || "Example App",
-      appUri: selectedApp?.appUri || null,
-      logoUri: selectedApp?.logoUri || null,
-    }, {
-      returnUri: returnUri.value,
-      scope: scope.value,
-      mode: mode.value,
-    })
-  }
-${atmosphereLoginScriptSnippet(atmosphereOrigin.value)}`;
-  const verifierSnippet =
-    `import { verifyAtmosphereLoginCallback } from "@atmosphere/login/server";
-
-const result = await verifyAtmosphereLoginCallback({
-  url: request.url,
-  publicJwk,
-  expectedIssuer: "${atmosphereOrigin.value}",
-  expectedClientId: "${clientId.value}",
-  expectedState: stateFromSession,
-  expectedReturnUri: "${returnUri.value}",
-  replayStore,
-});
-
-if (!result.ok) throw new Error(result.error);
-const { sub: did, handle, pds_url } = result.claims;`;
+  const htmlSnippet = loginButtonSnippet({
+    atmosphereOrigin: atmosphereOrigin.value,
+  });
+  const serverSnippet = loginServerSnippet({
+    clientId: clientId.value,
+    returnUri: returnUri.value,
+    atmosphereOrigin: atmosphereOrigin.value,
+  });
   const verificationChecks = buildVerificationChecks(
     verification.value,
     clientId.value,
@@ -369,22 +334,6 @@ const { sub: did, handle, pds_url } = result.claims;`;
         </p>
       </div>
 
-      <div class="segments" role="radiogroup" aria-label="Opens as">
-        {BUTTON_MODES.map((option) => (
-          <label key={option}>
-            <input
-              type="radio"
-              class="sr-only"
-              name={`${id}-mode`}
-              value={option}
-              checked={mode.value === option}
-              onChange={() => selectButtonMode(option)}
-            />
-            {option === "redirect" ? "Redirect" : "Popup"}
-          </label>
-        ))}
-      </div>
-
       <div class="docs-hero-actions">
         <a
           class="gel"
@@ -427,10 +376,10 @@ const { sub: did, handle, pds_url } = result.claims;`;
         onCopy={() => copy(htmlSnippet, "html")}
       />
       <Snippet
-        label="Checking It on Your Server"
-        text={verifierSnippet}
-        copied={copied.value === "verifier"}
-        onCopy={() => copy(verifierSnippet, "verifier")}
+        label="Your Server"
+        text={serverSnippet}
+        copied={copied.value === "server"}
+        onCopy={() => copy(serverSnippet, "server")}
       />
 
       <h3>Check a Token</h3>
@@ -527,29 +476,6 @@ function defaultAtmosphereOrigin(origin: string): string {
     return url.origin;
   } catch {
     return "https://login.atmosphereaccount.com";
-  }
-}
-
-function referenceCallbackUri(
-  mode: AtmosphereLoginButtonMode,
-  origin: string,
-): string | null {
-  try {
-    const url = new URL("/examples/atmosphere-login/callback", origin);
-    if (mode === "popup") url.searchParams.set("mode", "popup");
-    return url.toString();
-  } catch {
-    return null;
-  }
-}
-
-function isReferenceCallbackUri(value: string): boolean {
-  try {
-    const url = new URL(value);
-    return url.pathname === "/examples/atmosphere-login/callback" &&
-      (url.search === "" || url.search === "?mode=popup");
-  } catch {
-    return false;
   }
 }
 

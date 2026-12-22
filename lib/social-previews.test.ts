@@ -29,7 +29,7 @@ Deno.test("each screen has fixed preview art and all docs share one cover", () =
     "manage-host": "/hosts/test.example/manage/",
     "host-scenarios": "/dev/host-claim",
     "login-demo": "/examples/atmosphere-login/app",
-    "login-callback": "/examples/atmosphere-login/callback?mode=popup",
+    "login-callback": "/examples/atmosphere-login/callback?state=1",
     privacy: "/privacy/",
     terms: "/terms",
     admin: "/admin",

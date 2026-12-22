@@ -1,20 +1,25 @@
+import { assert, assertEquals, assertStringIncludes } from "jsr:@std/assert@1";
 import type { State } from "../../utils.ts";
 import {
-  pickerAccountsForStateForTest,
-  pickerCancelHrefForTest,
-  pickerSelectionPathForTest,
-  readLoginRequestFromInputForTest,
+  getPickerAccounts,
+  handler,
+  pickerCancelHref,
+  pickerNotice,
+  pickerSelectionPath,
 } from "./select.tsx";
+import {
+  createLoginSelectionIntent,
+  readLoginSelectionIntent,
+} from "../../lib/login-selection-intent.ts";
 
-function assertEquals(actual: unknown, expected: unknown): void {
-  if (JSON.stringify(actual) !== JSON.stringify(expected)) {
-    throw new Error(
-      `Expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`,
-    );
-  }
-}
+const request = {
+  clientId: "https://app.example/client.json",
+  returnUri: "https://app.example/callback",
+  state: "state-value",
+  scope: null,
+};
 
-function state(input: Partial<State>): State {
+function state(input: Partial<State> = {}): State {
   return {
     locale: "en",
     user: null,
@@ -25,119 +30,138 @@ function state(input: Partial<State>): State {
   };
 }
 
-Deno.test("login picker can use remembered accounts without an active session", () => {
-  const accounts = pickerAccountsForStateForTest(
-    state({
-      rememberedAccounts: [
-        {
-          did: "did:plc:one",
-          handle: "one.example",
-          pdsUrl: "https://pds.one.example",
-        },
-        {
-          did: "did:plc:two",
-          handle: "two.example",
-          pdsUrl: "https://pds.two.example",
-        },
-      ],
-    }),
-  );
+/** What the picker answers, without a server or a database. */
+async function open(search: string, from: Partial<State> = {}) {
+  const url = new URL(`https://login.atmosphereaccount.com/login/select`);
+  url.search = search;
+  const get = handler.GET as unknown as (
+    ctx: { req: Request; url: URL; state: State },
+  ) => Promise<Response>;
+  return await get({ req: new Request(url), url, state: state(from) });
+}
 
-  assertEquals(accounts, [
-    {
-      did: "did:plc:one",
-      handle: "one.example",
-      pdsUrl: "https://pds.one.example",
-    },
-    {
-      did: "did:plc:two",
-      handle: "two.example",
-      pdsUrl: "https://pds.two.example",
-    },
-  ]);
-});
+const remembered = [{
+  did: "did:plc:two",
+  handle: "two.example",
+  pdsUrl: "https://pds.two.example",
+}];
 
-Deno.test("the picker ignores who is logged in to this site", () => {
-  const remembered = [{
-    did: "did:plc:two",
-    handle: "two.example",
-    pdsUrl: "https://pds.two.example",
-  }];
+Deno.test("the picker offers what this browser saved, not who is logged in to our site", () => {
   assertEquals(
-    pickerAccountsForStateForTest(state({
+    getPickerAccounts(state({
       user: { did: "did:plc:one", handle: "one.example" },
       rememberedAccounts: remembered,
     })),
     remembered,
   );
+  assertEquals(getPickerAccounts(state()), []);
 });
 
-Deno.test("login picker accepts a bodyless POST query handoff", () => {
-  const url = new URL("https://login.atmosphereaccount.com/login/select");
-  url.searchParams.set("client_id", "https://app.example/client.json");
-  url.searchParams.set("return_uri", "https://app.example/callback");
-  url.searchParams.set("state", "state-value");
-
-  assertEquals(readLoginRequestFromInputForTest(url), {
-    clientId: "https://app.example/client.json",
-    returnUri: "https://app.example/callback",
-    state: "state-value",
-    scope: null,
-  });
-});
-
-Deno.test("login picker uses a browser-safe compact selection link", async () => {
-  const path = await pickerSelectionPathForTest({
-    clientId: "https://app.example/client.json",
-    returnUri: "https://app.example/callback",
-    state: "state-value",
-    scope: null,
-  }, "did:plc:one");
+Deno.test("each account's link carries the request and the account, and shows neither", async () => {
+  const path = await pickerSelectionPath(request, "did:plc:one");
   const url = new URL(path, "https://login.atmosphereaccount.com");
-
   assertEquals(url.pathname, "/login/select");
-  assertEquals(url.searchParams.has("selection"), true);
-  assertEquals(url.searchParams.has("choice"), false);
   assertEquals([...url.searchParams.keys()], ["selection"]);
-  assertEquals(url.searchParams.get("selection")?.length, 24);
-  assertEquals(path.length < 80, true);
+  assertEquals(path.includes("app.example"), false);
+  assertEquals(path.includes("did"), false);
+  const read = await readLoginSelectionIntent(
+    url.searchParams.get("selection")!,
+  );
+  assertEquals(read, { request, did: "did:plc:one", expired: false });
 });
 
-Deno.test("login picker cancel returns only to the verified app callback", () => {
-  const href = pickerCancelHrefForTest({
-    clientId: "https://app.example/client.json",
-    returnUri: "https://app.example/callback?existing=1#done",
-    state: "state-value",
-    scope: null,
-  }, {
-    clientId: "https://app.example/client.json",
-    returnUri: "https://app.example/callback?existing=1#done",
+Deno.test("a choice left open too long goes back to choosing, not to a dead end", async () => {
+  const old = await createLoginSelectionIntent(
+    request,
+    "did:plc:two",
+    Date.now() - 24 * 60 * 60_000,
+  );
+  const response = await open(`?selection=${encodeURIComponent(old)}`, {
+    rememberedAccounts: remembered,
   });
-  const url = new URL(href);
+  assertEquals(response.status, 303);
+  const next = new URL(
+    response.headers.get("location")!,
+    "https://login.atmosphereaccount.com",
+  );
+  assertEquals(next.pathname, "/login/select");
+  assertEquals(next.searchParams.get("client_id"), request.clientId);
+  assertEquals(next.searchParams.get("return_uri"), request.returnUri);
+  assertEquals(next.searchParams.get("state"), request.state);
+  assertEquals(next.searchParams.get("login_error"), "choice_expired");
+});
+
+Deno.test("a link only works in a browser that has the account", async () => {
+  const link = await createLoginSelectionIntent(request, "did:plc:someone");
+  const response = await open(`?selection=${encodeURIComponent(link)}`, {
+    rememberedAccounts: remembered,
+  });
+  assertEquals(response.status, 303);
+  const location = response.headers.get("location")!;
+  assertStringIncludes(location, "login_error=account_missing");
+  assertEquals(location.includes("selection_token"), false);
+  assertEquals(location.startsWith("/login/select?"), true);
+});
+
+Deno.test("a link nobody could have been given gets a page, not a login", async () => {
+  const response = await open("?selection=made-up", {
+    rememberedAccounts: remembered,
+  });
+  assertEquals(response.status, 403);
+  assertEquals(response.headers.get("location"), null);
+  assertStringIncludes(await response.text(), "This Login Has Expired");
+});
+
+Deno.test("an app's mistake is explained to its developer, in a page like the rest", async () => {
+  const response = await open("?return_uri=https%3A%2F%2Fapp.example&state=a");
+  const html = await response.text();
+  assertEquals(response.status, 400);
+  assertStringIncludes(html, "This App’s Login Isn’t Working");
+  assertStringIncludes(html, "missing client_id");
+  assertStringIncludes(response.headers.get("content-type")!, "text/html");
+  assertEquals(response.headers.get("cache-control"), "no-store");
+});
+
+Deno.test("canceling returns only to the app's own callback", () => {
+  const returnUri = "https://app.example/callback?existing=1#done";
+  const url = new URL(
+    pickerCancelHref(
+      request.clientId,
+      { ...request, returnUri },
+      new URL(returnUri),
+    ),
+  );
   assertEquals(url.origin, "https://app.example");
   assertEquals(url.pathname, "/callback");
   assertEquals(url.searchParams.get("existing"), "1");
   assertEquals(url.searchParams.get("error"), "access_denied");
-  assertEquals(
-    url.searchParams.get("client_id"),
-    "https://app.example/client.json",
-  );
+  assertEquals(url.searchParams.get("client_id"), request.clientId);
   assertEquals(url.searchParams.get("state"), "state-value");
   assertEquals(url.hash, "#done");
 });
 
-Deno.test("login picker failures do not disclose raw exception details", async () => {
-  const source = await Deno.readTextFile(
-    new URL("./select.tsx", import.meta.url),
-  );
-  assertEquals(source.includes("String(err)"), false);
-  assertEquals(source.includes('proxy failed:", err'), false);
+Deno.test("every problem says what to do, and only known ones are shown", () => {
+  for (
+    const problem of [
+      "authorization_cancelled",
+      "authorization_failed",
+      "handle_not_found",
+      "host_unavailable",
+      "choice_expired",
+      "account_missing",
+    ]
+  ) assert(pickerNotice(problem)?.message, problem);
+  assertEquals(pickerNotice("<b>anything else</b>"), null);
+  assertEquals(pickerNotice(null), null);
+  // Being called off isn't an error.
+  assertEquals(pickerNotice("authorization_cancelled")?.bad, undefined);
+  assertEquals(pickerNotice("handle_not_found")?.aboutHandle, true);
 });
 
-Deno.test("login picker keeps its icon and product name in the branded title group", async () => {
+Deno.test("failures never repeat what went wrong inside", async () => {
   const source = await Deno.readTextFile(
     new URL("./select.tsx", import.meta.url),
   );
-  assertEquals(source.includes('class="login-picker-title-brand"'), true);
-  assertEquals(source.includes('aria-label="Login with Atmosphere"'), true);
+  assertEquals(source.includes("String(err"), false);
+  assertEquals(source.includes("error.stack"), false);
 });

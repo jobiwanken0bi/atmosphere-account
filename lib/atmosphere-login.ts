@@ -1,12 +1,7 @@
 import { type DbClient, isPostgresBackend, withDb } from "./db.ts";
+import { b64uDecode, loadSigningKey, randomB64u, signEs256 } from "./jose.ts";
 import {
-  b64uDecode,
-  loadClientPrivateKey,
-  randomB64u,
-  signEs256,
-} from "./jose.ts";
-import {
-  oauthPublicJwks,
+  loginSelectionPublicJwks,
   oauthSelectionPublicKey,
 } from "./oauth-public-jwks.ts";
 import {
@@ -18,6 +13,9 @@ import {
 import {
   clientId as atmosphereClientId,
   IS_DEV,
+  LOGIN_SELECTION_KID,
+  LOGIN_SELECTION_PRIVATE_JWK,
+  LOGIN_SELECTION_PUBLIC_JWK,
   OAUTH_KID,
   OAUTH_PRIVATE_JWK,
   OAUTH_PUBLIC_JWK,
@@ -50,7 +48,9 @@ const MAX_URL_LEN = 2048;
 const MAX_ALLOWED_RETURN_URIS = 20;
 const MAX_REVIEW_NOTES_LEN = 2000;
 export const LOGIN_APP_CLIENT_ID_CONFLICT_MESSAGE =
-  "This client ID is already registered to another app account.";
+  "This client ID is already registered to another app account. If you run its website, add your account’s DID as owner_did in /.well-known/atmosphere-login.json there, then try again.";
+export const LOGIN_APP_BLOCKED_OWNER_MESSAGE =
+  "One of your apps is blocked from Login with Atmosphere. Contact Atmosphere Account before deleting it or adding another.";
 export const LOGIN_APP_STALE_ENVIRONMENT_MESSAGE =
   "This login environment changed in another tab. Reload before saving.";
 export const ATMOSPHERE_LOGIN_MANIFEST_VERSION = "atmosphere.login.v0.1";
@@ -973,9 +973,16 @@ export async function deleteLoginAppForOwner(
   if (!owner.startsWith("did:")) {
     throw new LoginRequestError("signed-in app account is required", 401);
   }
-  return await withDb((c) =>
+  const deleted = await withDb((c) =>
     deleteLoginAppForOwnerWithClient(c, owner, clientId)
   );
+  if (!deleted) {
+    const app = await getLoginApp(clientId.trim());
+    if (app?.status === "blocked" && isLoginAppOwner(app, owner)) {
+      throw new LoginRequestError(LOGIN_APP_BLOCKED_OWNER_MESSAGE, 403);
+    }
+  }
+  return deleted;
 }
 
 export async function deleteLoginAppForOwnerWithClient(
@@ -984,9 +991,11 @@ export async function deleteLoginAppForOwnerWithClient(
   clientId: string,
 ): Promise<boolean> {
   const result = await c.execute({
+    // A blocked app stays, or deleting it would undo the block.
     sql: `
       DELETE FROM login_app
       WHERE client_id = ?
+        AND status <> 'blocked'
         AND link_status <> 'system_fixture'
         AND (
           app_did = ? OR
@@ -1178,6 +1187,66 @@ export async function listLoginAppsForTrustReview(
   return await Promise.all(
     rows.map((row) => hydrateLoginAppTrustReviewRowFailClosed(row)),
   );
+}
+
+/** Every registered app, for an admin who needs to find one. */
+export async function searchLoginAppsForAdmin(
+  options: LoginAppTrustReviewListOptions & {
+    query?: string;
+    blockedOnly?: boolean;
+  } = {},
+): Promise<{ apps: LoginApp[]; total: number }> {
+  const limit = Math.max(1, Math.min(50, Math.trunc(options.limit ?? 50)));
+  const offset = Math.max(0, Math.trunc(options.offset ?? 0));
+  const { rows, total } = await withDb((c) =>
+    searchLoginAppRows(c, { ...options, limit, offset })
+  );
+  return {
+    apps: await Promise.all(
+      rows.map((row) => hydrateLoginAppTrustReviewRowFailClosed(row)),
+    ),
+    total,
+  };
+}
+
+export async function searchLoginAppRows(
+  c: DbClient,
+  options: {
+    limit: number;
+    offset: number;
+    query?: string;
+    blockedOnly?: boolean;
+  },
+): Promise<{ rows: Record<string, unknown>[]; total: number }> {
+  const query = options.query?.trim().toLowerCase().slice(0, 200) ?? "";
+  const like = `%${query.replace(/[\\%_]/g, "\\$&")}%`;
+  const where = `
+    link_status <> 'system_fixture'
+    AND (? = 0 OR status = 'blocked')
+    AND (
+      lower(app_name) LIKE ? ESCAPE '\\'
+      OR lower(client_id) LIKE ? ESCAPE '\\'
+      OR lower(COALESCE(app_uri, '')) LIKE ? ESCAPE '\\'
+      OR lower(COALESCE(contact_did, '')) LIKE ? ESCAPE '\\'
+    )
+  `;
+  const args = [options.blockedOnly ? 1 : 0, like, like, like, like];
+  const counted = await c.execute({
+    sql: `SELECT COUNT(*) AS count FROM login_app WHERE ${where}`,
+    args,
+  });
+  const listed = await c.execute({
+    sql: `
+      SELECT * FROM login_app WHERE ${where}
+      ORDER BY updated_at DESC, client_id ASC
+      LIMIT ? OFFSET ?
+    `,
+    args: [...args, options.limit, options.offset],
+  });
+  return {
+    rows: listed.rows as Record<string, unknown>[],
+    total: Number(counted.rows[0]?.count) || 0,
+  };
 }
 
 export async function countLoginAppsForTrustReview(): Promise<number> {
@@ -1393,9 +1462,90 @@ export async function upsertLoginAppWithClient(
   return Number(result.rowsAffected ?? 0) === 1;
 }
 
+function isLoginAppOwner(app: LoginApp, owner: string): boolean {
+  return app.linkStatus !== "system_fixture" &&
+    (app.appDid ?? app.contactDid) === owner;
+}
+
+export async function ownerHasBlockedApp(
+  c: DbClient,
+  owner: string,
+): Promise<boolean> {
+  const { rows } = await c.execute({
+    sql: `
+      SELECT 1 FROM login_app
+      WHERE status = 'blocked'
+        AND (app_did = ? OR (app_did IS NULL AND contact_did = ?))
+      LIMIT 1
+    `,
+    args: [owner, owner],
+  });
+  return rows.length > 0;
+}
+
+/**
+ * Registering a client ID doesn't prove you run its website, so somebody else
+ * can get there first. The website can: when its own file names this account
+ * as the owner, the earlier registration gives way. Trust and return URLs
+ * never carry over, and neither does a way around a block.
+ */
+async function reclaimLoginAppClientId(
+  app: LoginApp,
+  owner: string,
+  options: FetchLoginManifestOptions,
+): Promise<boolean> {
+  if (app.linkStatus === "system_fixture" || app.status === "blocked") {
+    return false;
+  }
+  if (!await clientIdWebsiteNamesOwner(app.clientId, owner, options)) {
+    return false;
+  }
+  return await withDb((c) => releaseLoginAppClientId(c, app));
+}
+
+export async function releaseLoginAppClientId(
+  c: DbClient,
+  app: Pick<LoginApp, "clientId" | "environmentRevision">,
+): Promise<boolean> {
+  const result = await c.execute({
+    sql: `
+      DELETE FROM login_app
+      WHERE client_id = ?
+        AND status <> 'blocked'
+        AND link_status <> 'system_fixture'
+        AND COALESCE(environment_revision, '') = ?
+    `,
+    args: [app.clientId, app.environmentRevision ?? ""],
+  });
+  return Number(result.rowsAffected ?? 0) === 1;
+}
+
+export async function clientIdWebsiteNamesOwner(
+  clientId: string,
+  owner: string,
+  options: FetchLoginManifestOptions = {},
+): Promise<boolean> {
+  const client = safeUrl(clientId);
+  if (
+    !client || client.protocol !== "https:" ||
+    isPrivateNetworkHostname(client.hostname)
+  ) return false;
+  const fetched = await fetchLoginManifest(
+    new URL(ATMOSPHERE_LOGIN_MANIFEST_PATH, client.origin).toString(),
+    options,
+  );
+  if (!fetched.ok) return false;
+  const { version, manifestApp } = selectManifestApp(fetched.manifest, {
+    clientId,
+  });
+  return version === ATMOSPHERE_LOGIN_MANIFEST_VERSION &&
+    manifestApp?.ownerDid === owner;
+}
+
 export async function registerLoginAppForOwner(
   ownerDid: string,
   input: LoginAppRegistrationInput,
+  options: FetchLoginManifestOptions = {},
 ): Promise<LoginApp> {
   const owner = ownerDid.trim();
   if (!owner) {
@@ -1411,14 +1561,15 @@ export async function registerLoginAppForOwner(
     input.allowedReturnUris,
   );
 
-  const existing = await getLoginApp(clientId);
-  if (
-    existing &&
-    (existing.linkStatus === "system_fixture" ||
-      (existing.appDid && existing.appDid !== owner) ||
-      (!existing.appDid && existing.contactDid !== owner))
-  ) {
-    throw new LoginRequestError(LOGIN_APP_CLIENT_ID_CONFLICT_MESSAGE, 409);
+  let existing = await getLoginApp(clientId);
+  if (existing && !isLoginAppOwner(existing, owner)) {
+    if (!await reclaimLoginAppClientId(existing, owner, options)) {
+      throw new LoginRequestError(LOGIN_APP_CLIENT_ID_CONFLICT_MESSAGE, 409);
+    }
+    existing = null;
+  }
+  if (!existing && await withDb((c) => ownerHasBlockedApp(c, owner))) {
+    throw new LoginRequestError(LOGIN_APP_BLOCKED_OWNER_MESSAGE, 403);
   }
   const preferredAccountHost = input.preferredAccountHost === undefined
     ? (existing?.preferredAccountHost ?? null)
@@ -1666,12 +1817,12 @@ export async function requestLoginAppTrustReview(
 export interface LoginAppTrustReviewDecisionInput {
   clientId: string;
   adminDid: string;
-  action: "approve" | "reject" | "block";
+  action: "approve" | "reject" | "block" | "unblock";
   reason?: string | null;
   /**
    * Revision rendered with the admin review. Approval requires a non-empty
-   * revision; reject/block also compare-and-swap legacy rows whose revision is
-   * absent.
+   * revision, and a rejection has to match too. Blocking and unblocking don't
+   * wait for either: a bad app can be stopped whatever it has just changed.
    */
   expectedReviewRevision?: string | null;
 }
@@ -1731,13 +1882,41 @@ export async function applyLoginAppTrustReviewDecisionWithClient(
     return Number(result.rowsAffected ?? 0) === 1;
   }
 
-  const status: LoginApp["status"] = input.action === "block"
-    ? "blocked"
-    : "unverified";
+  if (input.action === "block" || input.action === "unblock") {
+    const block = input.action === "block";
+    const result = await c.execute({
+      sql: `
+        UPDATE login_app
+        SET status = ?,
+            review_status = ?,
+            review_decision_at = ?,
+            review_decision_by = ?,
+            review_decision_reason = ?,
+            review_revision = ?,
+            updated_at = ?
+        WHERE client_id = ?
+          AND link_status <> 'system_fixture'
+          AND ${block ? "status <> 'blocked'" : "status = 'blocked'"}
+      `,
+      args: [
+        // It has to earn trust again, so it never comes straight back.
+        block ? "blocked" : "unverified",
+        block ? "rejected" : "none",
+        now,
+        input.adminDid,
+        reason,
+        nextReviewRevision,
+        now,
+        input.clientId,
+      ],
+    });
+    return Number(result.rowsAffected ?? 0) === 1;
+  }
+
   const result = await c.execute({
     sql: `
       UPDATE login_app
-      SET status = ?,
+      SET status = 'unverified',
           review_status = 'rejected',
           review_decision_at = ?,
           review_decision_by = ?,
@@ -1750,7 +1929,6 @@ export async function applyLoginAppTrustReviewDecisionWithClient(
         AND status <> 'blocked'
     `,
     args: [
-      status,
       now,
       input.adminDid,
       reason,
@@ -1973,9 +2151,11 @@ interface AtmosphereLoginManifestApp {
   homepage: string | null;
   logoUri: string | null;
   allowedReturnUris: string[];
+  /** The account that may register this client ID. */
+  ownerDid: string | null;
 }
 
-interface FetchLoginManifestOptions {
+export interface FetchLoginManifestOptions {
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
 }
@@ -2027,6 +2207,7 @@ function parseManifestApp(
       "allowed_return_uris",
       "allowedReturnUris",
     ),
+    ownerDid: manifestString(record, "owner_did", "ownerDid"),
   };
 }
 
@@ -2047,7 +2228,7 @@ function sameNormalizedUrl(left: string | null, right: string | null): boolean {
 
 function selectManifestApp(
   manifest: unknown,
-  app: LoginApp,
+  app: Pick<LoginApp, "clientId">,
 ): { version: string | null; manifestApp: AtmosphereLoginManifestApp | null } {
   if (!manifest || typeof manifest !== "object" || Array.isArray(manifest)) {
     return { version: null, manifestApp: null };
@@ -2103,6 +2284,9 @@ export function evaluateLoginAppDomainManifest(
     }
     if (manifestApp.appName !== app.appName) {
       failures.push("app_name does not match this registration");
+    }
+    if (manifestApp.ownerDid && manifestApp.ownerDid !== app.appDid) {
+      failures.push("owner_did is a different account");
     }
     if (app.logoUri && !sameNormalizedUrl(manifestApp.logoUri, app.logoUri)) {
       failures.push("logo_uri does not match this registration");
@@ -2164,73 +2348,63 @@ export async function verifyLoginAppDomainManifest(
     };
   }
 
-  const fetchImpl = options.fetchImpl ?? fetch;
-  const controller = new AbortController();
-  const timeout = setTimeout(
-    () => controller.abort(),
-    options.timeoutMs ?? ATMOSPHERE_LOGIN_MANIFEST_TIMEOUT_MS,
-  );
+  const fetched = await fetchLoginManifest(manifestUrl, options);
+  return fetched.ok
+    ? evaluateLoginAppDomainManifest(app, fetched.manifest, manifestUrl)
+    : {
+      key: "domain-manifest",
+      label: "Domain manifest",
+      status: "fail",
+      body: fetched.problem,
+      href: manifestUrl,
+      hrefLabel: "Open manifest",
+    };
+}
+
+async function fetchLoginManifest(
+  manifestUrl: string,
+  options: FetchLoginManifestOptions,
+): Promise<
+  { ok: true; manifest: unknown } | { ok: false; problem: string }
+> {
+  const problem = (text: string) => ({ ok: false as const, problem: text });
   try {
-    const response = await fetchImpl(manifestUrl, {
+    const response = await (options.fetchImpl ?? fetch)(manifestUrl, {
       headers: { accept: "application/json" },
       redirect: "manual",
-      signal: controller.signal,
+      signal: AbortSignal.timeout(
+        options.timeoutMs ?? ATMOSPHERE_LOGIN_MANIFEST_TIMEOUT_MS,
+      ),
     });
     if (!response.ok) {
-      return {
-        key: "domain-manifest",
-        label: "Domain manifest",
-        status: "fail",
-        body:
-          `Could not fetch ${manifestUrl}. The server returned HTTP ${response.status}.`,
-        href: manifestUrl,
-        hrefLabel: "Open manifest",
-      };
+      await response.body?.cancel().catch(() => {});
+      return problem(
+        `Could not fetch ${manifestUrl}. The server returned HTTP ${response.status}.`,
+      );
     }
     const body = await readResponseTextWithLimit(
       response,
       MAX_ATMOSPHERE_LOGIN_MANIFEST_BYTES,
     );
     if (!body.ok) {
-      return {
-        key: "domain-manifest",
-        label: "Domain manifest",
-        status: "fail",
-        body: `Could not read ${manifestUrl}: ${body.error}.`,
-        href: manifestUrl,
-        hrefLabel: "Open manifest",
-      };
+      return problem(`Could not read ${manifestUrl}: ${body.error}.`);
     }
-    let manifest: unknown;
     try {
-      manifest = JSON.parse(body.text);
+      return { ok: true, manifest: JSON.parse(body.text) };
     } catch (err) {
-      return {
-        key: "domain-manifest",
-        label: "Domain manifest",
-        status: "fail",
-        body: `Manifest is not valid JSON: ${
+      return problem(
+        `Manifest is not valid JSON: ${
           err instanceof Error ? err.message : String(err)
         }.`,
-        href: manifestUrl,
-        hrefLabel: "Open manifest",
-      };
+      );
     }
-    return evaluateLoginAppDomainManifest(app, manifest, manifestUrl);
   } catch (err) {
-    const aborted = err instanceof DOMException && err.name === "AbortError";
-    return {
-      key: "domain-manifest",
-      label: "Domain manifest",
-      status: "fail",
-      body: aborted
+    return problem(
+      err instanceof DOMException &&
+        (err.name === "TimeoutError" || err.name === "AbortError")
         ? `Timed out fetching ${manifestUrl}.`
         : `Could not fetch ${manifestUrl}.`,
-      href: manifestUrl,
-      hrefLabel: "Open manifest",
-    };
-  } finally {
-    clearTimeout(timeout);
+    );
   }
 }
 
@@ -2565,6 +2739,26 @@ export async function resolveLoginAppForRequest(
   return { app, returnUri };
 }
 
+function selectionSigner() {
+  if (
+    LOGIN_SELECTION_PRIVATE_JWK && LOGIN_SELECTION_KID &&
+    LOGIN_SELECTION_PUBLIC_JWK
+  ) {
+    return {
+      varName: "LOGIN_SELECTION_PRIVATE_JWK",
+      jwk: LOGIN_SELECTION_PRIVATE_JWK,
+      kid: LOGIN_SELECTION_KID,
+    } as const;
+  }
+  return OAUTH_PRIVATE_JWK && OAUTH_KID
+    ? {
+      varName: "OAUTH_PRIVATE_JWK",
+      jwk: OAUTH_PRIVATE_JWK,
+      kid: OAUTH_KID,
+    } as const
+    : null;
+}
+
 export async function signLoginSelection(input: {
   app: LoginApp;
   did: string;
@@ -2585,7 +2779,8 @@ export async function signLoginSelection(input: {
       403,
     );
   }
-  if (!OAUTH_PRIVATE_JWK || !OAUTH_KID) {
+  const signer = selectionSigner();
+  if (!signer) {
     throw new LoginRequestError(
       "Login with Atmosphere signing is not configured",
       503,
@@ -2607,11 +2802,10 @@ export async function signLoginSelection(input: {
   };
   if (input.scope) payload.scope = input.scope;
   if (input.pdsUrl) payload.pds_url = input.pdsUrl;
-  const privateKey = await loadClientPrivateKey(OAUTH_PRIVATE_JWK);
   const token = await signEs256({
-    header: { typ: "atmosphere-login+jwt", kid: OAUTH_KID },
+    header: { typ: "atmosphere-login+jwt", kid: signer.kid },
     payload: payload as unknown as Record<string, unknown>,
-    privateKey,
+    privateKey: await loadSigningKey(signer.varName, signer.jwk),
   });
   return { token, payload };
 }
@@ -2642,7 +2836,11 @@ export async function verifyLoginSelectionTokenDetailed(
   let publicJwk: JsonWebKey | undefined;
   try {
     publicJwk = oauthSelectionPublicKey(
-      oauthPublicJwks(OAUTH_PUBLIC_JWK).keys,
+      loginSelectionPublicJwks(
+        OAUTH_PUBLIC_JWK,
+        LOGIN_SELECTION_PUBLIC_JWK,
+        OAUTH_KID,
+      ).keys,
       token,
     );
   } catch {

@@ -41,6 +41,26 @@ export function oauthPublicJwks(raw: string): { keys: PublicJsonWebKey[] } {
   return { keys };
 }
 
+/** Every key a login link may be signed with, including the one used before
+ * login links had their own, so links already on their way still check out. */
+export function loginSelectionPublicJwks(
+  clientKeys: string | undefined,
+  selectionKeys: string | undefined,
+  clientKid?: string,
+): { keys: PublicJsonWebKey[] } {
+  const own = selectionKeys ? oauthPublicJwks(selectionKeys).keys : [];
+  const client = clientKeys ? oauthPublicJwks(clientKeys).keys : [];
+  if (own.length === 0) return { keys: client };
+  const taken = new Set(own.map((key) => key.kid));
+  return {
+    keys: [
+      ...own,
+      ...client.map((key) => ({ ...key, kid: key.kid ?? clientKid }))
+        .filter((key) => key.kid && !taken.has(key.kid)),
+    ],
+  };
+}
+
 export function oauthSelectionPublicKey(
   keys: PublicJsonWebKey[],
   token: string,
@@ -51,11 +71,17 @@ export function oauthSelectionPublicKey(
   return kid ? keys.find((key) => key.kid === kid) : undefined;
 }
 
-export function oauthJwksResponse(raw: string | undefined): Response {
+export function oauthJwksResponse(
+  raw: string | undefined,
+  selection?: { publicJwk: string | undefined; clientKid?: string },
+): Response {
   const headers = { "content-type": "application/json; charset=utf-8" };
   if (!raw) return Response.json({ keys: [] }, { headers });
   try {
-    return new Response(JSON.stringify(oauthPublicJwks(raw), null, 2), {
+    const published = selection
+      ? loginSelectionPublicJwks(raw, selection.publicJwk, selection.clientKid)
+      : oauthPublicJwks(raw);
+    return new Response(JSON.stringify(published, null, 2), {
       headers: {
         ...headers,
         "cache-control": "public, max-age=60, s-maxage=300",

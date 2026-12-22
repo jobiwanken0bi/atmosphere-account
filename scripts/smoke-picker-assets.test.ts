@@ -1,11 +1,10 @@
 import {
   assertPickerAssetHosting,
-  assertPickerStyles,
-  extractHtmlAssetPaths,
-  extractJsImports,
-  isGeneratedPickerAssetPath,
+  assertPickerPolicy,
+  pickerScripts,
 } from "./smoke-picker-assets.ts";
-import { assertThrows } from "jsr:@std/assert@1";
+import { assertRejects, assertThrows } from "jsr:@std/assert@1";
+import { loginMessageResponse } from "../components/login/LoginPage.tsx";
 
 function assertEquals(actual: unknown, expected: unknown): void {
   if (JSON.stringify(actual) !== JSON.stringify(expected)) {
@@ -34,38 +33,40 @@ Deno.test("picker assets must match the explicitly selected public host", () => 
   );
 });
 
-Deno.test("picker smoke recognizes direct and appview-namespaced assets", () => {
-  const html = [
-    '<link rel="stylesheet" href="/styles.css">',
-    '<script src="/signin-preview.js"></script>',
-    '<script type="module">import { boot } from "/_appview/assets/client.js";</script>',
-    '<script src="/assets/legacy-client.js"></script>',
-  ].join("");
-  const assets = extractHtmlAssetPaths(html);
-
-  assertEquals(assets.stylesheets, ["/styles.css"]);
-  assertEquals(assets.staticScripts, ["/signin-preview.js"]);
-  assertEquals(assets.generatedAssets, [
-    "/_appview/assets/client.js",
-    "/assets/legacy-client.js",
-  ]);
-  assertEquals(isGeneratedPickerAssetPath("/static/app.js"), false);
+Deno.test("picker smoke accepts the page as we serve it", async () => {
+  const response = await loginMessageResponse(
+    { title: "Hello", message: "Hello" },
+    200,
+  );
+  const html = await response.text();
+  const policy = response.headers.get("content-security-policy")!;
+  assertEquals(pickerScripts(html).length, 1);
+  await assertPickerPolicy(html, policy);
+  await assertRejects(
+    () => assertPickerPolicy(html.replace("<style>", "<style> "), policy),
+    Error,
+    "picker policy missing style-src",
+  );
+  await assertRejects(
+    () => assertPickerPolicy(html, `${policy}; img-src 'unsafe-inline'`),
+    Error,
+    "unexpectedly included unsafe-",
+  );
 });
 
-Deno.test("picker smoke follows imports within the appview asset namespace", () => {
-  const imports = extractJsImports(
-    [
-      'import value from "./shared.js";',
-      'import("/assets/legacy.js");',
-      'import("/static/ignored.js");',
-    ].join(""),
-    new URL("https://example.com/_appview/assets/client.js"),
-  );
-
-  assertEquals(imports, [
-    "/_appview/assets/shared.js",
-    "/assets/legacy.js",
-  ]);
+Deno.test("picker smoke refuses anything that would slow a login down", () => {
+  const script = '<script type="module" src="/assets/login.js?v=1"></script>';
+  assertEquals(pickerScripts(script), ["/assets/login.js?v=1"]);
+  for (
+    const [extra, problem] of [
+      ['<link rel="stylesheet" href="/styles.css">', "needs a stylesheet"],
+      ['<script src="/assets/client.js"></script>', "must load only"],
+      ["<script>1</script>", "must load only"],
+    ]
+  ) {
+    assertThrows(() => pickerScripts(script + extra), Error, problem);
+  }
+  assertThrows(() => pickerScripts(""), Error, "must load only");
 });
 
 Deno.test("picker smoke enforces the canonical login label", async () => {
@@ -100,26 +101,5 @@ Deno.test("picker smoke rejects the retired reference-client logo override", asy
     ),
     false,
   );
-  assertEquals(source.includes(">Atmosphere Account</h2>"), true);
-  assertEquals(source.includes("login-picker-app-mark"), true);
-});
-
-Deno.test("picker requires the shared styles and host handoff styles", async () => {
-  const common = await Deno.readTextFile(
-    new URL("../static/styles.css", import.meta.url),
-  );
-  const pages = await Deno.readTextFile(
-    new URL("../static/assets/screens.css", import.meta.url),
-  );
-  assertPickerStyles([common, pages], "picker");
-  assertThrows(
-    () => assertPickerStyles([common], "picker"),
-    Error,
-    ".login-picker-card",
-  );
-  assertThrows(
-    () => assertPickerStyles([pages], "picker"),
-    Error,
-    "--font-ui:",
-  );
+  assertEquals(source.includes(">Atmosphere Account</b>"), true);
 });
