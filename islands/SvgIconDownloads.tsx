@@ -1,7 +1,7 @@
 import { useSignal } from "@preact/signals";
 import { useEffect } from "preact/hooks";
 import AtmosphereHandle from "../components/AtmosphereHandle.tsx";
-import { useT } from "../i18n/mod.ts";
+import { useIslandT } from "../i18n/island.ts";
 
 interface IconVariant {
   iconUrl: string;
@@ -20,7 +20,7 @@ interface IconDownload {
 type Tab = "color" | "bw";
 
 export default function SvgIconDownloads() {
-  const t = useT().developerResources.icons;
+  const t = useIslandT().icons;
   const icons = useSignal<IconDownload[]>([]);
   const query = useSignal("");
   const tab = useSignal<Tab>("color");

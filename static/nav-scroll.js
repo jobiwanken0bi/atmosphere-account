@@ -119,6 +119,21 @@ if (sections.length && "IntersectionObserver" in globalThis) {
   ) away.observe(loop);
 }
 
+// The first screen is drawn on its own, and home.css has the browser skip the
+// rest. Lay those sections out one by one while nothing else is going on, so
+// the page is whole again before anyone gets there.
+const waiting = [...sections];
+const whenIdle = globalThis.requestIdleCallback
+  ? (work) => globalThis.requestIdleCallback(work, { timeout: 400 })
+  : (work) => globalThis.setTimeout(work, 50);
+function layOutNext() {
+  const section = waiting.shift();
+  if (!section) return;
+  section.classList.add("is-laid-out");
+  whenIdle(layOutNext);
+}
+if (waiting.length) whenIdle(layOutNext);
+
 // Track the pointer only over the hero. Limit movement to a few pixels,
 // coalesce events and let CSS handle easing, with no idle animation loop.
 const moments = document.querySelector(".hero .moments");

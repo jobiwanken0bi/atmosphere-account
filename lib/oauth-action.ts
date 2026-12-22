@@ -1,5 +1,5 @@
 import type { OAuthCapability } from "./oauth-scopes.ts";
-import { isSafeRelativePath } from "./security.ts";
+import { isSafeRelativePath } from "./safe-relative-path.ts";
 
 export const OAUTH_ACTIONS = [
   "account",

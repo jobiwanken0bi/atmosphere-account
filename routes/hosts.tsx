@@ -326,7 +326,7 @@ function HostRow(
   return (
     <li class="host-row">
       {newest && <i id="more" />}
-      <HostMark host={host} size="3.5rem" lazy={lazy} />
+      <HostMark host={host} size="3.5rem" lazy={lazy} small />
       <h3>
         <a href={href}>{host.displayName}</a>
         {host.verificationStatus !== "observed" && (

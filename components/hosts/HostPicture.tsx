@@ -1,5 +1,5 @@
 import type { HostKind } from "../../lib/host-catalog.ts";
-import { appImageUrl } from "../../lib/media.ts";
+import { appImageUrl, smallAvatarUrl } from "../../lib/media.ts";
 
 // A host without a logo still gets a proper icon: a color that's always the
 // same for that host, and a picture of what kind of place it is.
@@ -41,7 +41,7 @@ function tintFor(host: string): string {
 
 /** Drawn on the server and in the browser, so it's told everything it needs. */
 export default function HostPicture(
-  { host, kind, pictures, size, lazy = false }: {
+  { host, kind, pictures, size, lazy = false, small = false }: {
     host: string;
     kind?: HostKind;
     /** The best one first, then what to try if that won't load. */
@@ -49,9 +49,14 @@ export default function HostPicture(
     size?: string;
     /** For the ones further down a long list. */
     lazy?: boolean;
+    /** For lists, where a picture made for a whole page is far too big. */
+    small?: boolean;
   },
 ) {
-  const [picture, ...spares] = pictures.map((url) => appImageUrl(url, "icon"));
+  const [picture, ...spares] = pictures.map((url) => {
+    const image = appImageUrl(url, "icon");
+    return small && image ? smallAvatarUrl(image) : image;
+  });
   return (
     <span
       class="app-icon host-mark"

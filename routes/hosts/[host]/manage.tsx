@@ -1063,7 +1063,7 @@ function ManageSettings(
             <div class="cell cell-drop manage-picture">
               <label for="host-avatarUpload">Picture</label>
               <div>
-                <HostMark host={host} size="2.6rem" />
+                <HostMark host={host} size="2.6rem" small />
                 <input
                   id="host-avatarUpload"
                   type="file"

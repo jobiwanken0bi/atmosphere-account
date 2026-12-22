@@ -22,14 +22,20 @@ surfaces are changed.
   text leaves to `string`, so translations must match keys and function
   signatures without being forced to repeat English values.
 - Every catalog names every supported language in the language switcher.
+- Islands read their words with `useIslandT()` from `i18n/island.ts`, never
+  `useT()`. Those words live in `i18n/messages/en-islands.ts`, which `en.tsx`
+  includes, so the browser isn't sent the text of the whole site.
+  `islands/browser-weight.test.ts` fails if an island brings the full catalog.
 
 ## Add a locale
 
 1. Add the canonical tag to `SUPPORTED_LOCALES` in `i18n/locales.ts`.
 2. Add its `ltr` or `rtl` entry to `LOCALE_DIRECTIONS`.
 3. Copy `i18n/messages/en.tsx` to a matching catalog such as
-   `i18n/messages/es.tsx` and translate every message.
-4. Import and register the catalog in `i18n/messages/index.ts`.
+   `i18n/messages/es.tsx` and translate every message. Do the same for
+   `i18n/messages/en-islands.ts`.
+4. Register the catalog in `i18n/messages/index.ts`, and its island words in
+   `i18n/messages/islands.ts`.
 5. Add the new language name to `localeSwitcher.languageNames` in every catalog.
    Each language should name itself naturally.
 6. Run `deno task i18n:check`, `deno task check`, and `deno task build`.

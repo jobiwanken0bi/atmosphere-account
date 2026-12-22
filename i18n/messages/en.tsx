@@ -1,5 +1,6 @@
 import type { ComponentChildren, VNode } from "preact";
 import type { Locale } from "../locales.ts";
+import { islands } from "./en-islands.ts";
 
 /**
  * Canonical English catalog. The shape exported here defines the `Messages`
@@ -274,26 +275,10 @@ const en = {
     },
   },
 
-  accountHostChooser: {
-    reset: "Clear Search",
-    empty: "No account hosts match those filters.",
-    noOptions:
-      "Direct signup is unavailable right now. Please try again shortly.",
-    directCount: (count: number): string =>
-      `${count.toLocaleString("en")} ${
-        count === 1 ? "host" : "hosts"
-      } with direct signup`,
-    signupWith: (name: string): string => `Sign up with ${name}`,
-    viewAll: "View All Hosts",
-    query: "Search account hosts…",
-    filter: "Filter by who can join",
-    aboutHost: (name: string): string => `About ${name}`,
-    close: "Close",
-    fullProfile: "View Full Host Page",
-    newTab: "(opens in a new tab)",
-  },
+  accountHostChooser: islands.accountHostChooser,
 
   hostsDirectory: {
+    ...islands.hostsDirectory,
     metaTitle: "Account hosts",
     metaDescription: "Where your account lives.",
     headline: "Where your account lives.",
@@ -304,14 +289,10 @@ const en = {
     search: "Search",
     clearSearch: "Clear Search",
     showAll: "Show All Hosts",
-    retry: "Try Again",
     sortLabel: "Sort hosts",
     sortRecommended: "Popular",
     sortName: "A–Z",
     signupLabel: "Filter by who can join",
-    signupAll: "All",
-    signupOpen: "Open",
-    signupInvite: "Invite Only",
     count: (count: number): string =>
       `${count.toLocaleString("en")} ${count === 1 ? "host" : "hosts"}`,
     matches: (count: number, query: string): string =>
@@ -321,7 +302,6 @@ const en = {
     noQueryMatch: (query: string): string => `No hosts match “${query}”.`,
     noFilterMatch: "No hosts match that.",
     loadError: "The host list didn’t load. Try again in a moment.",
-    showMore: (count: number): string => `Show ${count} More…`,
     loadingMore: "Loading…",
     showing: (shown: number, total: number): string =>
       `Showing ${shown.toLocaleString("en")} of ${total.toLocaleString("en")}`,
@@ -395,8 +375,7 @@ const en = {
     access: {
       question: "Which apps can open it?",
       stuck: "Nice try.",
-      on: "ON",
-      off: "OFF",
+      ...islands.switch,
     },
     notInvited: "not on the list",
     either: "you neither",
@@ -590,13 +569,7 @@ const en = {
     ],
   },
 
-  join: {
-    lead: "Join",
-    tail: "others and counting.",
-    fallback: "Join the Atmosphere.",
-    createAccount: "Create an account",
-    countSource: "Account count from Jaz’s tracker (opens in a new tab)",
-  },
+  join: islands.join,
 
   footer: {
     logoAlt: "Atmosphere",
@@ -711,26 +684,7 @@ const en = {
       "The original Lottie animation and the image assets embedded inside it (logos and artwork used in the sequence).",
     downloadLottie: "Download Lottie (JSON)",
     downloadIcons: "Download icons (ZIP)",
-    icons: {
-      heading: "Project SVG icons",
-      intro:
-        "Current verified project icons for developers building sign-in flows, app showcases, and directory experiences. This list follows profile updates automatically.",
-      searchLabel: "Search icons",
-      searchPlaceholder: "Search by project or handle",
-      downloadZip: "Download all SVGs (ZIP)",
-      downloadSvg: "Download SVG",
-      downloadSvgBw: "Download B/W SVG",
-      loading: "Loading current project icons…",
-      count: "{count} SVG icons available",
-      empty: "No verified project SVG icons are available yet.",
-      emptyBw: "No verified projects have published a B/W icon yet.",
-      noResults: "No icons match that search.",
-      error: "Could not load icons: {error}",
-      iconAlt: "{name} SVG icon",
-      variantToggleLabel: "Icon variant",
-      variantColor: "Color",
-      variantBw: "B/W",
-    },
+    icons: islands.icons,
   },
 
   lottie: {
@@ -806,12 +760,7 @@ const en = {
     custom: "Link",
   },
 
-  signin: {
-    signInLabel: "Atmosphere Handle",
-    handlePlaceholder: "yourhandle.com",
-    previewLoading: "Looking up account…",
-    previewNotFound: "No account found for that handle.",
-  },
+  signin: islands.signin,
 
   /**
    * Lightweight in-app moderation/curation dashboard. Routes are

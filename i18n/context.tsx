@@ -1,6 +1,7 @@
 import { createContext, type VNode } from "preact";
 import { useContext } from "preact/hooks";
 import { DEFAULT_LOCALE, type Locale } from "./locales.ts";
+import { LocaleContext } from "./locale-context.ts";
 import { getMessages, type Messages } from "./messages/index.ts";
 
 interface I18nContextValue {
@@ -21,9 +22,11 @@ export interface I18nProviderProps {
 export function I18nProvider({ locale, children }: I18nProviderProps): VNode {
   const value: I18nContextValue = { locale, t: getMessages(locale) };
   return (
-    <I18nContext.Provider value={value}>
-      {children as VNode}
-    </I18nContext.Provider>
+    <LocaleContext.Provider value={locale}>
+      <I18nContext.Provider value={value}>
+        {children as VNode}
+      </I18nContext.Provider>
+    </LocaleContext.Provider>
   );
 }
 

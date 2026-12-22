@@ -36,7 +36,7 @@ async function enhance(stage) {
   const canvas = document.createElement("canvas");
   const background =
     getComputedStyle(stage.closest(".one-place")).backgroundColor;
-  const draw = makeRenderer(
+  const draw = await makeRenderer(
     canvas,
     images,
     field,
@@ -122,7 +122,7 @@ async function enhance(stage) {
 
 // Render the original app art onto one plane, then sample that exact
 // image through both surfaces of a clear, rounded extrusion of union.svg.
-function makeRenderer(canvas, images, field, base) {
+async function makeRenderer(canvas, images, field, base) {
   const gl = canvas.getContext("webgl2", {
     alpha: true,
     antialias: false,
@@ -156,10 +156,26 @@ function makeRenderer(canvas, images, field, base) {
       gl.deleteShader(shader);
     }
     gl.linkProgram(output);
-    if (!gl.getProgramParameter(output, gl.LINK_STATUS)) {
-      throw new Error(gl.getProgramInfoLog(output));
-    }
     return { id: output, loc: (name) => gl.getUniformLocation(output, name) };
+  }
+
+  // Asking whether a program is ready makes the page wait for it, which on a
+  // phone can hold up a scroll. Where the browser builds them on the side, look
+  // in now and then instead.
+  const parallel = gl.getExtension("KHR_parallel_shader_compile");
+  async function built(...programs) {
+    const busy = () =>
+      programs.some(({ id }) =>
+        !gl.getProgramParameter(id, parallel.COMPLETION_STATUS_KHR)
+      );
+    while (parallel && !gl.isContextLost() && busy()) {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    }
+    for (const { id } of programs) {
+      if (!gl.getProgramParameter(id, gl.LINK_STATUS)) {
+        throw new Error(gl.getProgramInfoLog(id));
+      }
+    }
   }
 
   function texture(unit, data) {
@@ -236,9 +252,6 @@ void main() {
 }`,
   );
 
-  const posesLoc = tiles.loc("poses[0]"),
-    fadesLoc = tiles.loc("fades[0]"),
-    viewport = tiles.loc("viewport");
   const glass = program(
     `#version 300 es
 out vec2 uv;
@@ -371,6 +384,10 @@ void main() {
 }`,
   );
 
+  await built(tiles, glass);
+  const posesLoc = tiles.loc("poses[0]"),
+    fadesLoc = tiles.loc("fades[0]"),
+    viewport = tiles.loc("viewport");
   const extent = glass.loc("extent");
   const logoScale = glass.loc("logoScale"), angle = glass.loc("angle");
   gl.useProgram(glass.id);

@@ -1,4 +1,4 @@
-import { isSafeRelativePath } from "./security.ts";
+import { isSafeRelativePath } from "./safe-relative-path.ts";
 
 export const APP_PROFILE_RESUME_PARAM = "app-profile-resume";
 const FALLBACK_RETURN_TO = "/apps/manage";

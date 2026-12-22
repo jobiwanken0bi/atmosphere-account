@@ -1,3 +1,5 @@
+import { smallAvatarUrl } from "./media.ts";
+
 /**
  * Bluesky's public CDN is the preferred display path for avatar-shaped
  * AT Protocol blobs. The user's PDS remains canonical; this only avoids
@@ -16,6 +18,6 @@ export function savedAccountPicture(
   account: { did: string; avatarCid?: string | null },
 ): string {
   return account.avatarCid
-    ? bskyCdnAvatarUrl(account.did, account.avatarCid)
+    ? smallAvatarUrl(bskyCdnAvatarUrl(account.did, account.avatarCid))
     : `/api/registry/avatar/${encodeURIComponent(account.did)}`;
 }

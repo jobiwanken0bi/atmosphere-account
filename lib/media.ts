@@ -1,8 +1,17 @@
 const BSKY_FEED_FULLSIZE_PREFIX = "https://cdn.bsky.app/img/feed_fullsize/";
 const BSKY_FEED_THUMBNAIL_PREFIX = "https://cdn.bsky.app/img/feed_thumbnail/";
 const BSKY_AVATAR_PREFIX = "https://cdn.bsky.app/img/avatar/";
+const BSKY_AVATAR_THUMBNAIL_PREFIX =
+  "https://cdn.bsky.app/img/avatar_thumbnail/";
 
 export type AppImageContext = "icon" | "media";
+
+/** The CDN's avatars are 1000px wide, or 128px for a list. Leave the rest alone. */
+export function smallAvatarUrl(url: string): string {
+  return url.startsWith(BSKY_AVATAR_PREFIX)
+    ? BSKY_AVATAR_THUMBNAIL_PREFIX + url.slice(BSKY_AVATAR_PREFIX.length)
+    : url;
+}
 
 export function appImageUrl(
   url: string | null | undefined,

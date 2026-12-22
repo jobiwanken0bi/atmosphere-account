@@ -59,6 +59,16 @@
   }
 }
 
+/* Draw the first screen without waiting for the rest of a long page. The script
+   lays the other sections out a moment later (static/nav-scroll.js). Anyone
+   who comes back partway down gets the whole page at once (Nav.tsx). */
+@media screen and (scripting: enabled) {
+  :root:not(.is-whole)
+    :is(.landing > :nth-child(n+3), .home-footer):not(.is-laid-out) {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 1100px;
+  }
+}
 .landing .container {
   padding: 0;
 }
