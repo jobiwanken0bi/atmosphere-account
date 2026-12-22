@@ -285,12 +285,13 @@ const en = {
     intro:
       "Your host keeps your account online for every app you use. Pick one you trust. You can move to another later and keep your identity.",
     searchLabel: "Search account hosts",
-    searchPlaceholder: "Name, place, domain",
+    searchPlaceholder: "Name, place, interest…",
     search: "Search",
     clearSearch: "Clear Search",
     showAll: "Show All Hosts",
     sortLabel: "Sort hosts",
     sortRecommended: "Popular",
+    sortBest: "Best",
     sortName: "A–Z",
     signupLabel: "Filter by who can join",
     count: (count: number): string =>

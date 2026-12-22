@@ -10,6 +10,7 @@ import {
   isAccountHostPubliclyListable,
   listAccountHostDirectory,
   listSeededAccountHostFallback,
+  searchAccountHosts,
   sortAccountHostsForDirectory,
 } from "./account-hosts.ts";
 import { define } from "../utils.ts";
@@ -764,7 +765,6 @@ export function hostDirectoryResultForHosts(
 ): AccountHostDirectoryResult {
   const sort = input.sort ?? DEFAULT_ACCOUNT_HOST_SORT;
   const pageSize = positiveDirectoryInteger(input.pageSize, 24, 200);
-  const query = input.query?.trim().toLowerCase() ?? "";
   const filteredHosts = sourceHosts.filter((host) => {
     if (input.publicOnly && !isAccountHostPubliclyListable(host, input.now)) {
       return false;
@@ -784,17 +784,13 @@ export function hostDirectoryResultForHosts(
       input.verificationStatus && input.verificationStatus !== "all" &&
       host.verificationStatus !== input.verificationStatus
     ) return false;
-    if (!query) return true;
-    return [
-      host.host,
-      host.displayName,
-      host.description,
-      host.profileHandle ?? "",
-      host.dataLocation ?? "",
-      host.inferredLocation ?? "",
-    ].some((value) => value.toLowerCase().includes(query));
+    return true;
   });
-  const hosts = sortAccountHostsForDirectory(filteredHosts, sort);
+  const { hosts, close } = searchAccountHosts(
+    sortAccountHostsForDirectory(filteredHosts, sort),
+    input.query,
+    sort,
+  );
   const total = hosts.length;
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
   const page = Math.min(
@@ -807,6 +803,7 @@ export function hostDirectoryResultForHosts(
     page,
     pageSize,
     sort,
+    ...(close && { close }),
   };
 }
 

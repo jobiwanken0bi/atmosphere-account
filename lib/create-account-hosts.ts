@@ -26,6 +26,7 @@ import {
 import { hostCatalogEntry, type HostKind } from "./host-catalog.ts";
 import { hostSummary } from "./host-friendly.ts";
 import { hostPictures } from "./host-pictures.ts";
+import { accountHostSearchText, searchHosts } from "./host-search.ts";
 
 export const HOST_CAPABILITY_OAUTH_ACCOUNT_CREATION =
   "account.atmosphere.host.defs#capabilityOAuthAccountCreation";
@@ -87,9 +88,11 @@ export async function listCreateAccountHostOptions(
       : Promise.resolve(null),
   ]);
 
-  const preferredMatches = preferred &&
-    hostMatchesQuery(preferred, query);
-  const source = preferredMatches ? [preferred, ...result] : result;
+  const { hosts: source } = searchHosts(
+    preferred ? [preferred, ...result] : result,
+    query,
+    accountHostSearchText,
+  );
   const direct = await directSignupStatuses(source);
   const seen = new Set<string>();
   const choices = source.flatMap((host) => {
@@ -128,7 +131,8 @@ export async function listCreateAccountHostOptions(
       } satisfies CreateAccountHostOption,
     ];
   });
-  return sortCreateAccountHostOptions(choices, source);
+  // A search puts the best match first.
+  return query ? choices : sortCreateAccountHostOptions(choices, source);
 }
 
 /** Direct signup, if available. Other hosts may still have a signup page. */
@@ -295,16 +299,4 @@ export function isCreateAccountHostEligible(
   return detected !== null &&
     (signupStatus === "open" || signupStatus === "invite_required") &&
     isAccountHostPubliclyListable(host, at);
-}
-
-function hostMatchesQuery(host: AccountHost, query: string): boolean {
-  const needle = query.trim().toLowerCase();
-  if (!needle) return true;
-  return [
-    host.displayName,
-    host.host,
-    host.description,
-    host.dataLocation ?? "",
-    host.inferredLocation ?? "",
-  ].some((value) => value.toLowerCase().includes(needle));
 }

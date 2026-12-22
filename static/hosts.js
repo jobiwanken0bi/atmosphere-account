@@ -3,8 +3,12 @@
 const results = document.getElementById("host-results");
 const form = document.getElementById("host-search");
 const address = (url) => url.pathname + url.search;
-let shown = address(globalThis.location);
+/** The list that's here, or on its way. */
+let wanted = address(globalThis.location);
 let turn = 0;
+/** Whether the search in the address is still being typed. */
+let typing = false;
+let pause;
 
 // Lists we've fetched lately. Going back to one doesn't wait, and neither does
 // a list we asked for as soon as a finger or a pointer reached its link.
@@ -53,6 +57,8 @@ function choose(link) {
 
 async function change(url, link) {
   const mine = ++turn;
+  const typed = typing;
+  wanted = address(url);
   const more = link?.rel === "next";
   const group = link?.closest("nav")?.getAttribute("aria-label");
   results.setAttribute("aria-busy", "true");
@@ -77,21 +83,59 @@ async function change(url, link) {
       added[0]?.querySelector("a").focus({ preventScroll: true });
     } else {
       results.replaceChildren(...next.childNodes);
-      form.elements.q.value = page.getElementById("hosts-search-input").value;
+      if (typed) announce();
+      else {
+        form.elements.q.value = page.getElementById("hosts-search-input").value;
+      }
       if (group) {
         results.querySelector(
           `nav[aria-label="${CSS.escape(group)}"] [aria-current]`,
         )?.focus({ preventScroll: true });
       }
     }
-    shown = address(url);
   } catch {
-    // Go there the ordinary way instead.
-    globalThis.location.assign(url);
+    if (mine !== turn) return;
+    // Leave what they're typing alone. Enter or the next letter tries again.
+    if (typed && typing) wanted = null;
+    // Otherwise go there the ordinary way instead.
+    else globalThis.location.assign(url);
   } finally {
     clearTimeout(slow);
     if (mine === turn) results.removeAttribute("aria-busy");
   }
+}
+
+/** Read out what the search came to, and make sure it can be seen. */
+function announce() {
+  document.getElementById("host-status").textContent =
+    results.querySelector(".list-title, .empty p")?.textContent ?? "";
+  // A phone's keyboard covers the list, so bring the search box up to the top.
+  const { height, offsetTop } = globalThis.visualViewport ??
+    { height: innerHeight, offsetTop: 0 };
+  const list = results.querySelector(".host-list, .empty");
+  if (list?.getBoundingClientRect().top - offsetTop > height - 100) {
+    form.scrollIntoView({
+      behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? "instant"
+        : "smooth",
+    });
+  }
+}
+
+/** Show the list for what's in the box. */
+function search() {
+  const params = new URLSearchParams(new FormData(form));
+  const query = params.get("q").trim();
+  if (query) params.set("q", query);
+  else params.delete("q");
+  const url = new URL("/hosts", location.href);
+  url.search = params;
+  if (address(url) === wanted) return;
+  // One step back undoes the whole search, not a letter of it.
+  if (typing) history.replaceState(null, "", url);
+  else history.pushState(null, "", url);
+  typing = true;
+  change(url);
 }
 
 if (results && form) {
@@ -117,26 +161,37 @@ if (results && form) {
     if (results.hasAttribute("aria-busy") && link.rel === "next") return;
     const url = destination(link);
     choose(link);
+    clearTimeout(pause);
+    typing = false;
     // More of the same list isn't somewhere new to go back from.
     if (link.rel === "next") history.replaceState(null, "", url);
     else history.pushState(null, "", url);
     change(url, link);
   });
 
+  // The list follows along as they type.
+  const follow = (event) => {
+    clearTimeout(pause);
+    // Some languages build a letter out of several. Wait for it.
+    if (!event.isComposing) pause = setTimeout(search, 120);
+  };
+  form.elements.q.addEventListener("input", follow);
+  form.elements.q.addEventListener("compositionend", follow);
+
   form.addEventListener("submit", (event) => {
     event.preventDefault();
-    const params = new URLSearchParams(new FormData(form));
-    if (!params.get("q").trim()) params.delete("q");
-    const url = new URL("/hosts", location.href);
-    url.search = params;
-    history.pushState(null, "", url);
+    clearTimeout(pause);
+    search();
+    // That search is done, so the next one is a step of its own.
+    typing = false;
     // Put a phone's keyboard away, so the results are in view.
     document.activeElement?.blur();
-    change(url);
   });
 
   globalThis.addEventListener("popstate", () => {
+    clearTimeout(pause);
+    typing = false;
     const url = new URL(location.href);
-    if (address(url) !== shown) change(url);
+    if (address(url) !== wanted) change(url);
   });
 }

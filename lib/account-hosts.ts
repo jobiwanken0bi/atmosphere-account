@@ -42,6 +42,11 @@ import {
 } from "./security.ts";
 import { sha256B64u } from "./jose.ts";
 import {
+  accountHostSearchText,
+  type HostSearchResult,
+  searchHosts,
+} from "./host-search.ts";
+import {
   hiddenCatalogHosts,
   HOST_CATALOG,
   hostCatalogEntry,
@@ -153,6 +158,8 @@ export interface AccountHostDirectoryResult {
   page: number;
   pageSize: number;
   sort: AccountHostSort;
+  /** Nothing matched the search, so these are only spelled like it. */
+  close?: boolean;
 }
 
 export interface AccountHostLookup {
@@ -165,6 +172,7 @@ export interface AccountHostLookup {
 type DbValue = string | number | null;
 const SEEDED_HOSTS_SYNC_TTL_MS = 5 * 60 * 1000;
 const MAX_PUBLIC_HOSTS = 200;
+const MAX_SEARCHED_HOSTS = 2_000;
 
 let seededHostsSyncedAt = 0;
 let seededHostsSyncPromise: Promise<void> | null = null;
@@ -4883,14 +4891,6 @@ export async function listAccountHostDirectory(
   return await withDb(async (c) => {
     const filters: string[] = [];
     const args: DbValue[] = [];
-    const query = opts.query?.trim();
-    if (query) {
-      filters.push(
-        `(lower(account_host.display_name) LIKE ? OR lower(account_host.host) LIKE ? OR lower(account_host.description) LIKE ? OR lower(COALESCE(account_host.profile_handle, '')) LIKE ? OR lower(COALESCE(account_host.data_location, '')) LIKE ? OR lower(COALESCE(account_host.inferred_location, '')) LIKE ?)`,
-      );
-      const like = `%${query.toLowerCase()}%`;
-      args.push(like, like, like, like, like, like);
-    }
     if (opts.verificationStatus && opts.verificationStatus !== "all") {
       filters.push(`account_host.verification_status = ?`);
       args.push(opts.verificationStatus);
@@ -4932,6 +4932,54 @@ export async function listAccountHostDirectory(
       );
     }
     const where = filters.length ? `WHERE ${filters.join(" AND ")}` : "";
+    const sort = opts.sort ?? DEFAULT_ACCOUNT_HOST_SORT;
+    const pageSize = positiveInteger(opts.pageSize, 24, MAX_PUBLIC_HOSTS);
+    if (opts.query?.trim()) {
+      // Read only the words to search, then the hosts for this page in full.
+      const searched = await c.execute({
+        sql: `SELECT account_host.host, account_host.display_name,
+            account_host.description, account_host.profile_handle,
+            account_host.match_patterns, account_host.data_location,
+            account_host.inferred_location, account_host.signup_status
+          FROM account_host
+          ${where}
+          ORDER BY ${accountHostOrder(sort)}
+          LIMIT ?`,
+        args: [...args, MAX_SEARCHED_HOSTS],
+      });
+      const { hosts: found, close } = searchAccountHosts(
+        searched.rows.map((row) =>
+          parseHostRow(row as Record<string, unknown>)
+        ),
+        opts.query,
+        sort,
+      );
+      const page = Math.min(
+        Math.max(1, Math.ceil(found.length / pageSize)),
+        positiveInteger(opts.page, 1),
+      );
+      const names = found.slice((page - 1) * pageSize, page * pageSize)
+        .map((host) => host.host);
+      const rows = names.length === 0 ? [] : (await c.execute({
+        sql: `SELECT account_host.*,
+            host_conformance.status AS conformance_status,
+            host_conformance.checked_at AS conformance_checked_at,
+            host_conformance.expires_at AS conformance_expires_at
+          FROM account_host
+          LEFT JOIN host_conformance ON host_conformance.host = account_host.host
+          WHERE account_host.host IN (${names.map(() => "?").join(", ")})`,
+        args: names,
+      })).rows;
+      return {
+        hosts: rows.map((row) => parseHostRow(row as Record<string, unknown>))
+          .sort((a, b) => names.indexOf(a.host) - names.indexOf(b.host)),
+        total: found.length,
+        page,
+        pageSize,
+        sort,
+        close,
+      };
+    }
     const countResult = await c.execute({
       sql: `SELECT COUNT(*) AS total FROM account_host ${where}`,
       args,
@@ -4939,13 +4987,11 @@ export async function listAccountHostDirectory(
     const total = Number(
       (countResult.rows[0] as Record<string, unknown> | undefined)?.total ?? 0,
     );
-    const pageSize = positiveInteger(opts.pageSize, 24, MAX_PUBLIC_HOSTS);
     const pageCount = Math.max(1, Math.ceil(total / pageSize));
     const page = Math.min(
       pageCount,
       positiveInteger(opts.page, 1),
     );
-    const sort = opts.sort ?? DEFAULT_ACCOUNT_HOST_SORT;
     const r = await c.execute({
       sql: `SELECT account_host.*,
           host_conformance.status AS conformance_status,
@@ -4966,6 +5012,18 @@ export async function listAccountHostDirectory(
       sort,
     };
   });
+}
+
+/** Best match first, unless another order was asked for. */
+export function searchAccountHosts(
+  hosts: AccountHost[],
+  query: string | undefined,
+  sort: AccountHostSort,
+): HostSearchResult<AccountHost> {
+  const result = searchHosts(hosts, query ?? "", accountHostSearchText);
+  if (sort === DEFAULT_ACCOUNT_HOST_SORT) return result;
+  const found = new Set(result.hosts);
+  return { ...result, hosts: hosts.filter((host) => found.has(host)) };
 }
 
 function accountHostOrder(sort: AccountHostSort): string {

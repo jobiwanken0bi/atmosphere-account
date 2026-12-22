@@ -1091,3 +1091,33 @@ Deno.test("AppView preserves local callbacks only on the validated picker route"
     );
   }
 });
+
+Deno.test("a host search puts the best match first, unless sorted by name", () => {
+  const [seed] = listSeededAccountHostFallback();
+  const host = (name: string, description: string, accounts: number) => ({
+    ...seed,
+    host: `${name.toLowerCase()}.example`,
+    displayName: name,
+    description,
+    profileHandle: null,
+    matchPatterns: [],
+    dataLocation: null,
+    inferredLocation: null,
+    observedAccountCount: accounts,
+  });
+  const hosts = [
+    host("Big", "A place to share photos.", 900),
+    host("Aperture", "For photography.", 90),
+    host("Photo", "A small host.", 9),
+    host("Other", "Start here.", 9_000),
+  ];
+  const search = (query: string, sort?: "name") => {
+    const result = hostDirectoryResultForHosts({ query, sort }, hosts);
+    return result.hosts.map((it) => it.displayName).join() +
+      (result.close ? " are close" : "");
+  };
+  assertEquals(search("photo"), "Photo,Big,Aperture");
+  assertEquals(search("photo", "name"), "Aperture,Big,Photo");
+  assertEquals(search("apperture"), "Aperture are close");
+  assertEquals(search("art"), "");
+});
