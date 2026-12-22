@@ -86,6 +86,29 @@ Deno.test("a host's Bluesky button says whose profile it opens", async () => {
   assertStringIncludes(source, "host.bskyProfileVisible ?");
 });
 
+Deno.test("Technical Details slides open and nothing above it moves", async () => {
+  const read = (path: string) =>
+    Deno.readTextFile(new URL(path, import.meta.url));
+  const [css, script] = await Promise.all([
+    read("../../static/assets/screens.css"),
+    read("../../static/host-details.js"),
+  ]);
+  // The script says how much longer the window got; its frame allows for that.
+  assertStringIncludes(script, 'setProperty("--opened"');
+  assertEquals(css.match(/var\(--opened, 0px\)/g)?.length, 2);
+  const motion = css.indexOf("visibility 0.38s;");
+  assert(motion > 0);
+  // Shut, it's out of reach of the keyboard and screen readers too.
+  assertStringIncludes(
+    css,
+    "content-visibility: visible;\n  visibility: hidden;",
+  );
+  assertStringIncludes(
+    css.slice(css.lastIndexOf("@media", motion), motion),
+    "prefers-reduced-motion: no-preference",
+  );
+});
+
 Deno.test("host management labels every control and keeps its sections in order", async () => {
   const [manageSource, profileSaveSource] = await Promise.all([
     Deno.readTextFile(new URL("./[host]/manage.tsx", import.meta.url)),

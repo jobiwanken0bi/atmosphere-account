@@ -252,6 +252,20 @@ Deno.test("the explainer loads the app wave and homepage styles only on home", (
   }
 });
 
+Deno.test("only a host's own page holds its clouds still", () => {
+  for (
+    const [path, wanted] of [
+      ["/hosts/pds.example", true],
+      ["/hosts", false],
+      ["/hosts/pds.example/manage", false],
+      ["/signin", false],
+    ] as const
+  ) {
+    const html = renderAppShell(path);
+    assertEquals([path, html.includes("/host-details.js")], [path, wanted]);
+  }
+});
+
 Deno.test("the browser's tab says which screen it's on", () => {
   const name = (path: string) =>
     screenName(new URL(path, "https://atmosphereaccount.com"));
