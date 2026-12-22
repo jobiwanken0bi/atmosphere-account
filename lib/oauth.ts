@@ -9,6 +9,7 @@
  *   - completeCallback(...)      -> session bound to a DID
  *   - getValidSession(did)       -> tokens (auto-refreshes if needed)
  *   - authedFetch(did, url, init) -> calls PDS with DPoP-bound access token
+ *   - giveBackLogin(session)     -> tells the host we no longer need it
  *
  * Stores all flow + session state in Turso.
  */
@@ -496,7 +497,9 @@ export async function deleteSessionIfUnchangedForTest(
   return await deleteSessionIfUnchangedOnClient(c, did, serialized);
 }
 
-function oauthClientIdForSession(session: SessionData): string {
+function oauthClientIdForSession(
+  session: Pick<SessionData, "oauthClientId" | "scope">,
+): string {
   if (session.oauthClientId) return session.oauthClientId;
   // Production's legacy default is the site metadata URL. In local loopback
   // mode the virtual client_id also embeds the granted scope, so retain it
@@ -538,7 +541,11 @@ async function saveRefreshedSession(
       return next;
     }
     const current = await loadSession(previous.did);
-    if (!current) throw new Error("OAuth session was removed during refresh");
+    if (!current) {
+      // They logged out meanwhile, so the new keys go back too.
+      void giveBackLogin(refreshed);
+      throw new Error("OAuth session was removed during refresh");
+    }
     if (!sameRefreshAuthorization(current, previous)) {
       // A callback or another refresh installed newer authorization. Never
       // replace it with the result of this now-stale refresh request.
@@ -612,6 +619,7 @@ async function saveCallbackSession(
         await sha256B64u(current.serialized) === replaceableSessionHash)
     ) {
       if (await replaceSessionIfUnchanged(session, current.serialized)) {
+        if (current.session) void giveBackLogin(current.session);
         return "saved";
       }
       continue;
@@ -624,6 +632,8 @@ async function saveCallbackSession(
     );
     if (decision === "replace") {
       if (await replaceSessionIfUnchanged(session, current.serialized)) {
+        // Otherwise the host would list us once for every time they log in.
+        void giveBackLogin(current.session);
         return "saved";
       }
       continue;
@@ -636,7 +646,9 @@ async function saveCallbackSession(
   return "conflict";
 }
 
-export function grantedScopeForSession(session: SessionData): string {
+export function grantedScopeForSession(
+  session: Pick<SessionData, "scope">,
+): string {
   return session.scope?.trim() || IDENTITY_OAUTH_SCOPE;
 }
 
@@ -1105,6 +1117,36 @@ export async function completeCallback(
   }).catch((error) => {
     throw atHost(error, flow.pdsUrl);
   });
+  // Often we only wanted to know who they are. Whatever we don't keep goes
+  // straight back, so the host never lists us for it.
+  const giveBack = () => {
+    if (!tokenRes.refresh_token) return;
+    void giveBackLogin({
+      pdsUrl: flow.pdsUrl,
+      asIssuer: flow.asMeta.issuer,
+      oauthClientId: flow.oauthClientId,
+      refreshToken: tokenRes.refresh_token,
+      dpopPrivateJwk: flow.dpopPrivateJwk,
+      dpopPublicJwk: flow.dpopPublicJwk,
+      asNonce: flow.asNonce,
+      scope: tokenRes.scope,
+    });
+  };
+  const { kept, result } = await acceptLogin(flow, tokenRes).catch((error) => {
+    giveBack();
+    throw error;
+  });
+  if (!kept) giveBack();
+  await deleteFlowState(params.state);
+  return result;
+}
+
+/** Check that the host's answer is what we asked for, and keep it if we need
+ * it. */
+async function acceptLogin(
+  flow: FlowState,
+  tokenRes: TokenResponse,
+): Promise<{ kept: boolean; result: CallbackResult }> {
   const requestedScope = flow.scope ?? DEFAULT_OAUTH_SCOPE;
   if (!scopeSafelyCoversScope(requestedScope, tokenRes.scope)) {
     throw new Error("token response scope exceeds requested authorization");
@@ -1135,6 +1177,7 @@ export async function completeCallback(
   const authorizationSufficient = !flow.requiredScope ||
     scopeCoversScope(tokenRes.scope, flow.requiredScope);
   let scopeConflict = false;
+  let kept = false;
   if (flow.persistSession !== false && authorizationSufficient) {
     if (!tokenRes.refresh_token) {
       throw new Error("token response missing refresh_token");
@@ -1163,12 +1206,11 @@ export async function completeCallback(
     // Neither token can be merged with the other, so preserve the winner and
     // have the callback restart authorization for the fresh union.
     scopeConflict = saved === "conflict";
+    kept = saved === "saved";
     // A narrower identity-only callback never replaces a more capable stored
     // session. The current tokens remain valid for this account.
   }
-  await deleteFlowState(params.state);
-
-  return {
+  const result: CallbackResult = {
     did,
     handle,
     pdsUrl,
@@ -1184,6 +1226,7 @@ export async function completeCallback(
     action: flow.action,
     targetName: flow.targetName,
   };
+  return { kept, result };
 }
 
 interface TokenResponse {
@@ -1286,6 +1329,38 @@ async function tokenRequest(
   bodyParams: Record<string, string>,
   attempt = 0,
 ): Promise<TokenResponse> {
+  const { res, newNonce } = await postAsClient(
+    flow,
+    flow.asMeta.token_endpoint,
+    bodyParams,
+  );
+
+  if (res.status === 400 || res.status === 401) {
+    const errBody = await readOAuthServerJson(res).catch(() => ({})) as {
+      error?: string;
+    };
+    if (errBody.error === "use_dpop_nonce" && attempt === 0 && newNonce) {
+      return tokenRequest(flow, bodyParams, 1);
+    }
+    throw new Error(`token error: ${oauthServerErrorCode(errBody.error)}`);
+  }
+  if (!res.ok) {
+    throw new Error(`token request failed: HTTP ${res.status}`);
+  }
+
+  requireDpopNonce(newNonce, "token");
+  const tokenBody = await readOAuthServerJson(res).catch(() => null);
+  return parseTokenResponse(tokenBody, {
+    requireRefreshToken: bodyParams.grant_type === "authorization_code",
+  });
+}
+
+/** Post to a host as this app, with the key the login belongs to. */
+async function postAsClient(
+  flow: Parameters<typeof tokenRequest>[0],
+  endpoint: string,
+  bodyParams: Record<string, string>,
+): Promise<{ res: Response; newNonce: string | null }> {
   const clientId = flow.oauthClientId ?? oauthClientId(oauthClientConfig());
   const body = new URLSearchParams({
     ...bodyParams,
@@ -1306,11 +1381,11 @@ async function tokenRequest(
     privateJwk: flow.dpopPrivateJwk,
     publicJwk: flow.dpopPublicJwk,
     htm: "POST",
-    htu: flow.asMeta.token_endpoint,
+    htu: endpoint,
     nonce: flow.asNonce,
   });
 
-  const res = await fetch(flow.asMeta.token_endpoint, {
+  const res = await fetch(endpoint, {
     method: "POST",
     headers: {
       "content-type": "application/x-www-form-urlencoded",
@@ -1325,25 +1400,97 @@ async function tokenRequest(
   if (newNonce && newNonce !== flow.asNonce) {
     flow.asNonce = newNonce;
   }
+  return { res, newNonce };
+}
 
-  if (res.status === 400 || res.status === 401) {
-    const errBody = await readOAuthServerJson(res).catch(() => ({})) as {
+/* ---------------- Giving a login back ---------------- */
+
+/** What a host needs to know which login we mean, and that it was ours. */
+export type HostLogin = Pick<
+  SessionData,
+  | "pdsUrl"
+  | "asIssuer"
+  | "refreshToken"
+  | "dpopPrivateJwk"
+  | "dpopPublicJwk"
+  | "oauthClientId"
+  | "asNonce"
+  | "scope"
+>;
+
+/** A host that's briefly down gets another two chances. */
+const GIVE_BACK_AFTER_MS = [0, 5_000, 60_000];
+
+/**
+ * Tell a host we no longer need a login, so it stops listing us as connected.
+ * Our own copy is already gone by now, and nobody should wait for a slow host
+ * to log out, so callers don't wait for this. It never fails.
+ */
+export async function giveBackLogin(
+  login: HostLogin,
+  afterMs: readonly number[] = GIVE_BACK_AFTER_MS,
+): Promise<boolean> {
+  let problem: unknown;
+  for (const delay of afterMs) {
+    if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
+    try {
+      await revokeAtHost(login);
+      return true;
+    } catch (error) {
+      problem = error;
+    }
+  }
+  logOAuthFailure("revoke", atHost(problem, login.pdsUrl));
+  return false;
+}
+
+/** The same, for a row that has just left the database. */
+export async function giveBackStoredLogin(
+  did: string,
+  serialized: string,
+): Promise<void> {
+  const login = await openFromStorage<SessionData>(
+    `oauth_session:${did}`,
+    serialized,
+  ).catch(() => null);
+  if (login?.refreshToken) await giveBackLogin(login);
+}
+
+async function revokeAtHost(login: HostLogin): Promise<void> {
+  const asMeta = await lookUpHost(login.pdsUrl);
+  if (asMeta.issuer !== login.asIssuer) {
+    throw new Error("authorization server issuer changed for session");
+  }
+  if (!asMeta.revocation_endpoint) return;
+  const flow = {
+    asMeta,
+    dpopPrivateJwk: login.dpopPrivateJwk,
+    dpopPublicJwk: login.dpopPublicJwk,
+    oauthClientId: oauthClientIdForSession(login),
+    asNonce: login.asNonce,
+  };
+  // The nonce we kept is often old by now. The refusal comes with a new one.
+  for (let attempt = 0;; attempt++) {
+    const { res, newNonce } = await postAsClient(
+      flow,
+      asMeta.revocation_endpoint,
+      { token: login.refreshToken },
+    );
+    if (res.ok) {
+      await res.body?.cancel().catch(() => {});
+      return;
+    }
+    if (res.status !== 400 && res.status !== 401) {
+      await res.body?.cancel().catch(() => {});
+      throw new Error(`revoke failed: HTTP ${res.status}`);
+    }
+    const { error } = await readOAuthServerJson(res).catch(() => ({})) as {
       error?: string;
     };
-    if (errBody.error === "use_dpop_nonce" && attempt === 0 && newNonce) {
-      return tokenRequest(flow, bodyParams, 1);
+    if (error !== "use_dpop_nonce" || attempt > 0 || !newNonce) {
+      throw new Error(`revoke error: ${oauthServerErrorCode(error)}`);
     }
-    throw new Error(`token error: ${oauthServerErrorCode(errBody.error)}`);
   }
-  if (!res.ok) {
-    throw new Error(`token request failed: HTTP ${res.status}`);
-  }
-
-  requireDpopNonce(newNonce, "token");
-  const tokenBody = await readOAuthServerJson(res).catch(() => null);
-  return parseTokenResponse(tokenBody, {
-    requireRefreshToken: bodyParams.grant_type === "authorization_code",
-  });
 }
 
 /* ---------------- Refresh + valid-session retrieval ---------------- */

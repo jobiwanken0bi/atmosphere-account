@@ -24,7 +24,7 @@ const REASONS: readonly (readonly [RegExp, string])[] = [
 ];
 
 const HOST_ERROR =
-  /^(PAR|token) (?:error: ([A-Za-z0-9_.:-]{1,64})|(?:request )?failed: HTTP (\d{3}))$/;
+  /^(PAR|token|revoke) (?:error: ([A-Za-z0-9_.:-]{1,64})|(?:request )?failed: HTTP (\d{3}))$/;
 
 /** Reasons where the person has something to fix or wait for. */
 export type SignInProblem = "handle" | "host" | null;
@@ -66,13 +66,16 @@ export function atHost(error: unknown, serviceUrl: string | undefined) {
 }
 
 export function logOAuthFailure(
-  stage: "start" | "create" | "callback" | "finish" | "renew",
+  stage: "start" | "create" | "callback" | "finish" | "renew" | "revoke",
   error: unknown,
   details: { forApp?: boolean } = {},
 ): void {
   const host = error instanceof Error ? hosts.get(error) : undefined;
+  const what = stage === "revoke"
+    ? "host not told of log out"
+    : "sign-in failed";
   console.warn(
-    `[oauth] sign-in failed stage=${stage} reason=${oauthFailureReason(error)}${
+    `[oauth] ${what} stage=${stage} reason=${oauthFailureReason(error)}${
       host ? ` host=${host}` : ""
     }${details.forApp === undefined ? "" : ` for_app=${details.forApp}`}`,
   );
