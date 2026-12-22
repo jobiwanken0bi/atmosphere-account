@@ -12,7 +12,7 @@ import { IS_DEV, sessionSecret } from "./env.ts";
 import { readRememberedAccounts } from "./remembered-accounts.ts";
 import { getEffectiveAccountType } from "./account-types.ts";
 import { lookupAccountHost, lookupAccountHostHint } from "./account-hosts.ts";
-import { loadSession } from "./oauth.ts";
+import { giveBackStoredLogin, loadSession } from "./oauth.ts";
 
 export interface SessionUser {
   did: string;
@@ -90,19 +90,22 @@ export async function destroySession(req: Request): Promise<void> {
   if (!sid || !sig) return;
   const ok = await hmacVerify(sessionSecret(), sid, sig);
   if (!ok) return;
-  await withDb((c) => endSession(c, sid));
+  const released = await withDb((c) => endSession(c, sid));
+  // Logged out already. The host hears about it in its own time.
+  if (released) void giveBackStoredLogin(released.did, released.serialized);
 }
 
 /**
  * End one login. If that was the account's last one, also give up the
  * permission its host granted us, so nothing is left here for the next person
- * on a shared computer to pick up.
+ * on a shared computer to pick up. Returns what was given up, so the host can
+ * be told.
  */
 export async function endSession(
   c: Pick<DbClient, "execute">,
   sid: string,
   now = Date.now(),
-): Promise<void> {
+): Promise<{ did: string; serialized: string } | null> {
   const found = await c.execute({
     sql: `SELECT did FROM app_session WHERE id = ?`,
     args: [sid],
@@ -112,13 +115,16 @@ export async function endSession(
     args: [sid],
   });
   const did = (found.rows[0] as Record<string, unknown> | undefined)?.did;
-  if (!did) return;
-  await c.execute({
+  if (!did) return null;
+  const released = await c.execute({
     sql: `DELETE FROM oauth_session WHERE did = ? AND NOT EXISTS (
         SELECT 1 FROM app_session WHERE did = ? AND expires_at > ?
-      )`,
+      ) RETURNING value`,
     args: [String(did), String(did), now],
   });
+  const value = (released.rows[0] as Record<string, unknown> | undefined)
+    ?.value;
+  return value ? { did: String(did), serialized: String(value) } : null;
 }
 
 export function buildSessionCookie(value: string): string {

@@ -5,6 +5,12 @@ import {
   type SignInIntent,
   startLogin,
 } from "../../lib/oauth.ts";
+import {
+  loginHandoffResponse,
+  loginMessageResponse,
+  tooManyLogins,
+  unavailableLogin,
+} from "../../components/login/LoginPage.tsx";
 import { oauthClientConfigForRequest } from "../../lib/atmosphere-origins.ts";
 import { proxyAppviewApiResponse } from "../../lib/appview-client.ts";
 import {
@@ -41,6 +47,11 @@ import {
 } from "../../lib/oauth-request-input.ts";
 import { hasValidLoginSelectionContinuationBinding } from "../../lib/oauth-continuation.ts";
 import { buildOAuthFlowBindingCookie } from "../../lib/oauth-flow-binding.ts";
+import {
+  logOAuthFailure,
+  type SignInProblem,
+  signInProblem,
+} from "../../lib/oauth-failure.ts";
 import { normalizeSignInHandleHint } from "../../lib/signin-handle.ts";
 import { oauthRetryLocation } from "./callback.ts";
 import { grantDevPickerHostClaimAuthorization } from "../../lib/dev-picker-oauth.ts";
@@ -211,18 +222,25 @@ async function handle(ctx: { req: Request; url: URL }): Promise<Response> {
     appviewUnavailable()
   );
   if (proxied) return proxied;
+  const wantsJson = ctx.req.headers.get("x-atmosphere-login") === "1" ||
+    (ctx.req.headers.get("accept") ?? "").includes("application/json");
   const limited = await enforceDurableRateLimit(ctx.req, {
     scope: "oauth-login-start",
-    capacity: 20,
+    // Offices, schools and phone networks share one address.
+    capacity: 60,
     refillMs: 60_000,
   });
-  if (limited) return limited;
+  if (limited) {
+    return wantsJson ? limited : await loginMessageResponse(
+      tooManyLogins(ctx.req.method === "GET" ? ctx.url : undefined),
+      429,
+      { "retry-after": limited.headers.get("retry-after") ?? "60" },
+    );
+  }
   if (ctx.req.method !== "GET") {
     const large = rejectLargeRequest(ctx.req, MAX_OAUTH_LOGIN_BODY_BYTES);
     if (large) return large;
   }
-  const wantsJson = ctx.req.headers.get("x-atmosphere-login") === "1" ||
-    (ctx.req.headers.get("accept") ?? "").includes("application/json");
   if (ctx.url.search.length > MAX_OAUTH_LOGIN_BODY_BYTES) {
     return publicLoginError("This sign-in link is invalid.", 414, wantsJson);
   }
@@ -331,30 +349,55 @@ async function handle(ctx: { req: Request; url: URL }): Promise<Response> {
         headers,
       });
     }
+    // Browsers won't follow a form to another site from here, so a form sent
+    // without the script gets a page that moves on instead.
+    if (ctx.req.method === "POST") {
+      return await loginHandoffResponse(redirectUrl, headers);
+    }
     headers.set("location", redirectUrl);
     return new Response(null, { status: 303, headers });
-  } catch {
-    console.warn("[oauth] sign-in start failed");
+  } catch (error) {
+    logOAuthFailure("start", error, {
+      forApp: continuation === "login_selection",
+    });
+    const problem = signInProblem(error);
     if (wantsJson) {
       return publicLoginError(
-        "Couldn’t start sign-in. Check the handle and try again.",
+        problem === "handle"
+          ? "We couldn’t find that handle. Check the spelling and try again."
+          : problem === "host"
+          ? "That account’s host isn’t responding. Try again in a minute."
+          : "Couldn’t start sign-in. Check the handle and try again.",
         400,
         wantsJson,
       );
     }
     return new Response(null, {
       status: 303,
-      headers: { location: loginRetryHref(input), "cache-control": "no-store" },
+      headers: {
+        location: loginRetryHref(input, problem),
+        "cache-control": "no-store",
+      },
     });
   }
 }
 
 /** Back to the form they were on, with what they typed still in it. */
-export function loginRetryHref(input: LoginInput): string {
+export function loginRetryHref(
+  input: LoginInput,
+  problem: SignInProblem = null,
+): string {
   const handle = normalizeSignInHandleHint(input.handle);
   if (input.continuation === "login_selection" && input.next) {
     const picker = new URL(input.next, "https://atmosphere.invalid");
-    picker.searchParams.set("login_error", "authorization_failed");
+    picker.searchParams.set(
+      "login_error",
+      problem === "handle"
+        ? "handle_not_found"
+        : problem === "host"
+        ? "host_unavailable"
+        : "authorization_failed",
+    );
     if (handle) picker.searchParams.set("handle", handle);
     return `${picker.pathname}${picker.search}`;
   }
@@ -372,33 +415,27 @@ export function loginRetryHref(input: LoginInput): string {
 
 export const handler = define.handlers({ GET: handle, POST: handle });
 
-function appviewUnavailable(): Response {
+function appviewUnavailable(): Promise<Response> {
   console.error("[appview] OAuth login proxy failed");
-  return new Response("Login with Atmosphere is temporarily unavailable.", {
-    status: 503,
-    headers: {
-      "cache-control": "no-store",
-      "content-type": "text/plain; charset=utf-8",
-    },
-  });
+  return loginMessageResponse(unavailableLogin(), 503);
 }
 
 function publicLoginError(
   message: string,
   status: number,
   wantsJson: boolean,
-): Response {
-  const headers = {
-    "cache-control": "no-store",
-    "content-type": wantsJson
-      ? "application/json; charset=utf-8"
-      : "text/plain; charset=utf-8",
-  };
-  return new Response(
-    wantsJson ? JSON.stringify({ error: message }) : message,
-    {
+): Response | Promise<Response> {
+  if (!wantsJson) {
+    return loginMessageResponse(
+      { title: "That Didn’t Work", message },
       status,
-      headers,
+    );
+  }
+  return new Response(JSON.stringify({ error: message }), {
+    status,
+    headers: {
+      "cache-control": "no-store",
+      "content-type": "application/json; charset=utf-8",
     },
-  );
+  });
 }

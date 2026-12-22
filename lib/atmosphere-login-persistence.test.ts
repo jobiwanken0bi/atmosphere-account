@@ -2,11 +2,16 @@ import { LOGIN_PROFILE_TABLE } from "./atmosphere-login-migration.ts";
 import { createClient } from "@libsql/client";
 import {
   applyLoginAppTrustReviewDecisionWithClient,
+  ATMOSPHERE_LOGIN_MANIFEST_VERSION,
+  clientIdWebsiteNamesOwner,
   deleteLoginAppForOwnerWithClient,
   hydrateLoginAppTrustReviewRowFailClosed,
   LoginRequestError,
+  ownerHasBlockedApp,
+  releaseLoginAppClientId,
   resetLoginAppReviewStateWithClient,
   saveLoginAppTrustReviewRequestWithClient,
+  searchLoginAppRows,
   syncLoginAppProfileIdentityWithClient,
   upsertLoginAppWithClient,
 } from "./atmosphere-login.ts";
@@ -685,7 +690,7 @@ Deno.test("trusted approval is bound to the reviewed environment and live profil
   }
 });
 
-Deno.test("reject and block decisions cannot target a newer review revision", async () => {
+Deno.test("a rejection cannot target a newer review revision", async () => {
   const db = createClient({ url: "file::memory:" });
   try {
     await createLoginAppTable(db);
@@ -702,22 +707,20 @@ Deno.test("reject and block decisions cannot target a newer review revision", as
       args: [ownerInput.clientId],
     });
 
-    for (const action of ["reject", "block"] as const) {
-      assertEquals(
-        await applyLoginAppTrustReviewDecisionWithClient(
-          client,
-          {
-            clientId: ownerInput.clientId,
-            adminDid: "did:plc:admin",
-            action,
-            expectedReviewRevision: "review-1",
-          },
-          2,
-          `stale-${action}`,
-        ),
-        false,
-      );
-    }
+    assertEquals(
+      await applyLoginAppTrustReviewDecisionWithClient(
+        client,
+        {
+          clientId: ownerInput.clientId,
+          adminDid: "did:plc:admin",
+          action: "reject",
+          expectedReviewRevision: "review-1",
+        },
+        2,
+        "stale-reject",
+      ),
+      false,
+    );
 
     assertEquals(
       await applyLoginAppTrustReviewDecisionWithClient(
@@ -747,30 +750,149 @@ Deno.test("reject and block decisions cannot target a newer review revision", as
       reviewStatus: "rejected",
       revision: "decision-1",
     });
+  } finally {
+    db.close();
+  }
+});
 
-    await db.execute({
-      sql: `UPDATE login_app
-        SET review_status = 'requested', review_revision = NULL
-        WHERE client_id = ?`,
-      args: [ownerInput.clientId],
-    });
-    assertEquals(
-      await applyLoginAppTrustReviewDecisionWithClient(
+Deno.test("an app can be blocked at any time, and stays blocked until it's let back in", async () => {
+  const db = createClient({ url: "file::memory:" });
+  try {
+    await createLoginAppTable(db);
+    const client = db as unknown as DbClient;
+    // Trusted, with no review waiting.
+    await upsertLoginAppWithClient(client, ownerInput, 1);
+    const decide = (action: "block" | "unblock" | "approve", at: number) =>
+      applyLoginAppTrustReviewDecisionWithClient(
         client,
         {
           clientId: ownerInput.clientId,
           adminDid: "did:plc:admin",
-          action: "block",
-          expectedReviewRevision: null,
+          action,
+          reason: "Phishing",
+          expectedReviewRevision: "anything",
         },
-        4,
-        "decision-2",
+        at,
+        `decision-${at}`,
+      );
+    const saved = async () => {
+      const row = (await db.execute(
+        "SELECT status, review_status, review_decision_reason FROM login_app",
+      )).rows[0];
+      return [row.status, row.review_status, row.review_decision_reason];
+    };
+
+    assertEquals(await decide("unblock", 2), false);
+    assertEquals(await decide("block", 3), true);
+    assertEquals(await saved(), ["blocked", "rejected", "Phishing"]);
+    assertEquals(await decide("block", 4), false);
+    assertEquals(await decide("approve", 5), false);
+
+    // Deleting, reclaiming and registering another app don't get around it.
+    assertEquals(
+      await deleteLoginAppForOwnerWithClient(
+        client,
+        "did:plc:owner",
+        ownerInput.clientId,
       ),
-      true,
+      false,
     );
+    assertEquals(
+      await releaseLoginAppClientId(client, {
+        clientId: ownerInput.clientId,
+        environmentRevision: "environment-v1",
+      }),
+      false,
+    );
+    assertEquals(await ownerHasBlockedApp(client, "did:plc:owner"), true);
+    assertEquals(await ownerHasBlockedApp(client, "did:plc:other"), false);
+
+    // Trust has to be earned again.
+    assertEquals(await decide("unblock", 6), true);
+    assertEquals(await saved(), ["unverified", "none", "Phishing"]);
+    assertEquals(await ownerHasBlockedApp(client, "did:plc:owner"), false);
   } finally {
     db.close();
   }
+});
+
+Deno.test("an admin can find any app by name, address or owner", async () => {
+  const db = createClient({ url: "file::memory:" });
+  try {
+    await createLoginAppTable(db);
+    const client = db as unknown as DbClient;
+    await upsertLoginAppWithClient(client, ownerInput, 1);
+    await upsertLoginAppWithClient(client, {
+      ...ownerInput,
+      clientId: "https://notes.example/client.json",
+      appName: "100% Notes",
+    }, 2);
+    await db.execute(
+      "UPDATE login_app SET status = 'blocked' WHERE app_name = '100% Notes'",
+    );
+    const search = async (query: string, blockedOnly = false) => {
+      const found = await searchLoginAppRows(client, {
+        query,
+        blockedOnly,
+        limit: 20,
+        offset: 0,
+      });
+      return [found.total, ...found.rows.map((row) => row.app_name)];
+    };
+    assertEquals(await search(""), [2, "100% Notes", "Example App"]);
+    assertEquals(await search("EXAMPLE APP"), [1, "Example App"]);
+    assertEquals(await search("notes.example"), [1, "100% Notes"]);
+    assertEquals(await search("did:plc:owner"), [
+      2,
+      "100% Notes",
+      "Example App",
+    ]);
+    assertEquals(await search("0%"), [1, "100% Notes"]);
+    assertEquals(await search("_"), [0]);
+    assertEquals(await search("", true), [1, "100% Notes"]);
+  } finally {
+    db.close();
+  }
+});
+
+Deno.test("only a website naming the account as owner can hand over its client ID", async () => {
+  const clientId = "https://app.example.org/client.json";
+  const owner = "did:plc:realowner";
+  const asked: string[] = [];
+  const names = (body: unknown, status = 200) =>
+    clientIdWebsiteNamesOwner(clientId, owner, {
+      fetchImpl: ((url: string) => {
+        asked.push(url);
+        return Promise.resolve(Response.json(body, { status }));
+      }) as unknown as typeof fetch,
+    });
+  const manifest = (app: Record<string, unknown>) => ({
+    version: ATMOSPHERE_LOGIN_MANIFEST_VERSION,
+    apps: [{ client_id: clientId, ...app }],
+  });
+  assertEquals(await names(manifest({ owner_did: owner })), true);
+  assertEquals(asked, [
+    "https://app.example.org/.well-known/atmosphere-login.json",
+  ]);
+  assertEquals(await names(manifest({ owner_did: "did:plc:other" })), false);
+  assertEquals(await names(manifest({})), false);
+  assertEquals(
+    await names({
+      version: ATMOSPHERE_LOGIN_MANIFEST_VERSION,
+      apps: [{
+        client_id: "https://else.example.org/c.json",
+        owner_did: owner,
+      }],
+    }),
+    false,
+  );
+  assertEquals(await names(manifest({ owner_did: owner }), 404), false);
+  assertEquals(
+    await clientIdWebsiteNamesOwner("http://localhost:3000/c.json", owner, {
+      fetchImpl: () => Promise.reject(new Error("must not be asked")),
+    }),
+    false,
+  );
 });
 
 Deno.test("review requests are bound to the checked environment and live profile version", async () => {
@@ -921,10 +1043,6 @@ Deno.test("environment deletion is owner-only and never deletes system fixtures"
     await createLoginAppTable(db);
     const client = db as unknown as DbClient;
     await upsertLoginAppWithClient(client, ownerInput, 1);
-    await db.execute({
-      sql: `UPDATE login_app SET status = 'blocked' WHERE client_id = ?`,
-      args: [ownerInput.clientId],
-    });
     for (
       const [clientId, contactDid, appDid, linkStatus] of [
         [

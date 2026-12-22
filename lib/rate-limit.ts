@@ -94,11 +94,8 @@ function take(
 }
 
 /**
- * Best-effort caller IP. Behind Deno Deploy / Fly we have to trust
- * `x-forwarded-for`; we take the first hop (original client) and fall
- * back to a synthetic key so we never crash on an empty header. The
- * synthetic fallback lumps anonymous callers into one bucket, which
- * is fine for "soft" limiting.
+ * Best-effort caller address. Without one, everybody shares a bucket, which is
+ * fine for "soft" limiting.
  */
 function callerIp(req: Request): string {
   return bestEffortCallerAddress(req.headers);
@@ -200,10 +197,8 @@ function b64url(bytes: Uint8Array): string {
   );
 }
 
-function rowsAffected(result: { rowsAffected?: number | bigint }): number {
-  return Number(result.rowsAffected ?? 0);
-}
-
+/** Count this request and read the total in one step, so two at the same
+ * moment can't both miss each other or be turned away for colliding. */
 async function takeDurable(
   c: DbClient,
   bucketKey: string,
@@ -211,73 +206,30 @@ async function takeDurable(
   capacity: number,
   windowMs: number,
 ): Promise<RateLimitResult> {
-  const resetAt = now + windowMs;
-  for (let attempt = 0; attempt < 3; attempt++) {
-    const existing = await c.execute({
-      sql: `
-        SELECT count, reset_at
-        FROM rate_limit_bucket
-        WHERE bucket_key = ?
-        LIMIT 1
-      `,
-      args: [bucketKey],
-    });
-    const row = existing.rows[0] as Record<string, unknown> | undefined;
-
-    if (!row) {
-      try {
-        await c.execute({
-          sql: `
-            INSERT INTO rate_limit_bucket (
-              bucket_key, count, reset_at, updated_at
-            ) VALUES (?, 1, ?, ?)
-          `,
-          args: [bucketKey, resetAt, now],
-        });
-        return { ok: true };
-      } catch {
-        continue;
-      }
-    }
-
-    const currentCount = Number(row.count ?? 0);
-    const currentResetAt = Number(row.reset_at ?? 0);
-    if (currentResetAt <= now) {
-      const result = await c.execute({
-        sql: `
-          UPDATE rate_limit_bucket
-          SET count = 1, reset_at = ?, updated_at = ?
-          WHERE bucket_key = ? AND reset_at = ?
-        `,
-        args: [resetAt, now, bucketKey, currentResetAt],
-      });
-      if (rowsAffected(result) > 0) return { ok: true };
-      continue;
-    }
-
-    if (currentCount >= capacity) {
-      return {
-        ok: false,
-        retryAfter: Math.max(1, Math.ceil((currentResetAt - now) / 1000)),
-      };
-    }
-
-    const result = await c.execute({
-      sql: `
-        UPDATE rate_limit_bucket
-        SET count = count + 1, updated_at = ?
-        WHERE bucket_key = ?
-          AND reset_at = ?
-          AND count = ?
-      `,
-      args: [now, bucketKey, currentResetAt, currentCount],
-    });
-    if (rowsAffected(result) > 0) return { ok: true };
-  }
-
+  const result = await c.execute({
+    sql: `
+      INSERT INTO rate_limit_bucket (bucket_key, count, reset_at, updated_at)
+      VALUES (?, 1, ?, ?)
+      ON CONFLICT (bucket_key) DO UPDATE SET
+        count = CASE
+          WHEN rate_limit_bucket.reset_at <= excluded.updated_at THEN 1
+          ELSE rate_limit_bucket.count + 1
+        END,
+        reset_at = CASE
+          WHEN rate_limit_bucket.reset_at <= excluded.updated_at
+          THEN excluded.reset_at
+          ELSE rate_limit_bucket.reset_at
+        END,
+        updated_at = excluded.updated_at
+      RETURNING count, reset_at
+    `,
+    args: [bucketKey, now + windowMs, now],
+  });
+  const row = result.rows[0] as Record<string, unknown>;
+  if (Number(row.count) <= capacity) return { ok: true };
   return {
     ok: false,
-    retryAfter: Math.max(1, Math.ceil(windowMs / 1000)),
+    retryAfter: Math.max(1, Math.ceil((Number(row.reset_at) - now) / 1000)),
   };
 }
 

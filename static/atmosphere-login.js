@@ -7,8 +7,12 @@
   const STATE_PREFIX = "atmosphere_login_state:";
   const STATE_MAX_AGE_MS = 15 * 60 * 1000;
   const MAX_STATE_STORAGE_ENTRIES = 40;
-  const POPUP_MESSAGE_TYPE = "atmosphere-login:selection";
   const BUTTON_ENHANCED_ATTR = "data-atmosphere-login-enhanced";
+  const BUTTON_SELECTOR = "[data-atmosphere-login]";
+  const GIVE_UP_WAITING_MS = 10 * 1000;
+  const VERSION = "1.0.0";
+  const MARK_PATH =
+    "M22.383 16A6.383 6.383 0 1 0 21.328 19.515A5.915 5.915 0 0 0 32 16A6.42 6.42 0 0 0 29.046 10.596A6.42 6.42 0 0 0 21.404 2.954A6.42 6.42 0 0 0 10.596 2.954A6.42 6.42 0 0 0 2.954 10.596A6.42 6.42 0 0 0 2.954 21.404A6.42 6.42 0 0 0 10.596 29.046A6.42 6.42 0 0 0 21.793 28.347A1.106 1.106 0 0 0 19.797 27.393A4.207 4.207 0 0 1 12.153 27.283A1.106 1.106 0 0 0 10.742 26.699A4.207 4.207 0 0 1 5.301 21.258A1.106 1.106 0 0 0 4.717 19.847A4.207 4.207 0 0 1 4.717 12.153A1.106 1.106 0 0 0 5.301 10.742A4.207 4.207 0 0 1 10.742 5.301A1.106 1.106 0 0 0 12.153 4.717A4.207 4.207 0 0 1 19.847 4.717A1.106 1.106 0 0 0 21.258 5.301A4.207 4.207 0 0 1 26.699 10.742A1.106 1.106 0 0 0 27.283 12.153A4.207 4.207 0 0 1 29.787 16A3.702 3.702 0 0 1 22.383 16ZM20.17 16A4.17 4.17 0 1 1 11.83 16A4.17 4.17 0 1 1 20.17 16Z";
 
   function defaultAtmosphereOrigin(origin) {
     try {
@@ -108,96 +112,6 @@
     return { url: url.toString(), state };
   }
 
-  function safeOrigin(value) {
-    try {
-      return new URL(value).origin;
-    } catch {
-      return null;
-    }
-  }
-
-  function dispatchSdkEvent(target, type, detail) {
-    const event = new CustomEvent(type, {
-      bubbles: true,
-      detail,
-    });
-    if (target && typeof target.dispatchEvent === "function") {
-      target.dispatchEvent(event);
-    } else if (typeof globalThis.dispatchEvent === "function") {
-      globalThis.dispatchEvent(event);
-    }
-  }
-
-  function selectionMessage(selection) {
-    return {
-      type: POPUP_MESSAGE_TYPE,
-      version: 1,
-      selection,
-    };
-  }
-
-  function installPopupSelectionListener(options, state, popup) {
-    const expectedOrigin = safeOrigin(options.returnUri);
-    if (!expectedOrigin || typeof globalThis.addEventListener !== "function") {
-      return null;
-    }
-    const eventTarget = options.eventTarget || globalThis;
-    let closedTimer = null;
-    const cleanup = () => {
-      globalThis.removeEventListener?.("message", onMessage);
-      if (closedTimer !== null) globalThis.clearInterval?.(closedTimer);
-    };
-    const complete = (selection) => {
-      cleanup();
-      if (options.closePopupOnComplete !== false) {
-        try {
-          if (popup && !popup.closed && typeof popup.close === "function") {
-            popup.close();
-          }
-        } catch {
-          // Ignore cross-browser popup close failures.
-        }
-      }
-      dispatchSdkEvent(eventTarget, "atmosphere-login:complete", {
-        selection,
-        state,
-      });
-    };
-    function onMessage(event) {
-      if (!event || event.origin !== expectedOrigin) return;
-      if (popup && event.source !== popup) return;
-      const data = event.data;
-      if (!data || data.type !== POPUP_MESSAGE_TYPE || data.version !== 1) {
-        return;
-      }
-      const selection = data.selection;
-      if (
-        !selection ||
-        selection.clientId !== options.clientId ||
-        selection.state !== state
-      ) {
-        return;
-      }
-      complete(selection);
-    }
-    globalThis.addEventListener("message", onMessage);
-    if (typeof globalThis.setInterval === "function") {
-      closedTimer = globalThis.setInterval(() => {
-        try {
-          if (popup && popup.closed) {
-            cleanup();
-            dispatchSdkEvent(eventTarget, "atmosphere-login:cancel", {
-              state,
-            });
-          }
-        } catch {
-          cleanup();
-        }
-      }, 500);
-    }
-    return cleanup;
-  }
-
   function continueWithAtmosphere(options) {
     const built = buildUrl(options);
     try {
@@ -220,70 +134,24 @@
       // State is still sent to the app; storage is just a convenience check.
     }
     if (options.popup) {
-      const popup = globalThis.open(
-        built.url,
-        "atmosphere-login",
-        popupWindowFeatures(),
+      console.info(
+        "Login with Atmosphere no longer opens a popup. It uses this tab instead.",
       );
-      if (popup) {
-        const cleanup = installPopupSelectionListener(
-          options,
-          built.state,
-          popup,
-        );
-        return { popup, state: built.state, url: built.url, cleanup };
-      }
     }
     globalThis.location.href = built.url;
     return { state: built.state, url: built.url };
   }
 
-  function popupWindowFeatures() {
-    const screen = globalThis.screen || {};
-    const availableWidth = positiveNumber(screen.availWidth) ||
-      positiveNumber(globalThis.innerWidth) || 800;
-    const availableHeight = positiveNumber(screen.availHeight) ||
-      positiveNumber(globalThis.innerHeight) || 900;
-    const width = Math.max(1, Math.min(800, availableWidth - 32));
-    const height = Math.max(1, Math.min(900, availableHeight - 32));
-    const availableLeft = finiteNumber(screen.availLeft) || 0;
-    const availableTop = finiteNumber(screen.availTop) || 0;
-    const left = availableLeft + Math.max(0, (availableWidth - width) / 2);
-    const top = availableTop + Math.max(0, (availableHeight - height) / 2);
-    return [
-      "popup",
-      `width=${Math.round(width)}`,
-      `height=${Math.round(height)}`,
-      `left=${Math.round(left)}`,
-      `top=${Math.round(top)}`,
-    ].join(",");
-  }
-
-  function positiveNumber(value) {
-    const number = Number(value);
-    return Number.isFinite(number) && number > 0 ? number : 0;
-  }
-
-  function finiteNumber(value) {
-    const number = Number(value);
-    return Number.isFinite(number) ? number : 0;
-  }
-
   function readButtonOptions(button) {
-    const mode = button.getAttribute("data-mode") ||
-      (button.getAttribute("data-popup") === "true" ? "popup" : "redirect");
     return {
       clientId: button.getAttribute("data-client-id"),
       returnUri: button.getAttribute("data-return-uri"),
       scope: button.getAttribute("data-scope") || undefined,
       state: button.getAttribute("data-state") || undefined,
-      appName: button.getAttribute("data-app-name") || "Atmosphere app",
-      appLogo: button.getAttribute("data-app-logo") || undefined,
-      appHomepage: button.getAttribute("data-app-homepage") || undefined,
       atmosphereOrigin: button.getAttribute("data-atmosphere-origin") ||
         defaultOrigin,
-      popup: mode === "popup",
-      mode,
+      popup: button.getAttribute("data-mode") === "popup" ||
+        button.getAttribute("data-popup") === "true",
     };
   }
 
@@ -335,25 +203,7 @@
     if (!options || options.clearUrl !== false) {
       clearSelectionFromUrl();
     }
-    notifyOpener(selection, options);
     return selection;
-  }
-
-  function notifyOpener(selection, options) {
-    try {
-      if (!globalThis.opener || options && options.notifyOpener === false) {
-        return;
-      }
-      const targetOrigin = options && options.openerOrigin ||
-        safeOrigin(globalThis.location.href);
-      if (!targetOrigin) return;
-      globalThis.opener.postMessage(selectionMessage(selection), targetOrigin);
-      if (options && options.closePopup === true) {
-        globalThis.close?.();
-      }
-    } catch {
-      // Popup notification is a convenience; the app still has the selection.
-    }
   }
 
   function clearSelectionFromUrl() {
@@ -382,155 +232,220 @@
     }
   }
 
-  function assetUrl(path, atmosphereOrigin) {
+  function atmosphereMark() {
+    const svgNamespace = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(svgNamespace, "svg");
+    svg.setAttribute("viewBox", "0 0 32 32");
+    svg.setAttribute("width", "20");
+    svg.setAttribute("height", "20");
+    svg.setAttribute("aria-hidden", "true");
+    const path = document.createElementNS(svgNamespace, "path");
+    path.setAttribute("fill", "currentColor");
+    path.setAttribute("fill-rule", "evenodd");
+    path.setAttribute("clip-rule", "evenodd");
+    path.setAttribute("d", MARK_PATH);
+    svg.append(path);
+    return svg;
+  }
+
+  function setWaiting(button, waiting) {
+    // A link can't be disabled, so its click handler checks this instead.
+    if ("disabled" in button) button.disabled = waiting;
+    if (waiting) button.setAttribute("aria-busy", "true");
+    else button.removeAttribute("aria-busy");
+    button.setAttribute(
+      "data-atmosphere-state",
+      waiting ? "loading" : "ready",
+    );
+  }
+
+  /** Open the connection early, so the picker is quicker to arrive. */
+  function warmUp(origin) {
     try {
-      return new URL(path, atmosphereOrigin).toString();
+      const href = new URL(origin).origin;
+      if (warmed.has(href)) return;
+      warmed.add(href);
+      const link = document.createElement("link");
+      link.rel = "preconnect";
+      link.href = href;
+      document.head.append(link);
     } catch {
-      return new URL(path, defaultOrigin).toString();
+      // It only saves time.
     }
+  }
+
+  function announce(button, type, detail) {
+    button.dispatchEvent(new CustomEvent(type, { bubbles: true, detail }));
   }
 
   function enhanceButton(button) {
     if (button.getAttribute(BUTTON_ENHANCED_ATTR) === "true") return;
     button.setAttribute(BUTTON_ENHANCED_ATTR, "true");
-    if (button instanceof HTMLButtonElement && !button.getAttribute("type")) {
+    // A link to the app's own login address already knows where to go.
+    const isLink = button.tagName === "A" && button.hasAttribute("href");
+    if (button.tagName === "BUTTON" && !button.getAttribute("type")) {
       button.type = "button";
     }
-    const options = readButtonOptions(button);
+    const plain = button.getAttribute("data-atmosphere-theme") === "none";
+    if (!plain) button.classList.add("atmosphere-login-button");
     if (!button.textContent.trim()) {
-      const mark = document.createElement("span");
-      mark.className = "atmosphere-login-button-mark";
-      mark.setAttribute("aria-hidden", "true");
-      const icon = document.createElement("img");
-      icon.src = assetUrl("/union.svg", options.atmosphereOrigin);
-      icon.alt = "";
-      icon.loading = "lazy";
-      icon.decoding = "async";
-      mark.append(icon);
       const label = document.createElement("span");
-      label.className = "atmosphere-login-button-label";
       label.textContent = "Login with Atmosphere";
-      button.replaceChildren(mark, label);
+      button.replaceChildren(label);
     }
-    button.classList.add("atmosphere-login-button");
-    button.setAttribute(
-      "aria-label",
-      button.getAttribute("aria-label") ||
-        `Login with Atmosphere to continue to ${options.appName}`,
-    );
-    if (options.appHomepage) button.title = options.appHomepage;
-    button.addEventListener("click", function (event) {
-      event.preventDefault();
-      if (button.disabled || button.getAttribute("data-loading") === "true") {
+    // Leave a button alone if the app already put its own icon in it.
+    if (!plain && !button.querySelector("img, svg")) {
+      button.prepend(atmosphereMark());
+    }
+    const origin = button.getAttribute("data-atmosphere-origin") ||
+      defaultOrigin;
+    for (const type of ["pointerenter", "touchstart", "focus"]) {
+      button.addEventListener(type, () => warmUp(origin), {
+        once: true,
+        passive: true,
+      });
+    }
+    button.addEventListener("click", (event) => {
+      const newTab = event.metaKey || event.ctrlKey || event.shiftKey ||
+        event.altKey;
+      if (isLink && (newTab || event.defaultPrevented)) return;
+      if (button.getAttribute("aria-busy") === "true") {
+        event.preventDefault();
         return;
       }
-      const nextOptions = readButtonOptions(button);
-      nextOptions.eventTarget = button;
-      button.disabled = true;
-      button.setAttribute("aria-busy", "true");
-      button.setAttribute("data-loading", "true");
-      button.setAttribute("data-atmosphere-state", "loading");
+      if (!isLink) event.preventDefault();
+      setWaiting(button, true);
+      setTimeout(() => setWaiting(button, false), GIVE_UP_WAITING_MS);
+      if (isLink) return;
       try {
-        const result = continueWithAtmosphere(nextOptions);
-        button.dispatchEvent(
-          new CustomEvent("atmosphere-login:start", {
-            bubbles: true,
-            detail: {
-              url: result.url,
-              state: result.state,
-              mode: nextOptions.mode,
-              app: {
-                name: nextOptions.appName,
-                logo: nextOptions.appLogo,
-                homepage: nextOptions.appHomepage,
-              },
-            },
-          }),
+        const { url, state } = continueWithAtmosphere(
+          readButtonOptions(button),
         );
-        if (nextOptions.popup) {
-          button.disabled = false;
-          button.removeAttribute("aria-busy");
-          button.removeAttribute("data-loading");
-          button.setAttribute("data-atmosphere-state", "ready");
-        }
+        announce(button, "atmosphere-login:start", { url, state });
       } catch (error) {
-        button.disabled = false;
-        button.removeAttribute("aria-busy");
-        button.removeAttribute("data-loading");
+        setWaiting(button, false);
         button.setAttribute("data-atmosphere-state", "error");
-        button.dispatchEvent(
-          new CustomEvent("atmosphere-login:error", {
-            bubbles: true,
-            detail: {
-              error: error instanceof Error ? error.message : String(error),
-            },
-          }),
-        );
+        const message = error instanceof Error ? error.message : String(error);
+        console.error(message);
+        announce(button, "atmosphere-login:error", { error: message });
       }
     });
   }
 
-  function injectStyles() {
-    if (document.getElementById("atmosphere-login-button-styles")) return;
-    const style = document.createElement("style");
-    style.id = "atmosphere-login-button-styles";
-    style.textContent = `
-      .atmosphere-login-button {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        gap: 0.58rem;
-        min-height: 2.75rem;
-        padding: 0.72rem 1.05rem;
-        border: 1px solid rgba(31, 87, 196, 0.2);
-        border-radius: 999px;
-        background: #1677ff;
-        color: #fff;
-        font: 700 0.95rem/1.1 Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-        cursor: pointer;
-        box-shadow: 0 12px 30px rgba(22, 119, 255, 0.18);
-        transition: transform 160ms ease, box-shadow 160ms ease, background 160ms ease;
+  const BUTTON_CSS = `
+    .atmosphere-login-button {
+      --atmosphere-login-fill: #16181d;
+      --atmosphere-login-hover: #2c3038;
+      --atmosphere-login-text: #fff;
+      --atmosphere-login-line: transparent;
+      box-sizing: border-box;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      min-height: 44px;
+      margin: 0;
+      padding: 0 18px;
+      border: 1px solid var(--atmosphere-login-line);
+      border-radius: var(--atmosphere-login-radius, 10px);
+      background: var(--atmosphere-login-fill);
+      color: var(--atmosphere-login-text);
+      font: 500 15px/1.2 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      text-decoration: none;
+      white-space: nowrap;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    .atmosphere-login-button[data-atmosphere-theme="light"] {
+      --atmosphere-login-fill: #fff;
+      --atmosphere-login-hover: #f3f4f6;
+      --atmosphere-login-text: #16181d;
+      --atmosphere-login-line: #d5d8de;
+    }
+    @media (prefers-color-scheme: dark) {
+      .atmosphere-login-button[data-atmosphere-theme="auto"] {
+        --atmosphere-login-fill: #fff;
+        --atmosphere-login-hover: #e4e6ea;
+        --atmosphere-login-text: #16181d;
       }
+    }
+    .atmosphere-login-button:hover {
+      background: var(--atmosphere-login-hover);
+      transition: background-color 120ms ease;
+    }
+    .atmosphere-login-button:focus-visible {
+      outline: 2px solid #2f6fed;
+      outline-offset: 2px;
+    }
+    .atmosphere-login-button[aria-busy="true"] {
+      cursor: progress;
+      opacity: 0.7;
+    }
+    .atmosphere-login-button svg {
+      flex: none;
+    }
+    @media (prefers-reduced-motion: reduce) {
       .atmosphere-login-button:hover {
-        background: #0f6ee9;
-        box-shadow: 0 16px 34px rgba(22, 119, 255, 0.24);
-        transform: translateY(-1px);
+        transition: none;
       }
-      .atmosphere-login-button:disabled {
-        cursor: progress;
-        opacity: 0.78;
-        transform: none;
-      }
-      .atmosphere-login-button-mark {
-        display: inline-flex;
-        width: 1.25rem;
-        height: 1.25rem;
-        align-items: center;
-        justify-content: center;
-      }
-      .atmosphere-login-button img {
-        width: 1.2rem;
-        height: 1.2rem;
-        filter: brightness(0) invert(1);
-      }
-    `;
-    document.head.append(style);
+    }
+  `;
+
+  let styled = false;
+  function addStyles() {
+    if (styled) return;
+    styled = true;
+    try {
+      // Works even where the site's security policy forbids inline styles.
+      const sheet = new CSSStyleSheet();
+      sheet.replaceSync(BUTTON_CSS);
+      document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+    } catch {
+      const style = document.createElement("style");
+      style.textContent = BUTTON_CSS;
+      document.head.append(style);
+    }
   }
 
-  function boot() {
-    const buttons = Array.from(
-      document.querySelectorAll("[data-atmosphere-login]"),
+  /** Dress every button on the page that hasn't been dressed yet. */
+  function refresh() {
+    const buttons = document.querySelectorAll(
+      `${BUTTON_SELECTOR}:not([${BUTTON_ENHANCED_ATTR}])`,
     );
     if (buttons.length === 0) return;
-    injectStyles();
+    addStyles();
     buttons.forEach(enhanceButton);
   }
 
+  function boot() {
+    refresh();
+    // Apps that change pages without reloading add their buttons later.
+    let queued = false;
+    new MutationObserver(() => {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(() => {
+        queued = false;
+        refresh();
+      });
+    }).observe(document.documentElement, { childList: true, subtree: true });
+    // The Back button can bring this page back exactly as it was left.
+    addEventListener("pageshow", (event) => {
+      if (!event.persisted) return;
+      document.querySelectorAll(`${BUTTON_SELECTOR}[aria-busy="true"]`)
+        .forEach((button) => setWaiting(button, false));
+    });
+  }
+
+  const warmed = new Set();
+
   globalThis.AtmosphereLogin = {
+    version: VERSION,
     buildUrl,
     continue: continueWithAtmosphere,
     continueWithAtmosphere,
     consumeSelection,
+    refresh,
   };
 
   if (document.readyState === "loading") {

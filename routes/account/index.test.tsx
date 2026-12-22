@@ -56,7 +56,18 @@ Deno.test("someone who runs nothing sees two ways to start and a way out", () =>
   assertStringIncludes(html, 'href="/account/developer/apps"');
   assertStringIncludes(html, "Use Another Account");
   assertStringIncludes(html, 'action="/oauth/logout"');
-  assertStringIncludes(html, 'href="https://bsky.social/account">Bluesky</a>');
+  assertStringIncludes(html, 'href="https://bsky.social/account"');
+  assertStringIncludes(html, "Manage Connected Apps");
+  assertStringIncludes(html, "Opens your account at Bluesky.");
+  assertEquals(html.includes("looks after your password"), false);
+});
+
+Deno.test("a host with no account page we know of is still named", () => {
+  const html = manage({
+    hostedBy: { name: "you.example", settingsUrl: null },
+  });
+  assertStringIncludes(html, "you.example looks after your password");
+  assertEquals(html.includes("Manage Connected Apps"), false);
 });
 
 Deno.test("each host opens straight to its settings", () => {
@@ -100,13 +111,12 @@ Deno.test("someone waiting to take over knows when to come back", () => {
   assertEquals(html.includes("run anything here yet"), false);
 });
 
-Deno.test("nothing on the page is about using an account", () => {
+Deno.test("nothing on the page is about editing a profile", () => {
   const html = manage({ hosts: [HOST], appName: "Field Notes" });
   for (
     const gone of [
       "Edit Profile",
       "Open Profiles In",
-      "Connected Apps",
       "Technical Details",
       "/oauth/switch",
     ]

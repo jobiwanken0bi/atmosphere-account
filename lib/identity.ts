@@ -558,6 +558,8 @@ export interface AuthServerMetadata {
   authorization_endpoint: string;
   token_endpoint: string;
   pushed_authorization_request_endpoint: string;
+  /** Where to give a login back. Not every host has one. */
+  revocation_endpoint?: string;
   scopes_supported?: string[];
   dpop_signing_alg_values_supported?: string[];
   prompt_values_supported?: string[];
@@ -619,6 +621,23 @@ function requireMetadataTrue(
 ): void {
   if (record[field] !== true) {
     throw new Error(`authorization server metadata requires ${field}`);
+  }
+}
+
+/** Logging in doesn't depend on this one, so a bad address is left out. */
+function revocationEndpoint(
+  record: Record<string, unknown>,
+  issuerOrigin: string,
+): string | undefined {
+  if (typeof record.revocation_endpoint !== "string") return undefined;
+  try {
+    const endpoint = normalizeAuthServerUrl(
+      record.revocation_endpoint,
+      "revocation_endpoint",
+    );
+    return new URL(endpoint).origin === issuerOrigin ? endpoint : undefined;
+  } catch {
+    return undefined;
   }
 }
 
@@ -708,6 +727,7 @@ function parseAuthServerMetadata(
     authorization_endpoint: authorizationEndpoint,
     token_endpoint: tokenEndpoint,
     pushed_authorization_request_endpoint: parEndpoint,
+    revocation_endpoint: revocationEndpoint(record, issuerOrigin),
     scopes_supported: scopesSupported,
     dpop_signing_alg_values_supported: dpopAlgorithms,
     prompt_values_supported: Array.isArray(record.prompt_values_supported)

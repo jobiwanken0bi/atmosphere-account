@@ -1,6 +1,6 @@
 /**
  * Ends this login and clears its cookie. If it was the account's last one, the
- * permission its host gave us is deleted too.
+ * permission its host gave us is deleted too, and the host is told.
  */
 import { define } from "../../utils.ts";
 import { proxyAppviewApiResponse } from "../../lib/appview-client.ts";

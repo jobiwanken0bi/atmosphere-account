@@ -170,10 +170,6 @@
   margin-top: 1rem;
   overflow-wrap: anywhere;
 }
-.acct-mode {
-  flex: none;
-  width: 12rem;
-}
 .acct-actions {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -225,9 +221,6 @@
 .acct-desk-row > .cell-main {
   flex: 1 1 15rem;
 }
-.acct-desk-row > [data-atmosphere-login]:empty {
-  display: none;
-}
 .acct-desk-row > .cell-error {
   flex-basis: 100%;
 }
@@ -254,9 +247,6 @@
   .acct-decide .gel {
     padding-inline: 0.4rem;
     font-size: 0.94rem;
-  }
-  .acct-mode {
-    width: 10.5rem;
   }
   .acct-actions {
     grid-template-columns: minmax(0, 1fr);

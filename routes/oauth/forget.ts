@@ -60,13 +60,7 @@ async function handle(ctx: { req: Request }): Promise<Response> {
   const remembered = await readRememberedAccountsFromHeader(
     ctx.req.headers.get("cookie"),
   );
-  if (!remembered.some((account) => account.did === did)) {
-    return new Response("account not saved in this browser", {
-      status: 403,
-      headers: { "cache-control": "no-store" },
-    });
-  }
-
+  // Already gone, perhaps from a second tab, is what they asked for.
   const headers = new Headers({ location: next, "cache-control": "no-store" });
   for (const cookie of await removeRememberedAccountCookies(remembered, did)) {
     headers.append("set-cookie", cookie);

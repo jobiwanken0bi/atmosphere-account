@@ -42,6 +42,7 @@ import {
 import { hasValidLoginSelectionContinuationBinding } from "../../lib/oauth-continuation.ts";
 import { buildOAuthFlowBindingCookie } from "../../lib/oauth-flow-binding.ts";
 import { readLoginRequest } from "../../lib/atmosphere-login.ts";
+import { logOAuthFailure } from "../../lib/oauth-failure.ts";
 
 const MAX_HOST_LENGTH = 253;
 const MAX_CREATE_QUERY_BYTES = 16_384;
@@ -68,7 +69,7 @@ async function handle(ctx: { req: Request; url: URL }): Promise<Response> {
 
   const limited = await enforceDurableRateLimit(ctx.req, {
     scope: "oauth-account-create-start",
-    capacity: 12,
+    capacity: 30,
     refillMs: 60_000,
   });
   if (limited) return limited;
@@ -207,6 +208,9 @@ async function handle(ctx: { req: Request; url: URL }): Promise<Response> {
     );
     return new Response(null, { status: 303, headers });
   } catch (err) {
+    logOAuthFailure("create", err, {
+      forApp: continuation === "login_selection",
+    });
     if (err instanceof OAuthAccountCreationUnsupportedError) {
       return new Response(null, {
         status: 303,
@@ -216,7 +220,6 @@ async function handle(ctx: { req: Request; url: URL }): Promise<Response> {
         },
       });
     }
-    console.error("[oauth] account creation start failed");
     return new Response(null, {
       status: 303,
       headers: {

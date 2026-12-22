@@ -10,7 +10,13 @@
  */
 
 import { define } from "../../../utils.ts";
-import { isDid, isHandle, resolveIdentity } from "../../../lib/identity.ts";
+import { isDid, isHandle } from "../../../lib/identity.ts";
+import { type LoginHost, loginHost } from "../../../lib/login-host.ts";
+import {
+  getHostReady,
+  lookUpHost,
+  lookUpIdentity,
+} from "../../../lib/login-lookup.ts";
 import { knownAccountHostForPicker } from "../../../lib/account-hosts.ts";
 import { bskyCdnAvatarUrl } from "../../../lib/avatar.ts";
 import { getBskyProfile } from "../../../lib/pds.ts";
@@ -34,6 +40,8 @@ export interface PreviewMatch {
   avatarUrl?: string;
   // Absent on fuzzy matches. Null means we resolved an unfamiliar host.
   accountHost?: ReturnType<typeof knownAccountHostForPicker>;
+  /** Where this account logs in, when that's what was asked. */
+  loginHost?: LoginHost | null;
 }
 
 interface PreviewSuccess {
@@ -157,7 +165,9 @@ export function resolvedPreviewMatch(
 }
 
 async function resolvePreview(identifier: string, hostOnly = false) {
-  const identity = await resolveIdentity(identifier);
+  const identity = await lookUpIdentity(identifier);
+  // Whoever looks up one exact person is about to log in as them.
+  getHostReady(identity.pdsUrl);
   const match = resolvedPreviewMatch(identity);
   if (hostOnly) return match;
   const profile = await getBskyProfile(identity.pdsUrl, identity.did);
@@ -165,6 +175,16 @@ async function resolvePreview(identifier: string, hostOnly = false) {
   match.displayName = profile?.displayName;
   if (cid) match.avatarUrl = bskyCdnAvatarUrl(identity.did, cid);
   return match;
+}
+
+/** Finding this out is most of what starting the login takes, and the login
+ * picks up the same answers. */
+async function resolveLogin(identifier: string): Promise<PreviewMatch> {
+  const identity = await lookUpIdentity(identifier);
+  return {
+    ...resolvedPreviewMatch(identity),
+    loginHost: await lookUpHost(identity.pdsUrl).then(loginHost, () => null),
+  };
 }
 
 export const handler = define.handlers({
@@ -178,15 +198,20 @@ export const handler = define.handlers({
 
     // Resolve just one selected or exact match without running typeahead
     // again or fetching a profile from the account host.
-    const hostOnly = ctx.url.searchParams.get("resolve") === "host";
-    if (hostOnly || isDid(raw)) {
+    const resolve = ctx.url.searchParams.get("resolve");
+    const hostOnly = resolve === "host";
+    if (hostOnly || resolve === "login" || isDid(raw)) {
       if (!isDid(raw) && !isHandle(raw.toLowerCase())) {
         return json({ found: false, reason: "invalid_handle" });
       }
       try {
         return json({
           found: true,
-          matches: [await resolvePreview(raw, hostOnly)],
+          matches: [
+            resolve === "login"
+              ? await resolveLogin(raw)
+              : await resolvePreview(raw, hostOnly),
+          ],
         });
       } catch {
         return json({ found: true, matches: [] });
@@ -216,7 +241,7 @@ export const handler = define.handlers({
     }
   }, {
     scope: "identity-preview",
-    capacity: 120,
+    capacity: 300,
     refillMs: 60_000,
   }),
 });

@@ -1,3 +1,10 @@
+import {
+  browserOnlyButtonSnippet,
+  loginButtonSnippet,
+  loginServerSnippet,
+  pinnedLoginScriptSnippet,
+} from "./atmosphere-login-snippets.ts";
+import { loginSdkPath } from "./atmosphere-login-release.ts";
 import { ATSTORE_URL } from "./app-discovery.ts";
 export type DocsBlock =
   | { type: "paragraph"; body: string }
@@ -55,6 +62,42 @@ export interface DocsPage {
   nextSteps?: DocsLinkCard[];
   sections: DocsSection[];
 }
+
+const LOGIN_EXAMPLE = {
+  clientId: "https://app.example.com/oauth/client-metadata.json",
+  returnUri: "https://app.example.com/login/callback",
+};
+const LOGIN_HELPER_URL = "https://login.atmosphereaccount.com" +
+  loginSdkPath("atmosphere-login-server.js");
+
+/** Checked against @atproto/oauth-client-node 0.6.1, whose own guide is behind. */
+const STAY_LOGGED_IN_CLIENT =
+  `import { NodeOAuthClient, TokenRevokedError } from "@atproto/oauth-client-node";
+import { JoseKey } from "@atproto/jwk-jose";
+
+export const oauthClient = new NodeOAuthClient({
+  clientMetadata, // The JSON above
+  keyset: [await JoseKey.fromImportable(process.env.OAUTH_PRIVATE_KEY!, "key-1")],
+  stateStore, // Logins that haven’t finished. Clear them after an hour.
+  sessionStore, // Tokens, by account. Encrypt them.
+  requestLock, // Needed once you run more than one server
+  onSessionDeleted(did, cause) {
+    // Logging in on a second device replaces the first one’s tokens, and lands
+    // here too. That isn’t a reason to log anyone out.
+    if (!(cause instanceof TokenRevokedError)) endYourSessions(did);
+  },
+});
+
+// Refreshes when it needs to, and saves the result.
+const session = await oauthClient.restore(did);`;
+const STAY_LOGGED_IN_LOG_OUT =
+  `// Yours first, so a slow host never keeps anyone logged in.
+await endYourSession(request);
+
+if (!(await hasOtherSessions(did))) {
+  // Tells the host, and deletes your copy even if the host can’t be reached.
+  await oauthClient.revoke(did).catch(reportError);
+}`;
 
 export const docsPages: DocsPage[] = [
   {
@@ -308,8 +351,8 @@ export const docsPages: DocsPage[] = [
             variant: "login",
             items: [
               {
-                title: "Render button",
-                body: "Use the browser SDK or build `/login/select` yourself.",
+                title: "Show the button",
+                body: "A link to your own `/login` address.",
               },
               {
                 title: "Receive callback",
@@ -338,66 +381,57 @@ export const docsPages: DocsPage[] = [
       },
       {
         id: "minimal",
-        title: "Minimal implementation",
+        title: "The whole thing",
         blocks: [
           {
             type: "steps",
             items: [
               {
-                title: "Create the login identity and environment",
+                title: "Register your app",
                 body:
-                  "Create the login identity once, then add a development or production environment with its client ID and exact return URI. The picker derives the name, homepage, and logo from the profile.",
+                  "Do this first. A public app that isn’t registered can’t open the picker. Add its client ID and exact return URL in Developer settings. Apps on your own computer can skip this.",
               },
               {
-                title: "Add the SDK button",
+                title: "Save the helper on your server",
                 body:
-                  "Pass the registered client ID and return URI to the browser SDK.",
+                  "One file with nothing to install. It runs on Node 20 or later, Deno, Bun and edge runtimes.",
               },
               {
-                title: "Verify the callback",
+                title: "Add two addresses",
                 body:
-                  "Use the server helper or your own JWT verifier to validate the selection token.",
+                  "`/login` sends people to the picker. Your return URL checks who they chose.",
               },
               {
-                title: "Continue OAuth",
+                title: "Finish with your own OAuth",
                 body:
-                  "Start AT Protocol OAuth and verify the returned `sub` DID according to the AT Protocol OAuth profile.",
+                  "This part isn’t optional. The picker says which account someone chose, not that it’s theirs.",
               },
             ],
           },
           {
             type: "code",
-            language: "html",
-            caption: "Button",
-            code:
-              `<script src="https://login.atmosphereaccount.com/atmosphere-login.js" defer></script>
-
-<button
-  data-atmosphere-login
-  data-client-id="https://app.example.com/oauth/client-metadata.json"
-  data-return-uri="https://app.example.com/auth/atmosphere/selected"
-  data-app-name="Example App"
-></button>`,
+            language: "sh",
+            caption: "Get the helper",
+            code: `curl -o atmosphere-login-server.js ${LOGIN_HELPER_URL}`,
           },
           {
             type: "code",
-            language: "ts",
-            caption: "Selection callback",
-            code: `const verified = await verifyAtmosphereLoginCallback({
-  url: request.url,
-  publicJwk,
-  expectedIssuer: "https://login.atmosphereaccount.com",
-  expectedClientId,
-  expectedReturnUri,
-  expectedState,
-  replayStore,
-});
-
-if (!verified.ok) throw new Error(verified.error);
-
-return startAtprotoOAuth({
-  loginHint: verified.claims.handle || verified.claims.sub,
-});`,
+            language: "js",
+            caption: "Your server",
+            code: loginServerSnippet(LOGIN_EXAMPLE),
+          },
+          {
+            type: "code",
+            language: "html",
+            caption: "Your page",
+            code: loginButtonSnippet(),
+          },
+          {
+            type: "callout",
+            tone: "amber",
+            title: "Choosing an account isn’t logging in",
+            body:
+              "Never create a session from the picker’s answer alone. Start your own AT Protocol OAuth with the chosen account, then check that the `sub` it returns is the same DID.",
           },
         ],
       },
@@ -464,42 +498,58 @@ return startAtprotoOAuth({
     sections: [
       {
         id: "quickstart",
-        eyebrow: "Install",
-        title: "Load the browser SDK",
+        eyebrow: "Start",
+        title: "Add it to your app",
         blocks: [
-          {
-            type: "code",
-            language: "html",
-            code:
-              `<script src="https://login.atmosphereaccount.com/atmosphere-login.js" defer></script>
-
-<button
-  data-atmosphere-login
-  data-client-id="https://app.example.com/oauth/client-metadata.json"
-  data-return-uri="https://app.example.com/auth/atmosphere/selected"
-  data-app-name="Example App"
-></button>
-`,
-          },
           {
             type: "steps",
             items: [
               {
-                title: "Open the picker",
+                title: "Register your app",
                 body:
-                  "The SDK builds `/login/select` with `client_id`, `return_uri`, `state`, and optional `scope`.",
+                  "Do this first. A public app that isn’t registered can’t open the picker. Add its client ID and exact return URL in Developer settings. Apps on your own computer can skip this.",
               },
               {
-                title: "Verify the selection",
+                title: "Save the helper on your server",
                 body:
-                  "Your callback receives `selection_token`. Verify the ES256 signature and bind `iss`, `aud`, `state`, and `return_uri`.",
+                  "One file with nothing to install. It runs on Node 20 or later, Deno, Bun and edge runtimes.",
               },
               {
-                title: "Start AT Protocol OAuth",
+                title: "Add two addresses",
                 body:
-                  "Use the selected handle or DID as the login hint. Your app still completes the AT Protocol OAuth profile with the user’s PDS or entryway.",
+                  "`/login` sends people to the picker. Your return URL checks who they chose.",
+              },
+              {
+                title: "Finish with your own OAuth",
+                body:
+                  "This part isn’t optional. The picker says which account someone chose, not that it’s theirs.",
               },
             ],
+          },
+          {
+            type: "code",
+            language: "sh",
+            caption: "Get the helper",
+            code: `curl -o atmosphere-login-server.js ${LOGIN_HELPER_URL}`,
+          },
+          {
+            type: "code",
+            language: "js",
+            caption: "Your server",
+            code: loginServerSnippet(LOGIN_EXAMPLE),
+          },
+          {
+            type: "code",
+            language: "html",
+            caption: "Your page",
+            code: loginButtonSnippet(),
+          },
+          {
+            type: "callout",
+            tone: "amber",
+            title: "Choosing an account isn’t logging in",
+            body:
+              "Never create a session from the picker’s answer alone. Start your own AT Protocol OAuth with the chosen account, then check that the `sub` it returns is the same DID.",
           },
         ],
       },
@@ -507,14 +557,14 @@ return startAtprotoOAuth({
         id: "example-app",
         title: "Start with the working example",
         intro:
-          "The reference app is a complete relying-app loop: redirect and popup buttons, picker handoff, callback verifier, app-owned AT Protocol OAuth start, app OAuth callback, and final signed-in app state.",
+          "The reference app goes the whole way round: a button, the picker, a callback that checks the answer, its own AT Protocol OAuth, and a signed-in page at the end.",
         blocks: [
           {
             type: "endpoint",
             method: "GET",
             path: "/examples/atmosphere-login/app",
             body:
-              "A copy-paste example app that uses the static SDK, returns to a verifier callback, starts app-owned AT Protocol OAuth, then shows the final signed-in app state. It includes redirect mode and popup mode so you can compare the browser behavior.",
+              "Try the real flow, then copy its code. There’s a Next.js version in `examples/nextjs-atmosphere-login` in this site’s repository.",
           },
           {
             type: "steps",
@@ -522,7 +572,7 @@ return startAtprotoOAuth({
               {
                 title: "Click Login with Atmosphere",
                 body:
-                  "The SDK stores a one-time state value, builds the picker URL, and sends the user to `/login/select`. Redirect mode navigates the page; popup mode keeps the app page open.",
+                  "The button links to the app’s own `/start` address. The server makes a one-time `state`, keeps it in a cookie, and sends the person to `/login/select`.",
               },
               {
                 title: "Choose an account",
@@ -532,7 +582,7 @@ return startAtprotoOAuth({
               {
                 title: "Verify before doing anything else",
                 body:
-                  "The callback verifies signature, expiry, issuer, audience, state, return URI, and replay key before redirecting to the app OAuth start route. In popup mode, the popup completion page notifies the opener, and the opener still continues through that server-verified callback.",
+                  "The callback checks the signature, expiry, issuer, audience, state, return URL and that the token is new, then starts the app’s OAuth.",
               },
               {
                 title: "Finish as the app",
@@ -565,30 +615,19 @@ return startAtprotoOAuth({
           },
           {
             type: "code",
-            language: "ts",
-            caption: "Selection callback to app-owned OAuth",
-            code: `const verified = await verifyAtmosphereLoginCallback({
-  url: request.url,
-  publicJwk,
-  expectedIssuer: "https://login.atmosphereaccount.com",
-  expectedClientId,
-  expectedReturnUri,
-  expectedState,
-  replayStore,
-});
+            language: "js",
+            caption: "From the picker to your OAuth",
+            code: `const result = await atmosphere.finish(request);
+if (!result.ok) return backToLogin(result.error);
 
-if (!verified.ok) throw new Error(verified.error);
-
-return redirect("/oauth/start?" + new URLSearchParams({
-  login_hint: verified.claims.handle || verified.claims.sub,
-}));`,
+return startOAuth(result.account.did);`,
           },
           {
             type: "callout",
             tone: "blue",
-            title: "Reference replay storage",
+            title: "One login, one use",
             body:
-              "The example app consumes replay keys in the app database so the final callback rejects a reused selection token across app instances. Production apps should use their own durable store and keep each key until the token expires.",
+              "The helper refuses a token it has already seen, but it only remembers inside one process. If you run several servers, which includes most serverless hosting, pass a `replayStore` they all share.",
           },
           {
             type: "callout",
@@ -608,7 +647,7 @@ return redirect("/oauth/start?" + new URLSearchParams({
             type: "callout",
             title: "Thin architecture",
             body:
-              "The picker saves accounts in the person's own browser, where they can remove them with Edit. This site keeps no record of which apps anyone uses. The user's PDS host manages OAuth grants, connected apps, devices, sessions, passwords, keys, recovery, backups, deletion, and migration.",
+              "The picker saves accounts in the person's own browser, where they can remove them with Manage Accounts. This site keeps no record of which apps anyone uses. The user's PDS host manages OAuth grants, connected apps, devices, sessions, passwords, keys, recovery, backups, deletion, and migration.",
           },
           {
             type: "table",
@@ -624,11 +663,11 @@ return redirect("/oauth/start?" + new URLSearchParams({
               ],
               [
                 "Review or revoke all connected apps",
-                "The user's PDS-owned account page, usually exposed by the host.",
+                "The account page the user's host runs. Manage Accounts in the picker links there, for hosts we've checked.",
               ],
               [
                 "Manage devices, passwords, recovery, backups, or migration",
-                "The user's account host. Its page here links there when the host has published an address.",
+                "The user's account host. Its page here links there when the host has published an address, or we've found one that works.",
               ],
             ],
           },
@@ -638,7 +677,7 @@ return redirect("/oauth/start?" + new URLSearchParams({
         id: "test-console",
         title: "Try it locally",
         intro:
-          "Generate a picker URL from the reference app or your registered app metadata, inspect redirect and popup button snippets, and paste a token to check pass/fail verification.",
+          "Make a picker link for the example app or one of yours, copy the code for it, and paste a token to see whether it passes.",
         blocks: [
           { type: "atmosphereLoginConsole" },
           {
@@ -654,55 +693,18 @@ return redirect("/oauth/start?" + new URLSearchParams({
         id: "add-button",
         title: "Add the button",
         intro:
-          "The default button uses the Atmosphere icon and can run as a full-page redirect or a popup. Full-page redirect is the most reliable default; popup mode has an origin-checked completion event for apps that need it.",
+          "The button is a link to your own `/login` address. The script gives it its look, so logging in still works if the script is slow or blocked.",
         blocks: [
           {
             type: "code",
             language: "html",
-            code: `<button
-  data-atmosphere-login
-  data-client-id="https://app.example.com/oauth/client-metadata.json"
-  data-return-uri="https://app.example.com/auth/atmosphere/selected"
-  data-scope="atproto"
-  data-app-name="Example App"
-  data-app-homepage="https://app.example.com"
-  data-mode="redirect"
-></button>`,
-          },
-          {
-            type: "table",
-            columns: ["Attribute", "Purpose"],
-            rows: [
-              [
-                "data-client-id",
-                "Your stable app client ID. Production IDs should be HTTPS URLs.",
-              ],
-              [
-                "data-return-uri",
-                "The exact callback URI registered for receiving the selection token.",
-              ],
-              [
-                "data-mode",
-                "`redirect` by default, or `popup` when your app can handle the extra browser constraints. Popup callbacks can call `consumeSelection()` to notify the opener.",
-              ],
-              [
-                "data-app-name",
-                "Local button label and accessibility context; registered metadata is still the picker authority.",
-              ],
-            ],
-          },
-          {
-            type: "callout",
-            tone: "blue",
-            title: "Popup mode completion",
-            body:
-              "In popup mode, the callback page should load the browser SDK and call `AtmosphereLogin.consumeSelection({ clientId })`. The SDK opens a centered window that adapts to the available screen, posts the selection back to the opener, and accepts it only when the return URI origin, client ID, and state all match. Browsers can still promote the flow to a tab or block it unless it starts from a direct user action.",
+            code: loginButtonSnippet(),
           },
           {
             type: "callout",
             title: "Native mobile apps use the system browser",
             body:
-              "Open the picker URL with `ASWebAuthenticationSession` on Apple platforms or an Android Custom Tab, then return through an app/universal link. Mobile websites should use the normal same-tab redirect. Do not depend on the JavaScript popup handoff from a native webview.",
+              "Open the picker URL with `ASWebAuthenticationSession` on Apple platforms or an Android Custom Tab, then return through an app/universal link. Never use an embedded webview: people can’t see where they’re typing.",
           },
         ],
       },
@@ -730,7 +732,7 @@ return redirect("/oauth/start?" + new URLSearchParams({
               {
                 title: "Use a stable client ID",
                 body:
-                  "For production, the client ID should be an HTTPS URL controlled by your app, usually your OAuth client metadata URL.",
+                  "For production, the client ID should be an HTTPS URL controlled by your app, usually your OAuth client metadata URL. If someone else has already registered it, publish your DID as `owner_did` in your domain manifest and register again to take it back.",
               },
               {
                 title: "Add exact return URIs",
@@ -772,7 +774,7 @@ return redirect("/oauth/start?" + new URLSearchParams({
               [
                 "blocked",
                 "Blocked",
-                "This app cannot use the hosted picker.",
+                "This app can’t use the picker. Only this site can lift a block, and deleting or registering again doesn’t.",
               ],
             ],
           },
@@ -800,11 +802,12 @@ return redirect("/oauth/start?" + new URLSearchParams({
   "apps": [
     {
       "client_id": "https://app.example.com/oauth/client-metadata.json",
+      "owner_did": "did:plc:your-developer-account",
       "app_name": "Example App",
       "homepage": "https://app.example.com",
       "logo_uri": "https://app.example.com/icon.png",
       "allowed_return_uris": [
-        "https://app.example.com/auth/atmosphere/selected"
+        "https://app.example.com/login/callback"
       ]
     }
   ]
@@ -816,6 +819,7 @@ return redirect("/oauth/start?" + new URLSearchParams({
               "Host this file at the HTTPS origin of your registered homepage.",
               "Use an `apps` array when one domain hosts more than one relying app.",
               "`client_id` and every `allowed_return_uris` entry must match the environment. `app_name`, `homepage`, and `logo_uri` must match the live login identity from which the picker derives its identity.",
+              "`owner_did` is the account you register with. It proves the client ID is yours, even if someone else registered it first.",
               "The developer app detail page fetches this file during Run checks and blocks Trusted review until it passes.",
             ],
           },
@@ -1004,12 +1008,12 @@ return redirect("/oauth/start?" + new URLSearchParams({
             type: "code",
             language: "txt",
             code: `Local:
-client_id=http://localhost/?redirect_uri=http%3A%2F%2F127.0.0.1%3A5174%2Fauth%2Fatmosphere%2Fselected
-return_uri=http://127.0.0.1:5174/auth/atmosphere/selected
+client_id=http://localhost/?redirect_uri=http%3A%2F%2F127.0.0.1%3A5174%2Flogin%2Fcallback
+return_uri=http://127.0.0.1:5174/login/callback
 
 Production:
 client_id=https://app.example.com/oauth/client-metadata.json
-return_uri=https://app.example.com/auth/atmosphere/selected`,
+return_uri=https://app.example.com/login/callback`,
           },
         ],
       },
@@ -1022,32 +1026,10 @@ return_uri=https://app.example.com/auth/atmosphere/selected`,
           {
             type: "code",
             language: "ts",
-            code: `import {
-  fetchAtmosphereLoginPublicJwkForToken,
-  verifyAtmosphereLoginCallback,
-} from "https://login.atmosphereaccount.com/atmosphere-login-server.js";
+            code: `const result = await atmosphere.finish(request);
+if (!result.ok) return backToLogin(result.error);
 
-const callbackUrl = new URL(request.url);
-const selectionToken = callbackUrl.searchParams.get("selection_token");
-if (!selectionToken) throw new Error("Missing selection token");
-
-const publicJwk = await fetchAtmosphereLoginPublicJwkForToken(
-  selectionToken,
-  "https://login.atmosphereaccount.com",
-);
-
-const result = await verifyAtmosphereLoginCallback({
-  url: callbackUrl,
-  publicJwk,
-  expectedIssuer: "https://login.atmosphereaccount.com",
-  expectedClientId: "https://app.example.com/oauth/client-metadata.json",
-  expectedState: stateFromSession,
-  expectedReturnUri: "https://app.example.com/auth/atmosphere/selected",
-  replayStore,
-});
-
-if (!result.ok) throw new Error(result.error);
-const { sub: did, handle, pds_url } = result.claims;`,
+const { did, handle, pdsUrl } = result.account;`,
           },
           {
             type: "table",
@@ -1098,21 +1080,17 @@ const { sub: did, handle, pds_url } = result.claims;`,
           {
             type: "code",
             language: "ts",
-            code: `if (!result.ok) throw new Error(result.error);
-
-const loginHint = result.claims.handle || result.claims.sub;
-const oauthUrl = await yourAtprotoOAuthClient.authorizeUrl({
-  loginHint,
+            code: `// With @atproto/oauth-client-node
+const url = await oauthClient.authorize(result.account.did, {
   scope: "atproto",
 });
-
-return Response.redirect(oauthUrl);`,
+return Response.redirect(url);`,
           },
           {
             type: "callout",
-            title: "Selection is not authorization",
+            title: "You must do this step",
             body:
-              "Login with Atmosphere tells your app which account the user picked. Repository reads, writes, blobs, and app sessions still require your normal AT Protocol OAuth grant.",
+              "The picker tells your app which account someone chose, not that it’s theirs. Only sign them in once your own AT Protocol OAuth returns the same DID.",
             tone: "amber",
           },
         ],
@@ -1136,7 +1114,7 @@ return Response.redirect(oauthUrl);`,
               "Require exact `aud`, `iss`, `state`, and `return_uri` matches.",
               "Reject replayed `jti` values until the token expires.",
               "Start your own AT Protocol OAuth flow after selection.",
-              "Store OAuth refresh tokens server-side or according to the AT Protocol OAuth profile for your client type.",
+              "Keep refresh tokens on your server if you have one. The Staying logged in guide covers how long they last and when to revoke them.",
             ],
           },
         ],
@@ -1360,11 +1338,11 @@ return Response.redirect(oauthUrl);`,
     navTitle: "Add button",
     title: "Add the Login with Atmosphere button",
     description:
-      "Use the browser SDK to render a consistent button, generate state, and open the hosted picker.",
+      "One link and one small script. The button works before the script loads, and in any app or framework.",
     summary: [
-      "The default button includes the Atmosphere icon and accessible label.",
-      "Redirect mode is the reliable default; popup mode is optional.",
-      "The SDK stores state in session storage as a convenience, but your server still verifies the callback.",
+      "The button is a plain link to your own server.",
+      "It comes in black and white, and can follow the person’s dark mode.",
+      "You can pin an exact version that never changes.",
     ],
     primaryCta: { label: "SDK reference", href: "/docs/sdk-reference" },
     secondaryCta: {
@@ -1381,7 +1359,7 @@ return Response.redirect(oauthUrl);`,
       },
       {
         title: "Troubleshooting",
-        body: "Fix popup, state, return URI, and local dev issues.",
+        body: "Fix state, return URL and local setup problems.",
         href: "/docs/troubleshooting",
         label: "Debug",
       },
@@ -1390,125 +1368,110 @@ return Response.redirect(oauthUrl);`,
       {
         id: "html",
         eyebrow: "Install",
-        title: "Use the static browser SDK",
+        title: "Link to your own login address",
         blocks: [
           {
             type: "code",
             language: "html",
-            caption: "Redirect button",
-            code:
-              `<script src="https://login.atmosphereaccount.com/atmosphere-login.js" defer></script>
-
-<button
-  data-atmosphere-login
-  data-client-id="https://app.example.com/oauth/client-metadata.json"
-  data-return-uri="https://app.example.com/auth/atmosphere/selected"
-  data-scope="atproto"
-  data-app-name="Example App"
-  data-app-homepage="https://app.example.com"
-></button>`,
+            code: loginButtonSnippet(),
           },
           {
+            type: "callout",
+            title: "Where does the state come from?",
+            body:
+              "Your server. `/login` calls `atmosphere.start()`, which makes a one-time `state` and a cookie to remember it. `atmosphere.finish()` checks them when the person comes back, so nobody can be sent into an account they didn’t choose.",
+          },
+        ],
+      },
+      {
+        id: "look",
+        title: "Make it fit",
+        blocks: [
+          {
             type: "table",
-            columns: ["Attribute", "Required", "Purpose"],
+            columns: ["Attribute", "What it does"],
             rows: [
               [
-                "data-atmosphere-login",
-                "Yes",
-                "Marks the button for SDK enhancement.",
-              ],
-              ["data-client-id", "Yes", "Audience for the selection token."],
-              [
-                "data-return-uri",
-                "Yes",
-                "Callback that receives the selection token.",
+                'data-atmosphere-theme="dark"',
+                "Black with white text. This is the default.",
               ],
               [
-                "data-scope",
-                "No",
-                "Optional picker context. Your app OAuth still owns scopes.",
+                'data-atmosphere-theme="light"',
+                "White with a thin border.",
               ],
-              ["data-mode", "No", "`redirect` by default, or `popup`."],
               [
-                "data-app-name",
-                "No",
-                "Local accessibility fallback; registered metadata wins in picker identity.",
+                'data-atmosphere-theme="auto"',
+                "Black in light mode, white in dark mode.",
+              ],
+              [
+                'data-atmosphere-theme="none"',
+                "No styling at all, so you can write your own.",
               ],
             ],
+          },
+          {
+            type: "code",
+            language: "css",
+            caption: "Match your corners",
+            code: `:root {
+  --atmosphere-login-radius: 999px;
+}`,
+          },
+        ],
+      },
+      {
+        id: "versions",
+        title: "Pin a version",
+        intro:
+          "`/atmosphere-login.js` always has the latest fixes. If you’d rather decide when it changes, use a numbered version. Those never change, and the browser refuses the file if a single byte is different.",
+        blocks: [
+          {
+            type: "code",
+            language: "html",
+            code: pinnedLoginScriptSnippet(),
           },
         ],
       },
       {
         id: "javascript",
-        title: "Build the URL yourself",
+        title: "Apps without a server",
+        intro:
+          "Give the button your client ID and return URL instead of a link. The script makes the `state` and keeps it in the browser.",
         blocks: [
           {
             type: "code",
+            language: "html",
+            code: browserOnlyButtonSnippet(LOGIN_EXAMPLE),
+          },
+          {
+            type: "code",
             language: "js",
-            caption: "Manual launch",
-            code: `const { url, state } = AtmosphereLogin.buildUrl({
+            caption: "On your return page",
+            code: `const selection = AtmosphereLogin.consumeSelection({
   clientId: "https://app.example.com/oauth/client-metadata.json",
-  returnUri: "https://app.example.com/auth/atmosphere/selected",
-  scope: "atproto",
 });
 
-sessionStorage.setItem("atmosphere_state", state);
-location.href = url;`,
+// Start your own OAuth in the browser with the account they chose.
+if (selection) await oauthClient.signIn(selection.did);`,
+          },
+          {
+            type: "callout",
+            tone: "amber",
+            title: "Treat it as a suggestion",
+            body:
+              "A page can’t check the answer the way a server can. That’s fine as long as your own OAuth decides who is signed in.",
           },
         ],
       },
       {
-        id: "popup-mode",
-        title: "Popup mode",
+        id: "same-tab",
+        title: "It opens in the same tab",
         blocks: [
           {
             type: "callout",
-            tone: "amber",
-            title: "Redirect is still the default",
+            title: "There’s no popup",
             body:
-              "Use popup mode only when it materially improves your desktop web app. The SDK centers it and adapts its size to the available screen, but browsers can block popups unless they start from a direct user action, promote them to full tabs, and prevent completion events under strict opener isolation headers.",
-          },
-          {
-            type: "callout",
-            title: "Mobile launch behavior",
-            body:
-              "Mobile websites should keep the default same-tab redirect. Native apps should open the picker in `ASWebAuthenticationSession` or an Android Custom Tab and return through an app/universal link rather than using the JavaScript popup API.",
-          },
-          {
-            type: "code",
-            language: "js",
-            caption: "Listen for popup completion",
-            code:
-              `const button = document.querySelector("[data-atmosphere-login]");
-
-button.addEventListener("atmosphere-login:complete", (event) => {
-  const { selection } = event.detail;
-  // Verify selection.token on your server before starting your app sign-in.
-});
-
-button.addEventListener("atmosphere-login:cancel", () => {
-  // The user closed the picker before choosing an account.
-});`,
-          },
-          {
-            type: "code",
-            language: "js",
-            caption: "Popup callback page",
-            code: `const selection = AtmosphereLogin.consumeSelection({
-  clientId: "https://app.example.com/oauth/client-metadata.json",
-  closePopup: true,
-});
-
-if (!selection) {
-  // Show a small fallback message or return to your app.
-}`,
-          },
-          {
-            type: "callout",
-            tone: "blue",
-            title: "See it in the reference app",
-            body:
-              "The example app includes a popup-mode button. Its popup callback posts the selection back to the opener, then the opener navigates through the same server-verified callback used by redirect mode.",
+              'Browsers block popups, turn them into tabs and cut them off from the page that opened them. Going to the picker and back works everywhere. Buttons that still ask for `data-mode="popup"` use the same tab.',
           },
         ],
       },
@@ -1551,38 +1514,43 @@ if (!selection) {
       {
         id: "server-helper",
         eyebrow: "Server",
-        title: "Use the verifier helper",
+        title: "Let the helper check it",
+        intro:
+          "`finish()` fetches the right public key, checks everything in the table below and refuses a token it has already seen.",
         blocks: [
           {
             type: "code",
-            language: "ts",
-            caption: "Callback verification",
-            code: `import {
-  fetchAtmosphereLoginPublicJwkForToken,
-  verifyAtmosphereLoginCallback,
-} from "https://login.atmosphereaccount.com/atmosphere-login-server.js";
+            language: "js",
+            caption: "Your return URL",
+            code: `const result = await atmosphere.finish(request);
 
-const callbackUrl = new URL(request.url);
-const selectionToken = callbackUrl.searchParams.get("selection_token");
-if (!selectionToken) throw new Error("Missing selection token");
+if (!result.ok) {
+  // result.cancelled is true when they changed their mind.
+  return backToLogin(result.error);
+}
 
-const publicJwk = await fetchAtmosphereLoginPublicJwkForToken(
-  selectionToken,
-  "https://login.atmosphereaccount.com",
-);
+return startOAuth(result.account.did);`,
+          },
+          {
+            type: "callout",
+            title: "More than one server?",
+            body:
+              "By itself the helper only remembers used tokens in one process. Pass a `replayStore` with a `consume(id, expiresAtSec)` function that saves the ID and returns `false` if it was already there. Do both in one step, such as an insert on a unique column.",
+          },
+          {
+            type: "code",
+            language: "js",
+            caption: "Without the helper’s start()",
+            code:
+              `import { verifyAtmosphereLoginCallback } from "./atmosphere-login-server.js";
 
 const result = await verifyAtmosphereLoginCallback({
-  url: callbackUrl,
-  publicJwk,
-  expectedIssuer: "https://login.atmosphereaccount.com",
+  url: request.url,
   expectedClientId: "https://app.example.com/oauth/client-metadata.json",
-  expectedState,
-  expectedReturnUri: "https://app.example.com/auth/atmosphere/selected",
+  expectedReturnUri: "https://app.example.com/login/callback",
+  expectedState, // The one you made for this browser.
   replayStore,
-});
-
-if (!result.ok) throw new Error(result.error);
-const loginHint = result.claims.handle || result.claims.sub;`,
+});`,
           },
         ],
       },
@@ -1606,9 +1574,9 @@ const loginHint = result.claims.handle || result.claims.sub;`,
           },
           {
             type: "callout",
-            title: "Selection is not authorization",
+            title: "It isn’t a login by itself",
             body:
-              "The selection token proves the user chose an account through Login with Atmosphere. It does not give your app repository access, blob upload access, or a PDS session.",
+              "The token says which account someone picked in this browser. They may not have entered a password for months, so it isn’t proof that the account is theirs. You must finish your own OAuth before you sign anyone in.",
             tone: "amber",
           },
         ],
@@ -1638,11 +1606,11 @@ const loginHint = result.claims.handle || result.claims.sub;`,
     },
     nextSteps: [
       {
-        title: "Production checklist",
+        title: "Keep people logged in",
         body:
-          "Prepare return URIs, domain manifest, checks, and trusted review.",
-        href: "/docs/production-checklist",
-        label: "Prepare launch",
+          "Make logins last, refresh them safely, and let go when someone logs out.",
+        href: "/docs/stay-logged-in",
+        label: "Next guide",
       },
       {
         title: "API reference",
@@ -1683,15 +1651,17 @@ const loginHint = result.claims.handle || result.claims.sub;`,
             type: "code",
             language: "ts",
             caption: "Start OAuth after selection",
-            code: `if (!verified.ok) throw new Error(verified.error);
+            code: `import { NodeOAuthClient } from "@atproto/oauth-client-node";
 
-const loginHint = verified.claims.handle || verified.claims.sub;
-const oauthUrl = await atprotoOAuthClient.authorizeUrl({
-  loginHint,
+// After atmosphere.finish(request) says result.ok:
+const url = await oauthClient.authorize(result.account.did, {
   scope: "atproto",
 });
+return Response.redirect(url);
 
-return Response.redirect(oauthUrl);`,
+// Then, on your OAuth callback:
+const { session } = await oauthClient.callback(params);
+// session.did is who they really are. Sign that account in.`,
           },
         ],
       },
@@ -1708,6 +1678,175 @@ return Response.redirect(oauthUrl);`,
               "Reject token responses that omit the `atproto` scope.",
               "Do not send your app OAuth access or refresh tokens to Login with Atmosphere.",
             ],
+          },
+        ],
+      },
+    ],
+  },
+  {
+    slug: "stay-logged-in",
+    group: "Guides",
+    status: "Stable",
+    navTitle: "Staying logged in",
+    title: "Keep people logged in",
+    description:
+      "How long your app stays connected to someone’s account, what makes it last, and how to let go when they log out.",
+    summary: [
+      "Login with Atmosphere says which account someone picked. How long they stay logged in is between your app and their host.",
+      "An app with a server and its own key can stay connected for up to two years. One without has to ask again after two weeks.",
+      "When someone logs out, tell their host too, so your app leaves their list of connected apps.",
+    ],
+    primaryCta: {
+      label: "ATProto OAuth spec",
+      href: "https://atproto.com/specs/oauth#tokens-and-session-lifetime",
+    },
+    secondaryCta: { label: "OAuth handoff", href: "/docs/oauth-handoff" },
+    nextSteps: [
+      {
+        title: "Production checklist",
+        body:
+          "Prepare return URIs, domain manifest, checks, and trusted review.",
+        href: "/docs/production-checklist",
+        label: "Prepare launch",
+      },
+      {
+        title: "Troubleshooting",
+        body: "Work out why a login fails, and what to change.",
+        href: "/docs/troubleshooting",
+        label: "Fix a problem",
+      },
+    ],
+    sections: [
+      {
+        id: "how-long",
+        title: "How long a login lasts",
+        intro:
+          "It depends on whether your app can prove who it is. A confidential client signs its requests with a private key kept on a server. A public client, such as an app that runs only in the browser, has nowhere safe to keep one.",
+        blocks: [
+          {
+            type: "table",
+            columns: [
+              "Your app",
+              "What AT Protocol advises",
+              "What the standard host software does",
+            ],
+            rows: [
+              [
+                "Public client",
+                "Two weeks at most.",
+                "Ends after two weeks, however often it’s used.",
+              ],
+              [
+                "Confidential client",
+                "No limit overall. Each refresh token can last up to 180 days.",
+                "Ends after two years, or after three months without a refresh.",
+              ],
+            ],
+          },
+          {
+            type: "callout",
+            title: "Hosts set their own limits",
+            body:
+              "The last column is what `@atproto/oauth-provider` 0.30 does, checked on 22 December 2026. Other hosts can choose differently, so never promise people a date. When a host says no, send them back through login.",
+          },
+        ],
+      },
+      {
+        id: "confidential-client",
+        title: "Use a confidential client",
+        intro:
+          "If your app has a server, this is the change that matters most. Publish a public key, and keep its private half on your server.",
+        blocks: [
+          {
+            type: "code",
+            language: "json",
+            caption: "Your OAuth client metadata",
+            code: `{
+  "client_id": "https://app.example.com/oauth/client-metadata.json",
+  "client_name": "Example App",
+  "client_uri": "https://app.example.com",
+  "application_type": "web",
+  "redirect_uris": ["https://app.example.com/oauth/callback"],
+  "grant_types": ["authorization_code", "refresh_token"],
+  "response_types": ["code"],
+  "scope": "atproto",
+  "dpop_bound_access_tokens": true,
+  "token_endpoint_auth_method": "private_key_jwt",
+  "token_endpoint_auth_signing_alg": "ES256",
+  "jwks_uri": "https://app.example.com/oauth/jwks.json"
+}`,
+          },
+          {
+            type: "code",
+            language: "ts",
+            caption: "Set up the client on your server",
+            code: STAY_LOGGED_IN_CLIENT,
+          },
+          {
+            type: "list",
+            items: [
+              "Keep the private key in your server’s secrets, never in code that reaches a browser or phone.",
+              "Each login is tied to the key it started with. Take that key out of your published keys and every login made with it ends.",
+              "To change keys, publish the new one alongside the old, and remove the old one once its logins have ended. If a key leaks, remove it straight away.",
+              "Mobile and browser apps can do this too: let a small server of yours hold the tokens, and give the app an ordinary session with that server.",
+            ],
+          },
+        ],
+      },
+      {
+        id: "refreshing",
+        title: "Refresh without logging people out",
+        intro:
+          "Access tokens are short-lived, so your app swaps a refresh token for a new pair now and then. Most surprise log outs come from getting this wrong.",
+        blocks: [
+          {
+            type: "list",
+            items: [
+              "A refresh token works once. Save the new one before you use anything else from the reply.",
+              "Refresh one at a time for each account. If you run several servers, share a lock between them with `requestLock`.",
+              "A timeout or an error from the host’s server isn’t a log out. Keep the tokens and try again later.",
+              "`invalid_grant` means the login is over. Delete the tokens and ask the person to log in again.",
+            ],
+          },
+          {
+            type: "callout",
+            title: "Your own session is separate",
+            body:
+              "Your cookie decides when someone has to log in to your app again. The host’s tokens decide whether your app can still act for them. If all you need is to know who someone is, your own session is enough: check the `sub`, revoke the tokens, and don’t keep them.",
+          },
+        ],
+      },
+      {
+        id: "logging-out",
+        title: "Tell the host when someone logs out",
+        intro:
+          "Deleting your copy of the tokens isn’t enough. Until you revoke them, the host still lists your app as connected.",
+        blocks: [
+          {
+            type: "code",
+            language: "ts",
+            caption: "Your log out route",
+            code: STAY_LOGGED_IN_LOG_OUT,
+          },
+          {
+            type: "callout",
+            tone: "amber",
+            title: "One set of tokens for each account",
+            body:
+              "`@atproto/oauth-client-node` keeps a single set of tokens per account. Someone logged in to your app on a phone and a laptop shares it, so only revoke when the last of their sessions ends.",
+          },
+        ],
+      },
+      {
+        id: "removed",
+        title: "When someone removes your app",
+        intro:
+          "People can take your access away at their host whenever they like. Manage Accounts in the picker links to the right page for hosts we’ve checked, and so does the account page here.",
+        blocks: [
+          {
+            type: "paragraph",
+            body:
+              "You aren’t told when it happens. Your next refresh fails, and `@atproto/oauth-client-node` deletes the tokens and calls `onSessionDeleted`. End your own session for that account there, and show a login button rather than an error.",
           },
         ],
       },
@@ -1802,6 +1941,8 @@ return Response.redirect(oauthUrl);`,
               "Picker test URL completes successfully.",
               "Selection token verification happens server-side.",
               "AT Protocol OAuth starts after selection and is owned by the app.",
+              "If the app has a server, its OAuth client signs with `private_key_jwt`, so logins last longer than two weeks.",
+              "Logging out revokes the app's access at the person's host.",
             ],
           },
         ],
@@ -1823,7 +1964,7 @@ return Response.redirect(oauthUrl);`,
       "homepage": "https://app.example.com",
       "logo_uri": "https://app.example.com/icon.png",
       "allowed_return_uris": [
-        "https://app.example.com/auth/atmosphere/selected"
+        "https://app.example.com/login/callback"
       ]
     }
   ]
@@ -1882,12 +2023,17 @@ return Response.redirect(oauthUrl);`,
               [
                 "Replayed token",
                 "The same `jti` was already used.",
-                "Store `jti` until expiry and restart the picker flow.",
+                "Each token works once, so a refreshed callback page fails. Send the person back to `/login`.",
               ],
               [
-                "Popup blocked",
-                "The browser blocked a non-user-initiated popup or third-party flow.",
-                "Use redirect mode unless you have a strong popup reason. If you use popup mode, open it directly from a user click, keep the callback origin identical to the registered return URI origin, and avoid strict `Cross-Origin-Opener-Policy: same-origin` on pages that need the popup handoff.",
+                "The app isn’t registered",
+                "A public client ID opened the picker before anyone registered it.",
+                "Add it in Developer settings first. Only addresses on your own computer work without that.",
+              ],
+              [
+                "Login was not started in this browser",
+                "The cookie from `start()` is missing: it expired after 15 minutes, or your `/login` answer didn’t set it.",
+                "Send the `cookie` from `start()` on the same response that redirects, and let the person try again.",
               ],
               [
                 "No saved accounts shown",
@@ -1950,7 +2096,7 @@ return Response.redirect(oauthUrl);`,
       "Publish a host service record so your host's page here can link to the account page you run.",
     summary: [
       "Hosts declare their PDS service endpoint in `account.atmosphere.host.service`.",
-      "Set `accountManagementUrl` to your account page. Without it, your host's page shows no account link.",
+      "Set `accountManagementUrl` to your account page. Without it, your host's page only links there if we've already found it.",
       "The PDS account page owns devices, OAuth grants, passwords, recovery, backups, and migration.",
       "This site does not implement those account-management tools; it links to the host that does.",
       "Optional manifests are compatibility metadata, not the primary account surface and not a delegation of account authority.",
@@ -2443,9 +2589,9 @@ deno task host:conformance host.example --write`,
     description:
       "Browser attributes, helper methods, server verifier exports, callback parameters, token claims, and common verifier errors.",
     summary: [
-      "Use `/atmosphere-login.js` to render the button or build picker URLs.",
-      "Use `/atmosphere-login-server.js` to fetch JWKS and verify selection tokens.",
-      "Selection token claims are short-lived, audience-bound, and replay-resistant.",
+      "`/atmosphere-login.js` gives the button its look.",
+      "`/atmosphere-login-server.js` starts a login and checks how it ended.",
+      "Both have numbered versions under `/sdk/` that never change.",
     ],
     primaryCta: { label: "Add button", href: "/docs/add-button" },
     secondaryCta: { label: "Verify token", href: "/docs/verify-token" },
@@ -2478,82 +2624,69 @@ deno task host:conformance host.example --write`,
           },
           {
             type: "table",
-            columns: ["Attribute", "Type", "Purpose"],
+            columns: ["Attribute", "Purpose"],
             rows: [
               [
                 "data-atmosphere-login",
-                "boolean",
-                "Enhance this element as a Login with Atmosphere button.",
+                "Makes this link or button a Login with Atmosphere button.",
+              ],
+              [
+                "data-atmosphere-theme",
+                "`dark` (the default), `light`, `auto` or `none`.",
               ],
               [
                 "data-client-id",
-                "URL",
-                "Registered app client ID and selection-token audience.",
+                "Only without a server: your registered client ID.",
               ],
               [
                 "data-return-uri",
-                "URL",
-                "Exact callback receiving the selection token.",
-              ],
-              [
-                "data-scope",
-                "string",
-                "Optional picker context. App OAuth scopes are still separate.",
+                "Only without a server: the exact address people come back to.",
               ],
               [
                 "data-state",
-                "string",
-                "Optional caller-provided nonce. If omitted, SDK generates one.",
-              ],
-              [
-                "data-mode",
-                "`redirect` | `popup`",
-                "Redirect is the default and most reliable flow. Popup mode dispatches `atmosphere-login:complete` after origin, client, and state checks pass.",
-              ],
-              [
-                "data-app-name",
-                "string",
-                "Fallback label/accessibility context.",
-              ],
-              [
-                "data-app-homepage",
-                "URL",
-                "Fallback local metadata; registered metadata wins in picker identity.",
+                "Only without a link: a `state` your server made. Without it, the script makes one.",
               ],
               [
                 "data-atmosphere-origin",
-                "URL",
-                "Use a non-production Login with Atmosphere deployment during local development.",
+                "Another Login with Atmosphere deployment, for testing.",
               ],
             ],
           },
           {
-            type: "code",
-            language: "js",
-            caption: "Browser helpers",
-            code: `const built = AtmosphereLogin.buildUrl({
-  clientId: "https://app.example.com/oauth/client-metadata.json",
-  returnUri: "https://app.example.com/auth/atmosphere/selected",
-  scope: "atproto",
-});
-
-AtmosphereLogin.continueWithAtmosphere({
-  clientId: "https://app.example.com/oauth/client-metadata.json",
-  returnUri: "https://app.example.com/auth/atmosphere/selected",
-});
-
-const selection = AtmosphereLogin.consumeSelection({
-  clientId: "https://app.example.com/oauth/client-metadata.json",
-  expectedState: stateFromSession,
-});
-
-// By default, consumeSelection removes Login with Atmosphere callback parameters
-// from the address bar after reading them. Pass { clearUrl: false } only if
-// your router needs to control URL cleanup itself.
-//
-// In popup mode, the callback page also posts the selection to window.opener.
-// The opener SDK dispatches "atmosphere-login:complete" after validating the
-// message origin, client ID, and state.`,
+            type: "table",
+            columns: ["Function", "Purpose"],
+            rows: [
+              [
+                "AtmosphereLogin.continue(options)",
+                "Open the picker from your own code.",
+              ],
+              [
+                "AtmosphereLogin.buildUrl(options)",
+                "Make the picker’s address and its `state`, without going there.",
+              ],
+              [
+                "AtmosphereLogin.consumeSelection(options)",
+                "Read the answer on your return page, then clear it from the address bar. Pass `clearUrl: false` to leave the address alone.",
+              ],
+              [
+                "AtmosphereLogin.refresh()",
+                "Dress buttons you’ve just added. The script notices new ones by itself, so you rarely need this.",
+              ],
+            ],
+          },
+          {
+            type: "table",
+            columns: ["Event", "When"],
+            rows: [
+              [
+                "atmosphere-login:start",
+                "The browser is on its way to the picker.",
+              ],
+              [
+                "atmosphere-login:error",
+                "The button is missing something. `event.detail.error` says what.",
+              ],
+            ],
           },
         ],
       },
@@ -2573,20 +2706,32 @@ const selection = AtmosphereLogin.consumeSelection({
             columns: ["Export", "Purpose"],
             rows: [
               [
-                "fetchAtmosphereLoginPublicJwkForToken(token, origin)",
-                "Fetches the public key whose `kid` matches the returned selection token. JWKS is cached briefly and refreshed on key miss.",
+                "createAtmosphereLogin(options)",
+                "Takes `clientId`, `returnUri` and optionally `scope`, `replayStore` and `atmosphereOrigin`. Gives you the two functions below.",
               ],
               [
-                "fetchAtmosphereLoginPublicJwk(origin)",
-                "Fetches a public key from `/oauth/jwks.json`; pass `{ kid }` when selecting explicitly. Supports `{ cache: false }` and `{ cacheTtlMs }`.",
+                "start()",
+                "Returns `url`, `cookie` and `state`. Redirect to the `url` and set the `cookie`.",
+              ],
+              [
+                "finish(request)",
+                "Returns `{ ok: true, account, claims, cookie }` or `{ ok: false, error, cancelled, cookie }`. Set the `cookie`, which clears the one from `start()`.",
               ],
               [
                 "verifyAtmosphereLoginCallback(options)",
-                "Reads callback params and verifies the embedded selection token.",
+                "The check by itself, for apps that keep their own `state`.",
               ],
               [
                 "verifyAtmosphereSelectionToken(options)",
-                "Verifies a raw selection token against a JWK and expected claims.",
+                "Checks one token against what you expect.",
+              ],
+              [
+                "createMemoryReplayStore()",
+                "What the helper uses until you pass your own `replayStore`.",
+              ],
+              [
+                "fetchAtmosphereLoginPublicJwkForToken(token)",
+                "Gets the public key a token was signed with. Keys are kept for 5 minutes, and used for longer if we can’t be reached.",
               ],
             ],
           },
@@ -2704,7 +2849,7 @@ iss=https://login.atmosphereaccount.com`,
     description:
       "Routes, scripts, files, and helper contracts exposed by Atmosphere Account.",
     summary: [
-      "Use `/atmosphere-login.js` for the browser picker SDK.",
+      "Use `/atmosphere-login.js` for the button and `/atmosphere-login-server.js` on your server.",
       "Use `/oauth/jwks.json` to verify selection tokens.",
       "Use `/api/hosts/dashboard/validate` only for optional host compatibility manifests. The endpoint name is legacy; validated metadata is not account-control delegation.",
     ],

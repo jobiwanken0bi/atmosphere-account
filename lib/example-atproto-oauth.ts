@@ -1,5 +1,4 @@
 import { IS_DEV, sessionSecret } from "./env.ts";
-import type { AtmosphereSelectionReplayStore } from "./atmosphere-login-sdk.ts";
 import { createDbSelectionReplayStore } from "./atmosphere-login-replay.ts";
 import {
   b64uDecode,
@@ -19,7 +18,6 @@ import {
 const EXAMPLE_SESSION_COOKIE = "atmo_example_app";
 const EXAMPLE_SESSION_TTL_SEC = 30 * 60;
 const EXAMPLE_LOGIN_STATE_TTL_SEC = 15 * 60;
-const EXAMPLE_REPLAY_MAX_ENTRIES = 500;
 const EXAMPLE_LOGIN_STATE_PATTERN = /^[A-Za-z0-9_-]{32}$/;
 export const EXAMPLE_ATPROTO_OAUTH_SCOPE = "atproto";
 
@@ -39,7 +37,6 @@ const ATMOSPHERE_LOGIN_DYNAMIC_CALLBACK_PARAMS = [
   "handle",
   "iss",
   "inspect",
-  "handoff",
 ];
 
 export function exampleAtmosphereLoginClientId(origin: string): string {
@@ -53,14 +50,6 @@ export function exampleAtmosphereLoginCallbackUri(origin: string): string {
   return new URL("/examples/atmosphere-login/callback", origin).toString();
 }
 
-export function exampleAtmosphereLoginPopupCallbackUri(
-  origin: string,
-): string {
-  const url = new URL("/examples/atmosphere-login/callback", origin);
-  url.searchParams.set("mode", "popup");
-  return url.toString();
-}
-
 export function exampleAtmosphereLoginVerifiedReturnUri(url: URL): string {
   const out = new URL(url);
   out.hash = "";
@@ -68,42 +57,6 @@ export function exampleAtmosphereLoginVerifiedReturnUri(url: URL): string {
     out.searchParams.delete(param);
   }
   return out.toString();
-}
-
-export function isExampleAtmosphereLoginPopupCallback(url: URL): boolean {
-  return url.searchParams.get("mode") === "popup";
-}
-
-export function isExampleAtmosphereLoginPopupHandoff(url: URL): boolean {
-  return url.searchParams.get("handoff") === "1";
-}
-
-export function createMemorySelectionReplayStore(
-  maxEntries = EXAMPLE_REPLAY_MAX_ENTRIES,
-  nowSec = () => Math.floor(Date.now() / 1000),
-): AtmosphereSelectionReplayStore {
-  const seen = new Map<string, number>();
-  const prune = () => {
-    const now = nowSec();
-    for (const [jti, expiresAtSec] of seen) {
-      if (expiresAtSec <= now) seen.delete(jti);
-    }
-    if (seen.size <= maxEntries) return;
-    const oldest = [...seen.entries()].sort((a, b) => a[1] - b[1]);
-    for (const [jti] of oldest.slice(0, seen.size - maxEntries)) {
-      seen.delete(jti);
-    }
-  };
-  return {
-    has(jti: string): boolean {
-      prune();
-      return seen.has(jti);
-    },
-    add(jti: string, expiresAtSec: number): void {
-      prune();
-      seen.set(jti, expiresAtSec);
-    },
-  };
 }
 
 export const exampleSelectionReplayStore = createDbSelectionReplayStore();

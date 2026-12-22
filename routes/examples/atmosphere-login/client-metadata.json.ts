@@ -2,7 +2,6 @@ import { define } from "../../../utils.ts";
 import {
   exampleAtmosphereLoginCallbackUri,
   exampleAtmosphereLoginClientId,
-  exampleAtmosphereLoginPopupCallbackUri,
 } from "../../../lib/example-atproto-oauth.ts";
 
 export const handler = define.handlers({
@@ -13,10 +12,7 @@ export const handler = define.handlers({
       client_name: "Login with Atmosphere reference app",
       client_uri: new URL("/examples/atmosphere-login/app", origin).toString(),
       logo_uri: new URL("/app-icon.svg", origin).toString(),
-      allowed_return_uris: [
-        exampleAtmosphereLoginCallbackUri(origin),
-        exampleAtmosphereLoginPopupCallbackUri(origin),
-      ],
+      allowed_return_uris: [exampleAtmosphereLoginCallbackUri(origin)],
       note:
         "Reference metadata for the Login with Atmosphere docs console. Production apps should register trusted return URIs with Atmosphere Account.",
     };

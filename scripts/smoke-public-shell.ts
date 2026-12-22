@@ -523,7 +523,7 @@ async function smokeOauthMetadata(
   }
   assertEquals(
     body.jwks_uri,
-    new URL("/oauth/jwks.json", origin).toString(),
+    new URL("/oauth/client-jwks.json", origin).toString(),
     `${url} jwks_uri`,
   );
   assertEquals(
@@ -540,12 +540,15 @@ async function smokeOauthMetadata(
 }
 
 async function smokeJwks(origin: string): Promise<void> {
-  const url = new URL("/oauth/jwks.json", origin);
-  const { response, body } = await fetchJson(url);
-  assertStatus(response, url);
-  assertContentType(response, url, "json");
-  await signingKeysFingerprint(body);
-  console.log(`[smoke:public-shell] ok jwks ${url}`);
+  // One for the apps that check login links, one for the hosts that check us.
+  for (const path of ["/oauth/jwks.json", "/oauth/client-jwks.json"]) {
+    const url = new URL(path, origin);
+    const { response, body } = await fetchJson(url);
+    assertStatus(response, url);
+    assertContentType(response, url, "json");
+    await signingKeysFingerprint(body);
+    console.log(`[smoke:public-shell] ok jwks ${url}`);
+  }
 }
 
 async function smokeSdkAsset(origin: string): Promise<void> {

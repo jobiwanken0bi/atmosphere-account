@@ -91,7 +91,7 @@ async function ManagePage(ctx: PageProps<unknown, State>) {
               hostedBy={lives
                 ? {
                   name: home?.displayName ?? lives.displayName,
-                  settingsUrl: hostAccountSettingsUrl(home),
+                  settingsUrl: hostAccountSettingsUrl(home ?? lives),
                 }
                 : null}
             />
@@ -223,18 +223,27 @@ export function ManageLists(
             {hostedBy && <small>Hosted by {hostedBy.name}</small>}
           </span>
         </div>
+        {hostedBy?.settingsUrl && (
+          <a
+            class="cell cell-out"
+            href={hostedBy.settingsUrl}
+            rel="noopener noreferrer"
+          >
+            <span class="cell-main">
+              Manage Connected Apps
+              <small>Opens your account at {hostedBy.name}.</small>
+            </span>
+          </a>
+        )}
         <form method="post" action="/oauth/add-account">
           <button type="submit" class="cell cell-go">
             <span class="cell-main">Use Another Account</span>
           </button>
         </form>
       </div>
-      {hostedBy && (
+      {hostedBy && !hostedBy.settingsUrl && (
         <p class="list-note">
-          {hostedBy.settingsUrl
-            ? <a href={hostedBy.settingsUrl}>{hostedBy.name}</a>
-            : hostedBy.name}{" "}
-          looks after your password, devices and connected apps.
+          {hostedBy.name} looks after your password, devices and connected apps.
         </p>
       )}
 

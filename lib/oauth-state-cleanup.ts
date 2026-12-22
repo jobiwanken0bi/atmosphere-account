@@ -1,10 +1,14 @@
-import { CLEAR_UNUSED_PERMISSIONS_SQL } from "./db-maintenance.ts";
-
 const CLEANUP_INTERVAL_MS = 60_000;
 const CLEANUP_BATCH_SIZE = 1_000;
+/** Each of these is a request to a host, so only a few go at a time. */
+const PERMISSION_BATCH_SIZE = 25;
 
 interface OAuthStateCleanupClient {
   execute(query: { sql: string; args: number[] }): Promise<unknown>;
+}
+
+interface Released {
+  rows?: { did: unknown; value: unknown }[];
 }
 
 /**
@@ -13,10 +17,15 @@ interface OAuthStateCleanupClient {
  * Keep each delete small so an existing backlog cannot stall new sign-ins.
  *
  * Logins that ran out go at the same time, with any permission from a host that
- * nobody is logged in to use.
+ * nobody is logged in to use. `onReleased` gets those, to tell the host.
  */
 export class OAuthStateCleanup {
   private nextCleanupAt = 0;
+
+  constructor(
+    private readonly onReleased: (did: string, value: string) => void =
+      () => {},
+  ) {}
 
   async run(
     client: OAuthStateCleanupClient,
@@ -39,7 +48,18 @@ export class OAuthStateCleanup {
         sql: `DELETE FROM app_session WHERE expires_at < ?`,
         args: [now],
       });
-      await client.execute({ sql: CLEAR_UNUSED_PERMISSIONS_SQL, args: [now] });
+      const released = await client.execute({
+        sql: `DELETE FROM oauth_session WHERE did IN (
+            SELECT did FROM oauth_session WHERE expires_at < ? AND NOT EXISTS (
+              SELECT 1 FROM app_session
+              WHERE app_session.did = oauth_session.did
+            ) LIMIT ?
+          ) RETURNING did, value`,
+        args: [now, PERMISSION_BATCH_SIZE],
+      }) as Released | undefined;
+      for (const { did, value } of released?.rows ?? []) {
+        this.onReleased(String(did), String(value));
+      }
     } catch (error) {
       // Maintenance must not turn a successfully stored login into a failure.
       // Database errors may contain query parameters; log only the category.

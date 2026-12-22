@@ -4,7 +4,7 @@ import {
   exampleAtprotoOAuthCallbackUri,
   exampleAtprotoOAuthClientId,
 } from "../../../../lib/example-atproto-oauth.ts";
-import { siteOrigin } from "../../../../lib/env.ts";
+import { jwksUriForOrigin, siteOrigin } from "../../../../lib/env.ts";
 
 export const handler = define.handlers({
   GET(ctx): Response {
@@ -26,7 +26,7 @@ export const handler = define.handlers({
       dpop_bound_access_tokens: true,
       token_endpoint_auth_method: "private_key_jwt",
       token_endpoint_auth_signing_alg: "ES256",
-      jwks_uri: new URL("/oauth/jwks.json", origin).toString(),
+      jwks_uri: jwksUriForOrigin(origin),
     };
     return new Response(JSON.stringify(body, null, 2), {
       status: 200,

@@ -12,6 +12,10 @@ function assertEquals(actual: unknown, expected: unknown): void {
 Deno.test("login domain serves generated picker assets in place", () => {
   assertEquals(isAllowedLoginHostPathForTest("/assets/client-entry.js"), true);
   assertEquals(isAllowedLoginHostPathForTest("/login-handoff.js"), true);
+  assertEquals(
+    isAllowedLoginHostPathForTest("/atmosphere-app-icons/eurosky.png"),
+    true,
+  );
   assertEquals(isAllowedLoginHostPathForTest("/submit-once.js"), true);
   assertEquals(isAllowedLoginHostPathForTest("/nav-scroll.js"), true);
   assertEquals(isAllowedLoginHostPathForTest("/account-images.js"), true);

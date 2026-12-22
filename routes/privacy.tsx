@@ -182,7 +182,8 @@ export function PrivacyPage(
           keep the service secure, resolve disputes, and meet legal obligations.
           A login here lasts up to 30 days. When you log out of your last one,
           or soon after it expires, we delete the permission your account host
-          gave us. You can also revoke that permission at your account host.
+          gave us and tell the host we no longer need it. You can also revoke
+          that permission at your account host.
         </p>
         <p>
           Public AT Protocol and ATStore records can be independently indexed,

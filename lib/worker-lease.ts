@@ -20,35 +20,25 @@ export async function tryAcquireWorkerLease(
 ): Promise<boolean> {
   const expiresAt = now + ttlMs;
   return await withDb(async (c) => {
-    try {
-      await c.execute({
-        sql: `
-          INSERT INTO worker_lease (
-            name, owner_id, expires_at, heartbeat_at, created_at
-          ) VALUES (?, ?, ?, ?, ?)
-        `,
-        args: [name, ownerId, expiresAt, now, now],
-      });
-      return true;
-    } catch {
-      // Existing lease: fall through to conditional takeover/renewal.
-    }
-
+    // Take it if nobody has it, they've run out of time, or it's ours already.
     const result = await c.execute({
       sql: `
-        UPDATE worker_lease
-        SET
-          owner_id = ?,
-          expires_at = ?,
-          heartbeat_at = ?,
+        INSERT INTO worker_lease (
+          name, owner_id, expires_at, heartbeat_at, created_at
+        ) VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT (name) DO UPDATE SET
+          owner_id = excluded.owner_id,
+          expires_at = excluded.expires_at,
+          heartbeat_at = excluded.heartbeat_at,
           created_at = CASE
-            WHEN owner_id = ? THEN created_at
-            ELSE ?
+            WHEN worker_lease.owner_id = excluded.owner_id
+            THEN worker_lease.created_at
+            ELSE excluded.created_at
           END
-        WHERE name = ?
-          AND (owner_id = ? OR expires_at <= ?)
+        WHERE worker_lease.owner_id = excluded.owner_id
+          OR worker_lease.expires_at <= excluded.heartbeat_at
       `,
-      args: [ownerId, expiresAt, now, ownerId, now, name, ownerId, now],
+      args: [name, ownerId, expiresAt, now, now],
     });
     return rowsAffected(result) > 0;
   });

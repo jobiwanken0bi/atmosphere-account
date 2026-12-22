@@ -1,6 +1,7 @@
 import type { AccountHost } from "./account-hosts.ts";
 import {
   buildHostAccountRoute,
+  hostAccountSettingsUrl,
   hostWebsiteUrl,
 } from "./host-account-routing.ts";
 
@@ -239,4 +240,36 @@ Deno.test("buildHostAccountRoute can use OAuth-observed lookup before a full hos
     "https://pds.observed.host/account",
   );
   assertEquals(route.source, "derived_service_endpoint");
+});
+
+Deno.test("a host's own account page comes before the one we found", () => {
+  const known = host({ host: "eurosky.social" });
+  const accountManagementUrl = "https://accounts.eurosky.social/";
+  assertEquals(
+    hostAccountSettingsUrl({ ...known, accountManagementUrl }),
+    accountManagementUrl,
+  );
+  assertEquals(hostAccountSettingsUrl(known), "https://eurosky.social/account");
+  // Nobody runs Bluesky's page here, so what's saved is out of date.
+  const bluesky = host({
+    host: "bsky.network",
+    accountManagementUrl: "https://bsky.app/settings",
+    verificationStatus: "observed",
+  });
+  assertEquals(hostAccountSettingsUrl(bluesky), "https://bsky.social/account");
+  assertEquals(
+    hostAccountSettingsUrl({ ...bluesky, host: "you.example" }),
+    "https://bsky.app/settings",
+  );
+  assertEquals(
+    hostAccountSettingsUrl({ ...bluesky, serviceRecordUri: "at://bsky" }),
+    "https://bsky.app/settings",
+  );
+  // All that's left when the directory can't be reached.
+  assertEquals(
+    hostAccountSettingsUrl({ host: "eurosky.social" }),
+    "https://eurosky.social/account",
+  );
+  assertEquals(hostAccountSettingsUrl(host()), null);
+  assertEquals(hostAccountSettingsUrl(null), null);
 });

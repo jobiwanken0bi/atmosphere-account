@@ -1,7 +1,4 @@
-import {
-  extractHtmlAssetPaths,
-  extractJsImports,
-} from "./smoke-picker-assets.ts";
+import { extractHtmlAssetPaths, extractJsImports } from "./page-assets.ts";
 import { signingKeysFingerprint } from "./smoke-signing-keys.ts";
 
 // Explicit origins prevent this rehearsal from silently exercising production.
@@ -108,7 +105,7 @@ async function main() {
       metadata.client_id === `${origin}/oauth/client-metadata.json` &&
         metadata.redirect_uris?.length === 1 &&
         metadata.redirect_uris[0] === `${origin}/oauth/callback` &&
-        metadata.jwks_uri === `${origin}/oauth/jwks.json`,
+        metadata.jwks_uri === `${origin}/oauth/client-jwks.json`,
       `${origin}: OAuth metadata escapes the staging origin`,
     );
     const jwks = await json(origin, "/oauth/jwks.json");
@@ -219,15 +216,14 @@ async function main() {
   const callback = `${site}${example}/callback`;
   assert(
     client.client_id === `${site}${example}/client-metadata.json` &&
-      client.allowed_return_uris?.length === 2 &&
-      client.allowed_return_uris.includes(callback) &&
-      client.allowed_return_uris.includes(`${callback}?mode=popup`) &&
+      client.allowed_return_uris?.length === 1 &&
+      client.allowed_return_uris[0] === callback &&
       oauth.client_id === `${site}${example}/oauth/client-metadata.json` &&
       oauth.client_uri === `${site}/` &&
       oauth.scope === "atproto" &&
       oauth.redirect_uris?.length === 1 &&
       oauth.redirect_uris[0] === `${site}${example}/oauth/callback` &&
-      oauth.jwks_uri === `${site}/oauth/jwks.json`,
+      oauth.jwks_uri === `${site}/oauth/client-jwks.json`,
     "Example login metadata must use the public HTTPS origin",
   );
   const slash = await request(site, "/terms/?source=rehearsal");

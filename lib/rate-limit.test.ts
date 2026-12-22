@@ -1,3 +1,4 @@
+import { createClient } from "@libsql/client";
 import type { DbClient } from "./db.ts";
 import {
   checkDurableRateLimit,
@@ -21,67 +22,17 @@ function request(ip: string): Request {
   });
 }
 
-function fakeRateLimitDb() {
-  const rows = new Map<
-    string,
-    { count: number; resetAt: number; updatedAt: number }
-  >();
-  const client: DbClient = {
-    async execute(query) {
-      await Promise.resolve();
-      const sql = typeof query === "string" ? query : query.sql;
-      const args = typeof query === "string" ? [] : query.args ?? [];
-      if (/SELECT count, reset_at\s+FROM rate_limit_bucket/i.test(sql)) {
-        const key = String(args[0] ?? "");
-        const row = rows.get(key);
-        return {
-          rows: row ? [{ count: row.count, reset_at: row.resetAt }] : [],
-          rowsAffected: 0,
-        };
-      }
-      if (/INSERT INTO rate_limit_bucket/i.test(sql)) {
-        const key = String(args[0] ?? "");
-        if (rows.has(key)) throw new Error("UNIQUE constraint failed");
-        rows.set(key, {
-          count: 1,
-          resetAt: Number(args[1] ?? 0),
-          updatedAt: Number(args[2] ?? 0),
-        });
-        return { rows: [], rowsAffected: 1 };
-      }
-      if (/SET count = 1/i.test(sql)) {
-        const key = String(args[2] ?? "");
-        const expectedResetAt = Number(args[3] ?? 0);
-        const row = rows.get(key);
-        if (!row || row.resetAt !== expectedResetAt) {
-          return { rows: [], rowsAffected: 0 };
-        }
-        row.count = 1;
-        row.resetAt = Number(args[0] ?? 0);
-        row.updatedAt = Number(args[1] ?? 0);
-        return { rows: [], rowsAffected: 1 };
-      }
-      if (/SET count = count \+ 1/i.test(sql)) {
-        const key = String(args[1] ?? "");
-        const expectedResetAt = Number(args[2] ?? 0);
-        const expectedCount = Number(args[3] ?? 0);
-        const row = rows.get(key);
-        if (
-          !row || row.resetAt !== expectedResetAt ||
-          row.count !== expectedCount
-        ) {
-          return { rows: [], rowsAffected: 0 };
-        }
-        row.count += 1;
-        row.updatedAt = Number(args[0] ?? 0);
-        return { rows: [], rowsAffected: 1 };
-      }
-      throw new Error(`Unexpected SQL: ${sql}`);
-    },
-  };
+async function rateLimitDb() {
+  const db = createClient({ url: ":memory:" });
+  await db.execute(`CREATE TABLE rate_limit_bucket (
+    bucket_key TEXT PRIMARY KEY,
+    count INTEGER NOT NULL,
+    reset_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  )`);
   const withDb = async <T>(fn: (c: DbClient) => Promise<T>): Promise<T> =>
-    await fn(client);
-  return { rows, withDb };
+    await fn(db as unknown as DbClient);
+  return { db, withDb };
 }
 
 Deno.test("rate limits are scoped independently", () => {
@@ -173,13 +124,13 @@ Deno.test("withRateLimit returns retry-after on 429", async () => {
 });
 
 Deno.test("durable rate limits share fixed-window buckets", async () => {
-  const fake = fakeRateLimitDb();
+  const { withDb } = await rateLimitDb();
   const opts = {
     scope: "durable-window-test",
     capacity: 2,
     refillMs: 60_000,
     keySecret: "test-secret",
-    withDb: fake.withDb,
+    withDb,
   };
   const req = request("203.0.113.20");
 
@@ -201,17 +152,39 @@ Deno.test("durable rate limits share fixed-window buckets", async () => {
   );
 });
 
+Deno.test("requests at the same moment are each counted once", async () => {
+  const { withDb } = await rateLimitDb();
+  const results = await Promise.all(
+    Array.from(
+      { length: 40 },
+      () =>
+        checkDurableRateLimit(request("203.0.113.40"), {
+          scope: "same-moment-test",
+          capacity: 25,
+          refillMs: 60_000,
+          keySecret: "test-secret",
+          withDb,
+          now: 1_000,
+        }),
+    ),
+  );
+  assertEquals(results.filter((result) => result.ok).length, 25);
+});
+
 Deno.test("durable rate limit bucket keys do not store raw IP addresses", async () => {
-  const fake = fakeRateLimitDb();
+  const { db, withDb } = await rateLimitDb();
   await checkDurableRateLimit(request("203.0.113.21"), {
     scope: "privacy-key-test",
     capacity: 1,
     refillMs: 60_000,
     keySecret: "test-secret",
-    withDb: fake.withDb,
+    withDb,
     now: 1_000,
   });
-  const key = [...fake.rows.keys()][0] ?? "";
+  const key = String(
+    (await db.execute("SELECT bucket_key FROM rate_limit_bucket")).rows[0]
+      .bucket_key,
+  );
   assertEquals(key.startsWith("privacy-key-test:"), true);
   assertEquals(key.includes("203.0.113.21"), false);
 });
@@ -234,14 +207,14 @@ Deno.test("durable limits share a verified edge identity across proxy hops", asy
         [PROXY_CLIENT_KEY_HEADER]: token,
       },
     });
-  const fake = fakeRateLimitDb();
+  const { withDb } = await rateLimitDb();
   const options = {
     scope: "proxy-identity-test",
     capacity: 1,
     refillMs: 60_000,
     keySecret: "bucket-secret",
     proxySigningSecret: signingSecret,
-    withDb: fake.withDb,
+    withDb,
     now,
   };
 

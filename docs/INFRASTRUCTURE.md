@@ -16,17 +16,28 @@ deployment checks, monitoring and rollback to the Deno fallback.
 
 ## OAuth signing-key rotation
 
-Deno Deploy and the Railway web service use the same ES256 key for AT Protocol
-client authentication and hosted picker selections. Record their public key
-identifiers and thumbprints before changing the signer.
+The site and the login service use the same ES256 keys. Record their public key
+identifiers and thumbprints before changing a signer. There are two:
+
+- `OAUTH_*` identifies us to people's account hosts. Hosts read its public half
+  from `/oauth/client-jwks.json`.
+- `LOGIN_SELECTION_*` signs the login links apps receive. Apps read its public
+  half from `/oauth/jwks.json`, which also lists the first key while links
+  signed with it may still be on their way. Until all three `LOGIN_SELECTION_*`
+  values are set, the first key signs links too.
+
+The steps below are for the first key. To give login links their own key, or to
+change it, do the same with `LOGIN_SELECTION_PUBLIC_JWK` first and the private
+key and `LOGIN_SELECTION_KID` second. Making links with a key apps can't find
+yet would fail every login.
 
 1. Generate a fresh P-256 signing key in a protected secret store. Export only
    the public JWK for publication. Deploy support for key sets to both web
    runtimes with the existing configuration.
 2. Set `OAUTH_PUBLIC_JWK` to `{"keys":[<old public JWK>,<new public JWK>]}` on
    both runtimes. Confirm both identifiers and public coordinates on
-   `/oauth/jwks.json` and `/login/jwks.json` on the site, login domain and
-   direct Railway web origin. Allow the advertised shared-cache lifetime
+   `/oauth/client-jwks.json` and `/oauth/jwks.json` on the site, login domain
+   and direct Railway web origin. Allow the advertised shared-cache lifetime
    (currently five minutes) to elapse. Downstream verifiers can cache longer.
 3. Change `OAUTH_PRIVATE_JWK` and `OAUTH_KID` together in each runtime's
    production configuration. Keep the published set in place across the change.
@@ -39,6 +50,13 @@ identifiers and thumbprints before changing the signer.
    authorization, token refresh and picker verification errors. Record release
    IDs, public thumbprints, the retirement timestamp and the live sign-in
    result.
+
+Host tokens are encrypted before they're stored. The key comes from
+`SESSION_SECRET` unless `OAUTH_STORAGE_KEYS` holds its own (comma-separated
+32-byte base64url values; the first encrypts, the rest only read). Set the same
+value on both services. To change it, put the new key first and keep the old one
+until sessions made with it have been renewed. Losing the key logs everyone out,
+and nothing else.
 
 AT Protocol binds refresh tokens to the original client key. During an incident,
 retiring that key can require users with older grants to authorize again at

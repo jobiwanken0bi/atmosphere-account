@@ -26,9 +26,9 @@ function usage(exitCode = 2): never {
     [
       "Usage: deno task smoke:picker-assets [options]",
       "",
-      "Checks that the hosted picker HTML, CSS, static JS, and generated Fresh",
-      "assets load from the login and main Atmosphere domains, and signup search",
-      "returns JSON on the picker origin without a cross-origin redirect.",
+      "Checks that the hosted picker and its one script load, that nothing else",
+      "is needed to draw it, and that signup search and handle suggestions",
+      "return JSON on the picker origin without a cross-origin redirect.",
       "",
       "Options:",
       "  --public-hosting=deno-deploy|railway",
@@ -172,62 +172,45 @@ function assertNotContains(text: string, value: string, label: string): void {
   }
 }
 
-function extractPaths(text: string, pattern: RegExp): string[] {
-  const values = new Set<string>();
-  for (const match of text.matchAll(pattern)) values.add(match[1]);
-  return [...values];
+const PICKER_SCRIPT = "/assets/login.js";
+
+/**
+ * Everything the picker loads. It carries its own styles, so the only thing
+ * it may ask for is its script. Anything more would slow down every login.
+ */
+export function pickerScripts(html: string): string[] {
+  if (/<link[^>]+rel="stylesheet"/.test(html)) {
+    throw new Error("picker HTML unexpectedly needs a stylesheet");
+  }
+  const scripts = [...html.matchAll(/<script\b([^>]*)>/g)].map(([, tag]) =>
+    tag.match(/ src="([^"]+)"/)?.[1] ?? "(inline)"
+  );
+  if (
+    scripts.length !== 1 ||
+    new URL(scripts[0], "https://picker.invalid").pathname !== PICKER_SCRIPT
+  ) {
+    throw new Error(
+      `picker HTML must load only ${PICKER_SCRIPT}, not ${scripts.join(", ")}`,
+    );
+  }
+  return scripts;
 }
 
-export function isGeneratedPickerAssetPath(path: string): boolean {
-  return path.startsWith("/assets/") ||
-    path.startsWith("/_appview/assets/");
-}
-
-// The picker loads shared site styles and the non-home page styles. Validate
-// both surfaces together while still fetching and checking every stylesheet.
-export function assertPickerStyles(css: string[], label: string): void {
-  const styles = css.join("\n");
-  assertContains(styles, "--font-ui:", label);
-  assertContains(styles, ".login-picker-card", label);
-  assertContains(styles, ".signin-opening", label);
-}
-
-export function extractHtmlAssetPaths(html: string): {
-  stylesheets: string[];
-  staticScripts: string[];
-  generatedAssets: string[];
-} {
-  return {
-    stylesheets: extractPaths(html, /<link[^>]+href="([^"]+\.css[^"]*)"/g),
-    staticScripts: extractPaths(
-      html,
-      /<script[^>]+src="([^"]+\.js[^"]*)"/g,
-    ).filter((path) => !isGeneratedPickerAssetPath(path)),
-    generatedAssets: extractPaths(
-      html,
-      /["'](\/(?:_appview\/)?assets\/[^"']+\.js)["']/g,
-    ),
-  };
-}
-
-export function extractJsImports(js: string, assetUrl: URL): string[] {
-  const paths = extractPaths(js, /(?:from|import)\s*["']([^"']+\.js)["']/g);
-  const dynamicPaths = extractPaths(js, /import\(["']([^"']+\.js)["']\)/g);
-  return [...new Set([...paths, ...dynamicPaths])]
-    .map((path) => new URL(path, assetUrl).pathname)
-    .filter(isGeneratedPickerAssetPath);
-}
-
-async function smokePath(
-  origin: string,
-  path: string,
-  expectedType: string,
-): Promise<string> {
-  const url = new URL(path, origin);
-  const { response, text } = await fetchText(url);
-  assertStatus(response, url);
-  assertContentType(response, url, expectedType);
-  return text;
+/** The page may only run what it came with. */
+export async function assertPickerPolicy(
+  html: string,
+  policy: string,
+): Promise<void> {
+  const styles = html.match(/<style>([\s\S]*?)<\/style>/)?.[1] ?? "";
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(styles),
+  );
+  const hash = btoa(String.fromCharCode(...new Uint8Array(digest)));
+  assertContains(policy, `style-src 'sha256-${hash}'`, "picker policy");
+  assertContains(policy, "script-src 'self'", "picker policy");
+  assertContains(policy, "frame-ancestors 'none'", "picker policy");
+  assertNotContains(policy, "unsafe-", "picker policy");
 }
 
 export function assertPickerAssetHosting(
@@ -247,32 +230,6 @@ export function assertPickerAssetHosting(
   }
 }
 
-async function smokeGeneratedAssets(
-  origin: string,
-  initialPaths: string[],
-  requireProxyHeaders: boolean,
-  publicHosting: PublicHosting,
-): Promise<number> {
-  const queue = [...new Set(initialPaths)];
-  const seen = new Set<string>();
-
-  while (queue.length > 0) {
-    const path = queue.shift()!;
-    if (seen.has(path)) continue;
-    seen.add(path);
-    const url = new URL(path, origin);
-    const { response, text } = await fetchText(url);
-    assertStatus(response, url);
-    assertContentType(response, url, "javascript");
-    if (requireProxyHeaders) assertPickerAssetHosting(response, publicHosting);
-    for (const importedPath of extractJsImports(text, url)) {
-      if (!seen.has(importedPath)) queue.push(importedPath);
-    }
-  }
-
-  return seen.size;
-}
-
 async function fetchPickerHtml(options: Options): Promise<string> {
   const loginUrl = pickerUrl(options);
 
@@ -282,19 +239,15 @@ async function fetchPickerHtml(options: Options): Promise<string> {
   assertStatus(pickerResponse, loginUrl);
   assertContentType(pickerResponse, loginUrl, "html");
   assertContains(pickerHtml, "Login with Atmosphere", "picker HTML");
-  assertContains(pickerHtml, "login-picker-title-brand", "picker HTML");
-  assertContains(pickerHtml, "/union.svg", "picker Atmosphere logo");
-  assertContains(pickerHtml, ">Atmosphere</span>", "picker HTML");
   assertNotContains(
     pickerHtml,
     "Login with Atmosphere...",
     "picker HTML",
   );
-  assertContains(pickerHtml, "SignInForm", "picker island boot script");
-  assertContains(pickerHtml, "login-picker-app-mark", "picker app identity");
+  assertContains(pickerHtml, "data-handle-form", "picker handle form");
   assertContains(
     pickerHtml,
-    ">Atmosphere Account</h2>",
+    ">Atmosphere Account</b>",
     "picker canonical app-profile name",
   );
   assertNotContains(
@@ -302,8 +255,11 @@ async function fetchPickerHtml(options: Options): Promise<string> {
     "/app-icon.svg",
     "picker canonical app-profile identity",
   );
-
-  assertContains(pickerHtml, "login-picker-cancel", "picker cancel link");
+  assertContains(pickerHtml, "error=access_denied", "picker cancel link");
+  await assertPickerPolicy(
+    pickerHtml,
+    pickerResponse.headers.get("content-security-policy") ?? "",
+  );
   return pickerHtml;
 }
 
@@ -311,19 +267,6 @@ export async function main(): Promise<void> {
   const options = parseOptions();
   const pickerHtml = await fetchPickerHtml(options);
   console.log(`[smoke:picker-assets] picker ok on ${options.pickerOrigin}`);
-
-  // A published popup URL can still be missing from the live registration.
-  // Only the reference client is known to support both callback variants.
-  if (
-    options.clientId === DEFAULT_CLIENT_ID &&
-    options.returnUri === DEFAULT_RETURN_URI
-  ) {
-    await fetchPickerHtml({
-      ...options,
-      returnUri: `${DEFAULT_RETURN_URI}?mode=popup`,
-    });
-    console.log("[smoke:picker-assets] reference popup picker ok");
-  }
 
   const hostSearchUrl = new URL(
     "/api/login/account-hosts",
@@ -367,38 +310,18 @@ export async function main(): Promise<void> {
   }
   console.log("[smoke:picker-assets] handle typeahead ok on picker origin");
 
-  const assets = extractHtmlAssetPaths(pickerHtml);
-  if (assets.stylesheets.length === 0) {
-    throw new Error("picker HTML did not include any stylesheets");
-  }
-  if (assets.staticScripts.length === 0) {
-    throw new Error("picker HTML did not include any static scripts");
-  }
-  if (assets.generatedAssets.length === 0) {
-    throw new Error("picker HTML did not include generated asset scripts");
-  }
-
-  console.log(
-    `[smoke:picker-assets] html ok stylesheets=${assets.stylesheets.length} staticScripts=${assets.staticScripts.length} generated=${assets.generatedAssets.length}`,
-  );
-
+  const scripts = pickerScripts(pickerHtml);
   for (const origin of options.assetOrigins) {
-    const styles = await Promise.all(
-      assets.stylesheets.map((path) => smokePath(origin, path, "css")),
-    );
-    assertPickerStyles(styles, origin);
-    for (const path of assets.staticScripts) {
-      await smokePath(origin, path, "javascript");
+    for (const path of scripts) {
+      const url = new URL(path, origin);
+      const { response } = await fetchText(url);
+      assertStatus(response, url);
+      assertContentType(response, url, "javascript");
+      if (options.requireProxyHeaders) {
+        assertPickerAssetHosting(response, options.publicHosting);
+      }
     }
-    const generatedCount = await smokeGeneratedAssets(
-      origin,
-      assets.generatedAssets,
-      options.requireProxyHeaders,
-      options.publicHosting,
-    );
-    console.log(
-      `[smoke:picker-assets] ok origin=${origin} generatedAssets=${generatedCount}`,
-    );
+    console.log(`[smoke:picker-assets] ok origin=${origin}`);
   }
 }
 
