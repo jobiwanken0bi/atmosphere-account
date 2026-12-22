@@ -29,7 +29,7 @@ const { createSession, destroySession, buildSessionCookie } = await import(
 );
 const { completeExampleAtprotoOAuthCallback, startExampleAtprotoOAuth } =
   await import("./example-atproto-oauth.ts");
-const { migrate } = await import("./db.ts");
+const { migrate, withDb } = await import("./db.ts");
 
 interface Login {
   client: string;
@@ -239,6 +239,33 @@ Deno.test("hosts hear when we no longer need a login", async (t) => {
       await eventually(() => !host.connected().length, "example login");
     });
 
+    await t.step("when a login here runs out", async () => {
+      await logIn();
+      await withCookie();
+      const login = (await oauth.loadSession(ACCOUNT))!;
+      login.expiresAt = 1;
+      const sealed = await oauth.sealSession(login);
+      const { OAuthStateCleanup } = await import("./oauth-state-cleanup.ts");
+      const clean = () =>
+        withDb((c) =>
+          new OAuthStateCleanup((did, value) => {
+            void oauth.giveBackStoredLogin(did, value);
+          }).run(c)
+        );
+      await withDb((c) =>
+        c.execute({
+          sql: "UPDATE oauth_session SET value = ?, expires_at = 1",
+          args: [sealed],
+        })
+      );
+      await clean();
+      assert(await oauth.loadSession(ACCOUNT), "still logged in");
+      await withDb((c) => c.execute("UPDATE app_session SET expires_at = 1"));
+      await clean();
+      assertEquals(await oauth.loadSession(ACCOUNT), null);
+      await eventually(() => !host.connected().length, "login that ran out");
+    });
+
     await t.step("when the host logs in someone else", async () => {
       host.state.account = "did:plc:bbbbbbbbbbbbbbbbbbbbbbbb";
       await assertRejects(() => logIn(), Error, "sub mismatch");
@@ -252,7 +279,6 @@ Deno.test("hosts hear when we no longer need a login", async (t) => {
       const cookie = await withCookie();
       host.state.onRefresh = () => destroySession(cookie);
       const session = (await oauth.loadSession(ACCOUNT))!;
-      const { withDb } = await import("./db.ts");
       session.expiresAt = Date.now() - 1;
       const sealed = await oauth.sealSession(session);
       await withDb((c) =>

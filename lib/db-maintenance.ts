@@ -1,7 +1,11 @@
 import { isPostgresBackend, withDb } from "./db.ts";
 
+/** The site clears these itself and tells each host. This job can't, because it
+ * has no signing key, so it leaves them a day and only takes what's left. */
+const LEAVE_FOR_THE_SITE_MS = 24 * 60 * 60 * 1000;
+
 /** Run after expired logins are gone. */
-export const CLEAR_UNUSED_PERMISSIONS_SQL =
+const CLEAR_UNUSED_PERMISSIONS_SQL =
   `DELETE FROM oauth_session WHERE expires_at < ? AND NOT EXISTS (
     SELECT 1 FROM app_session WHERE app_session.did = oauth_session.did
   )`;
@@ -60,7 +64,7 @@ export async function runDatabaseMaintenanceForClient(
   const expiredOauthSessions = rowsAffected(
     await c.execute({
       sql: CLEAR_UNUSED_PERMISSIONS_SQL,
-      args: [now],
+      args: [now - LEAVE_FOR_THE_SITE_MS],
     }),
   );
   const expiredLoginSelectionReplays = rowsAffected(

@@ -63,7 +63,9 @@ const STATE_TTL_MS = 10 * 60 * 1000;
 const ACCESS_TOKEN_REFRESH_THRESHOLD_MS = 60 * 1000;
 const IDENTITY_RECHECK_INTERVAL_MS = 10 * 60 * 1000;
 const MAX_OAUTH_SERVER_RESPONSE_BYTES = 64 * 1024;
-const oauthStateCleanup = new OAuthStateCleanup();
+const oauthStateCleanup = new OAuthStateCleanup((did, serialized) => {
+  void giveBackStoredLogin(did, serialized);
+});
 
 export class OAuthNotConfiguredError extends Error {
   constructor() {

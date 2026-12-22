@@ -140,17 +140,24 @@ Deno.test("an old login doesn't keep a permission alive", async () => {
     await endSession(client, "now", now);
     assertEquals(await permitted(), "");
 
+    // A day later, because the site goes first and tells the host.
+    const day = 24 * 60 * 60 * 1000;
     await login("lapsed", "did:plc:bob", 500);
     await permit("did:plc:bob", 900);
-    await login("current", "did:plc:carol", 2_000);
+    await login("current", "did:plc:carol", day + 2_000);
     await permit("did:plc:carol", 900);
     // Dave's host has just said yes and his login is a moment away.
-    await permit("did:plc:dave", 4_000);
+    await permit("did:plc:dave", day + 4_000);
+    await login("today", "did:plc:erin", 500);
+    await permit("did:plc:erin", day - 1);
     await runDatabaseMaintenanceForClient(
       db as unknown as Parameters<typeof runDatabaseMaintenanceForClient>[0],
-      { now, postgresBackend: true },
+      { now: now + day, postgresBackend: true },
     );
-    assertEquals(await permitted(), "did:plc:carol did:plc:dave");
+    assertEquals(
+      await permitted(),
+      "did:plc:carol did:plc:dave did:plc:erin",
+    );
   } finally {
     db.close();
   }
