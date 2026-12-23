@@ -25,6 +25,7 @@ const LOGIN_HOST_PATHS = [
   "/api/health/ready",
   "/api/locale",
   "/favicon.ico",
+  "/robots.txt",
   "/union.svg",
   "/styles.css",
   "/signin-preview.js",

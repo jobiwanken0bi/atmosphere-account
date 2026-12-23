@@ -20,8 +20,11 @@ export function postgresDatabaseUrl(): string {
 
 export function createPostgresExecuteClient(
   connectionString = postgresDatabaseUrl(),
+  limits?: PostgresTimeLimits,
 ): DbExecuteClient {
-  const pool = new Pool(postgresPoolOptions(connectionString));
+  const pool = new Pool(
+    postgresPoolOptions(connectionString, undefined, undefined, limits),
+  );
   attachPostgresPoolErrorHandler(pool);
 
   const client = {
@@ -45,6 +48,8 @@ interface PostgresQueryExecutor {
 
 interface PostgresTransactionConnection extends PostgresQueryExecutor {
   release(error?: Error): void;
+  on(event: "error", listener: () => void): unknown;
+  off(event: "error", listener: () => void): unknown;
 }
 
 interface PostgresTransactionPool {
@@ -76,6 +81,10 @@ async function runPostgresTransaction<T>(
 ): Promise<T> {
   const connection = await pool.connect();
   let releaseError: Error | undefined;
+  // It can drop between two statements, when nobody is waiting for it. Unheard,
+  // that stops the whole server. The next statement fails anyway.
+  const ignore = () => {};
+  connection.on("error", ignore);
   try {
     await connection.query("BEGIN");
     const transaction: DbExecuteClient = {
@@ -98,6 +107,7 @@ async function runPostgresTransaction<T>(
     }
     throw error;
   } finally {
+    connection.off("error", ignore);
     connection.release(releaseError);
   }
 }
@@ -109,7 +119,27 @@ export async function runPostgresTransactionForTest<T>(
   return await runPostgresTransaction(pool, fn);
 }
 
-const DEFAULT_POSTGRES_POOL_MAX = 5;
+const DEFAULT_POSTGRES_POOL_MAX = 20;
+
+interface PostgresTimeLimits {
+  /** How long to wait for a free or new connection. */
+  connectionTimeoutMillis?: number;
+  /** When Postgres itself gives up on a statement. */
+  statement_timeout?: number;
+  /** When we do, in case the connection has gone quiet. This is what gets the
+   * site back after a network drop: the dead connection is closed. */
+  query_timeout?: number;
+}
+
+/** Without these, one network drop leaves every request waiting for good. */
+const REQUEST_TIME_LIMITS: PostgresTimeLimits = {
+  connectionTimeoutMillis: 3_000,
+  statement_timeout: 10_000,
+  query_timeout: 12_000,
+};
+
+/** For schema changes and copies, which are allowed to take a while. */
+export const NO_TIME_LIMITS: PostgresTimeLimits = {};
 
 interface PostgresPoolErrorEmitter {
   on(event: "error", listener: (error: Error) => void): unknown;
@@ -147,12 +177,13 @@ function errorValue(value: unknown): Error {
  * its JavaScript heap every time the default idle timer retires the pool.
  *
  * Failed connections are still removed by node-postgres and `max` remains a
- * hard bound. At most five idle connections are retained by default.
+ * hard bound.
  */
 export function postgresPoolOptions(
   connectionString: string,
   rawPoolMax = Deno.env.get("POSTGRES_POOL_MAX"),
   rawSslMode = Deno.env.get("POSTGRES_SSL_MODE"),
+  limits: PostgresTimeLimits = REQUEST_TIME_LIMITS,
 ) {
   const parsedMax = Number(rawPoolMax ?? DEFAULT_POSTGRES_POOL_MAX);
   const max = Number.isSafeInteger(parsedMax) && parsedMax > 0
@@ -162,6 +193,8 @@ export function postgresPoolOptions(
     connectionString,
     max,
     idleTimeoutMillis: 0,
+    keepAlive: true,
+    ...limits,
     ssl: sslConfigForConnectionString(connectionString, rawSslMode),
   };
 }

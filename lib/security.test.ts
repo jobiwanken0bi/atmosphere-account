@@ -198,6 +198,39 @@ Deno.test("safe relative paths reject ambiguous redirects", () => {
   assertEquals(isSafeRelativePath("/\\evil.example"), false);
   assertEquals(isSafeRelativePath("/account\nx"), false);
   assertEquals(isSafeRelativePath("https://evil.example"), false);
+  // These start with one slash, but tidy up into another site's address.
+  for (
+    const path of [
+      "/.//evil.example",
+      "/./\\evil.example",
+      "/x/..//evil.example",
+      "/x/%2e%2e//evil.example",
+    ]
+  ) {
+    assertEquals(isSafeRelativePath(path), false);
+  }
+  assertEquals(isSafeRelativePath("/apps/a?next=//b#c"), true);
+});
+
+Deno.test("a link can't send someone on to a login it chose for them", () => {
+  for (
+    const path of [
+      "/oauth/login?handle=stranger.example",
+      "/oauth",
+      "/x/../oauth/login",
+      "/./oauth/login",
+      "/a/%2e%2e/oauth/login",
+      "/oauth//login",
+    ]
+  ) assertEquals(isSafeRelativePath(path), false);
+  assertEquals(isSafeRelativePath("/hosts/oauth.example"), true);
+  assertEquals(isSafeRelativePath("/hosts/100%"), true);
+  assertEquals(
+    isSafeRelativePath(
+      "/login/select?client_id=https%3A%2F%2Fa.example%2Foauth",
+    ),
+    true,
+  );
 });
 
 Deno.test("private network URL detection covers common IP literal forms", () => {

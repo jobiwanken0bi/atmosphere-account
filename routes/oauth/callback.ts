@@ -407,6 +407,7 @@ export function oauthCancellationRedirect(
       capabilities,
       action,
       name: cancelled.targetName,
+      continuation: cancelled.continuation,
       error: "authorization_cancelled",
     });
   }
@@ -450,6 +451,7 @@ function oauthFailureRedirect(failed: CancelledOAuthFlow): string {
       capabilities,
       action,
       name: failed.targetName,
+      continuation: failed.continuation,
       error: "creation_unavailable",
     });
   }

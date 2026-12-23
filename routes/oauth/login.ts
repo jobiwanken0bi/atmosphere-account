@@ -14,6 +14,8 @@ import {
   RequestBodyTooLargeError,
 } from "../../lib/security.ts";
 import { enforceDurableRateLimit } from "../../lib/rate-limit.ts";
+import { normalizeSignInHandleHint } from "../../lib/signin-handle.ts";
+import { showOurPageFirst, startedHere } from "../../lib/started-here.ts";
 import {
   IDENTITY_OAUTH_SCOPE,
   normalizeOAuthCapabilities,
@@ -209,9 +211,11 @@ async function handle(ctx: { req: Request; url: URL }): Promise<Response> {
     appviewUnavailable()
   );
   if (proxied) return proxied;
+  if (!startedHere(ctx.req)) return askFirst(ctx.req, ctx.url);
   const limited = await enforceDurableRateLimit(ctx.req, {
     scope: "oauth-login-start",
-    capacity: 20,
+    // Offices, schools and phone networks share one address.
+    capacity: 60,
     refillMs: 60_000,
   });
   if (limited) return limited;
@@ -339,6 +343,20 @@ async function handle(ctx: { req: Request; url: URL }): Promise<Response> {
       wantsJson,
     );
   }
+}
+
+/** Someone else's page can send people here, so show ours with the handle
+ * filled in. Otherwise a link could log a visitor in to an account they never
+ * picked. */
+function askFirst(req: Request, url: URL): Response {
+  const params = new URLSearchParams(url.search);
+  const handle = normalizeSignInHandleHint(params.get("handle"));
+  if (handle) params.set("handle", handle);
+  else params.delete("handle");
+  // Someone already logged in is sent straight on without this, and `next` can
+  // lead back here.
+  params.set("choose", "another");
+  return showOurPageFirst(req, `/signin?${params}`);
 }
 
 export const handler = define.handlers({ GET: handle, POST: handle });

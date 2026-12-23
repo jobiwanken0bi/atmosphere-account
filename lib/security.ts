@@ -203,6 +203,8 @@ export async function readResponseBytesWithLimit(
   return { ok: true, bytes };
 }
 
+/** Whether we can send someone on to this address of ours afterwards. Not to
+ * one that starts a login: a link could then choose the account for them. */
 export function isSafeRelativePath(raw: string | null | undefined): boolean {
   if (!raw || !raw.startsWith("/") || raw.startsWith("//")) return false;
   if (raw.startsWith("/\\")) return false;
@@ -210,7 +212,16 @@ export function isSafeRelativePath(raw: string | null | undefined): boolean {
     const code = raw.charCodeAt(i);
     if (code < 32 || code === 127) return false;
   }
-  return true;
+  // "/.//elsewhere.example" starts with one slash, but tidies up into
+  // "//elsewhere.example", which browsers read as another site.
+  try {
+    const base = "https://atmosphere.invalid";
+    const url = new URL(raw, base);
+    return url.origin === base && !url.pathname.startsWith("//") &&
+      !/^\/oauth(\/|$)/.test(url.pathname);
+  } catch {
+    return false;
+  }
 }
 
 export function isPrivateNetworkHostname(hostname: string): boolean {
