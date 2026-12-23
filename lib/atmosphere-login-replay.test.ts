@@ -1,73 +1,68 @@
-import {
-  createDbSelectionReplayStore,
-  type DbSelectionReplayStoreOptions,
-} from "./atmosphere-login-replay.ts";
+import { assertEquals } from "jsr:@std/assert@1";
+import { createClient } from "@libsql/client";
+import { createDbSelectionReplayStore } from "./atmosphere-login-replay.ts";
 import type { DbClient } from "./db.ts";
+import {
+  closePostgresExecuteClient,
+  createPostgresExecuteClient,
+} from "./postgres.ts";
 
-function assertEquals(actual: unknown, expected: unknown): void {
-  const a = JSON.stringify(actual);
-  const e = JSON.stringify(expected);
-  if (a !== e) throw new Error(`Expected ${e}, got ${a}`);
-}
+const databaseUrl = Deno.env.get("TEST_POSTGRES_DATABASE_URL");
 
-function fakeReplayDb(nowSec: () => number) {
-  const rows = new Map<string, { expiresAt: number; consumedAt: number }>();
-  const client: DbClient = {
-    async execute(query) {
-      await Promise.resolve();
-      const sql = typeof query === "string" ? query : query.sql;
-      const args = typeof query === "string" ? [] : query.args ?? [];
-      if (/DELETE FROM login_selection_replay/i.test(sql)) {
-        const cutoff = Number(args[0] ?? 0);
-        for (const [jti, row] of rows) {
-          if (row.expiresAt <= cutoff) rows.delete(jti);
-        }
-        return { rows: [], rowsAffected: 0 };
-      }
-      if (/SELECT jti/i.test(sql)) {
-        const jti = String(args[0] ?? "");
-        const cutoff = Number(args[1] ?? 0);
-        const row = rows.get(jti);
-        return {
-          rows: row && row.expiresAt > cutoff ? [{ jti }] : [],
-          rowsAffected: 0,
-        };
-      }
-      if (/INSERT INTO login_selection_replay/i.test(sql)) {
-        const jti = String(args[0] ?? "");
-        if (rows.has(jti)) {
-          throw new Error(
-            "UNIQUE constraint failed: login_selection_replay.jti",
-          );
-        }
-        rows.set(jti, {
-          expiresAt: Number(args[1] ?? 0),
-          consumedAt: Number(args[2] ?? nowSec()),
-        });
-        return { rows: [], rowsAffected: 1 };
-      }
-      throw new Error(`Unexpected SQL: ${sql}`);
-    },
-  };
-  const withDb: DbSelectionReplayStoreOptions["withDb"] = async (fn) =>
-    await fn(client);
-  return { rows, withDb };
-}
-
-Deno.test("DB selection replay store consumes a token once", async () => {
+async function acceptsEachLoginOnce(db: DbClient): Promise<void> {
   let now = 1_000;
-  const fake = fakeReplayDb(() => now);
   const store = createDbSelectionReplayStore({
-    withDb: fake.withDb,
+    withDb: (fn) => fn(db),
     nowSec: () => now,
   });
+  const expires = 1_120;
+  const spend = () => store.consume!("selection-a", expires);
 
-  assertEquals(await store.consume?.("selection-a", 1_120), true);
-  assertEquals(await store.has("selection-a"), true);
-  assertEquals(await store.consume?.("selection-a", 1_120), false);
-  assertEquals(fake.rows.get("selection-a")?.consumedAt, 1_000);
-
-  now = 1_121;
   assertEquals(await store.has("selection-a"), false);
-  assertEquals(fake.rows.has("selection-a"), false);
+  assertEquals(await spend(), true);
+  assertEquals(await store.has("selection-a"), true);
+  assertEquals(await spend(), false);
+  assertEquals(await store.consume!("selection-b", expires), true);
+
+  // The second it runs out is no way back in, for a used one or a new one.
+  for (const late of [expires, expires + 30]) {
+    now = late;
+    assertEquals(await spend(), false);
+    assertEquals(await store.has("selection-a"), true);
+    assertEquals(await store.consume!("selection-c", expires), false);
+  }
+}
+
+Deno.test("a login can be used once on SQLite", async () => {
+  const db = createClient({ url: ":memory:" });
+  try {
+    await db.execute(`CREATE TABLE login_selection_replay (
+      jti TEXT PRIMARY KEY,
+      expires_at INTEGER NOT NULL,
+      consumed_at INTEGER NOT NULL
+    )`);
+    await acceptsEachLoginOnce(db as unknown as DbClient);
+  } finally {
+    db.close();
+  }
+});
+
+Deno.test({
+  name: "a login can be used once on Postgres",
+  ignore: !databaseUrl,
+  async fn() {
+    const db = createPostgresExecuteClient(databaseUrl!);
+    try {
+      await db.withTransaction!(async (client) => {
+        await client.execute(`CREATE TEMP TABLE login_selection_replay (
+          jti text PRIMARY KEY,
+          expires_at bigint NOT NULL,
+          consumed_at bigint NOT NULL
+        ) ON COMMIT DROP`);
+        await acceptsEachLoginOnce(client);
+      });
+    } finally {
+      await closePostgresExecuteClient(db);
+    }
+  },
 });

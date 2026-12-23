@@ -56,6 +56,11 @@ Deno.test("someone who runs nothing sees two ways to start and a way out", () =>
   assertStringIncludes(html, 'href="/account/developer/apps"');
   assertStringIncludes(html, "Use Another Account");
   assertStringIncludes(html, 'action="/oauth/logout"');
+  assertStringIncludes(
+    html,
+    'action="/oauth/logout?everywhere=did%3Aplc%3Aalice"',
+  );
+  assertStringIncludes(html, "Your apps stay logged in.");
   assertStringIncludes(html, 'href="https://bsky.social/account"');
   assertStringIncludes(html, "Manage Connected Apps");
   assertStringIncludes(html, "Opens your account at Bluesky.");

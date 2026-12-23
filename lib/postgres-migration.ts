@@ -11,6 +11,15 @@ export const POSTGRES_SCHEMA_MIGRATION_LOCK_SQL =
   `SELECT pg_advisory_xact_lock(CAST(${POSTGRES_SCHEMA_MIGRATION_LOCK_ID} AS bigint));`;
 
 /**
+ * Changing a table waits for everyone reading it, and everyone else then waits
+ * for us, logins included. So give up soon and leave it to the caller to try
+ * again. This comes after the deployment lock, because that one holds up nobody
+ * and may take as long as another service's migration.
+ */
+export const POSTGRES_SCHEMA_LOCK_TIMEOUT_SQL =
+  "SET LOCAL lock_timeout = '2s';";
+
+/**
  * Add the deployment lock to an explicitly transactional Postgres schema.
  *
  * The lock is injected by the generic Postgres runner instead of being stored
@@ -38,7 +47,8 @@ export function withPostgresSchemaMigrationLock(schema: string): string {
 
   const insertAt = beginMatches[0].index + beginMatches[0].text.length;
   return schema.slice(0, insertAt) + "\n\n" +
-    POSTGRES_SCHEMA_MIGRATION_LOCK_SQL + schema.slice(insertAt);
+    POSTGRES_SCHEMA_MIGRATION_LOCK_SQL + "\n" +
+    POSTGRES_SCHEMA_LOCK_TIMEOUT_SQL + schema.slice(insertAt);
 }
 
 interface BoundaryMatch {

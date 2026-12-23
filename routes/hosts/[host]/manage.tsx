@@ -1,14 +1,18 @@
 import type { ComponentChildren } from "preact";
 import { define } from "../../../utils.ts";
-import Nav from "../../../components/Nav.tsx";
-import Footer from "../../../components/Footer.tsx";
+import AtmosphereHandle from "../../../components/AtmosphereHandle.tsx";
+import { breakAtDots } from "../../../components/break-at-dots.tsx";
+import SkyScreen from "../../../components/SkyScreen.tsx";
 import Switch from "../../../components/Switch.tsx";
 import HostMark from "../../../components/hosts/HostMark.tsx";
 import HostProfileSaveButton from "../../../islands/HostProfileSaveButton.tsx";
 import HostManageSavedStatus from "../../../islands/HostManageSavedStatus.tsx";
 import { bskyCdnAvatarUrl } from "../../../lib/avatar.ts";
 import { buildAccountMenuProps } from "../../../lib/account-menu-props.ts";
-import { proxyAppviewPageResponse } from "../../../lib/appview-client.ts";
+import {
+  proxyAppviewPageResponse,
+  stagingHostDetail,
+} from "../../../lib/appview-client.ts";
 import {
   type AccountHost,
   type AccountHostClaim,
@@ -141,6 +145,9 @@ interface HostManagePageProps {
   notice?: string | null;
   recovery?: AccountHostClaimRecovery | null;
   savedSection?: ManageSavedSection | null;
+  /** Staging showing a host from production. Nothing on the page can be saved,
+   * because the claim isn't in staging's database. */
+  copied?: boolean;
 }
 
 export const handler = define.handlers({
@@ -151,7 +158,14 @@ export const handler = define.handlers({
     if (proxied) return proxied;
 
     const hostId = decodeURIComponent(ctx.params.host).toLowerCase();
-    const host = await getAccountHost(hostId).catch(() => null);
+    const [own, ownClaim, copy] = await Promise.all([
+      getAccountHost(hostId).catch(() => null),
+      getAccountHostClaim(hostId).catch(() => null),
+      stagingHostDetail(hostId).catch(() => null),
+    ]);
+    const copied = !ownClaim && !!copy?.claim;
+    const host = copied ? copy.host : own;
+    const claim = copied ? copy.claim : ownClaim;
     const account = buildAccountMenuProps(ctx.state);
     if (!host) {
       return ctx.render(
@@ -174,10 +188,9 @@ export const handler = define.handlers({
       })
       : null;
     if (!ctx.state.user) return calledOff ?? redirectToSignin(host, ctx.url);
-    const [claim, recovery] = await Promise.all([
-      getAccountHostClaim(host.host).catch(() => null),
-      getPendingAccountHostClaimRecovery(host.host).catch(() => null),
-    ]);
+    const recovery = await getPendingAccountHostClaimRecovery(host.host).catch(
+      () => null,
+    );
     const ownerDid = await verifiedAccountHostOwnerDid(host, claim).catch(() =>
       null
     );
@@ -189,7 +202,7 @@ export const handler = define.handlers({
       });
     }
     if (
-      state === "ready" &&
+      state === "ready" && !copied &&
       !isLocalDevHostClaim(host.host) &&
       !await getSessionForCapabilities(
         ctx.state.user.did,
@@ -223,6 +236,7 @@ export const handler = define.handlers({
             : "This host is yours. Check the details below."
           : null}
         savedSection={manageSavedSection(ctx.url)}
+        copied={copied}
       />,
       { status: state === "ready" ? 200 : 403 },
     );
@@ -832,77 +846,104 @@ function HostManagePage(props: HostManagePageProps) {
   const publicHostPageIsReady = !!host && isAccountHostPubliclyListable(host);
   const publicHref = host ? `/hosts/${encodeURIComponent(host.host)}` : "";
   return (
-    <div id="page-top">
-      <div class="content-layer">
-        <Nav account={account} active="hosts" />
-        <main class="page page-screen" id="main-content">
-          <article class="screen screen-wide">
-            <div class="screen-bar">
-              <a
-                href={publicHostPageIsReady ? publicHref : "/hosts"}
-                class="back"
-              >
-                {publicHostPageIsReady ? "Host" : "Hosts"}
-              </a>
-              <span class="screen-title">Manage Host</span>
-            </div>
-            {host
-              ? (
-                <div class="screen-body">
-                  <header class="list manage-host">
-                    <HostHeading
-                      host={host}
-                      publicHref={publicHostPageIsReady ? publicHref : null}
-                    />
-                  </header>
-                  {state === "ready"
-                    ? <ManageSettings {...props} host={host} />
-                    : (
-                      <ManageUnavailable
-                        host={host}
-                        claim={claim}
-                        state={state}
-                        error={error}
-                      />
-                    )}
-                </div>
-              )
-              : (
-                <div class="screen-body">
-                  <div class="screen-hero">
-                    <h1>We don’t know this host.</h1>
-                    <p>
-                      Check the address, or look through the hosts we do know.
+    <SkyScreen
+      account={account}
+      active="hosts"
+      back={{ href: "/account", text: "Manage" }}
+      wide
+    >
+      {host
+        ? (
+          <div class="screen-body">
+            <HostHeading
+              host={host}
+              managedBy={state === "ready"
+                ? claim?.claimantHandle ?? null
+                : null}
+              publicHref={publicHostPageIsReady ? publicHref : null}
+            />
+            {state === "ready"
+              ? props.copied
+                ? (
+                  <>
+                    <p class="notice manage-notice" role="status">
+                      <span>
+                        This is staging, so you’re looking at a copy. Nothing
+                        here can be saved.{" "}
+                        <a
+                          href={`https://atmosphereaccount.com${publicHref}/manage`}
+                        >
+                          Make Changes on the Live Site
+                        </a>
+                      </span>
                     </p>
-                  </div>
-                  <a class="gel gel-block" href="/hosts">Show All Hosts</a>
-                </div>
+                    <fieldset class="manage-copy" disabled>
+                      <legend class="sr-only">
+                        Settings, for viewing only
+                      </legend>
+                      <ManageSettings {...props} host={host} />
+                    </fieldset>
+                  </>
+                )
+                : <ManageSettings {...props} host={host} />
+              : (
+                <ManageUnavailable
+                  host={host}
+                  claim={claim}
+                  state={state}
+                  error={error}
+                />
               )}
-          </article>
-        </main>
-        <Footer variant="compact" />
-      </div>
-    </div>
+          </div>
+        )
+        : (
+          <div class="screen-body">
+            <div class="screen-hero">
+              <h1>We don’t know this host.</h1>
+              <p>
+                Check the address, or look through the hosts we do know.
+              </p>
+            </div>
+            <a class="gel gel-block" href="/hosts">Show All Hosts</a>
+          </div>
+        )}
+    </SkyScreen>
   );
 }
 
-/** Which host this is. The row opens its public page, if it has one. */
+/** Which host this is, laid out like its public page. */
 function HostHeading(
-  { host, publicHref }: { host: AccountHost; publicHref: string | null },
+  { host, managedBy, publicHref }: {
+    host: AccountHost;
+    managedBy: string | null;
+    publicHref: string | null;
+  },
 ) {
-  const heading = (
-    <>
-      <HostMark host={host} size="3.9rem" />
-      <div class="cell-main">
-        <h1>{host.displayName}</h1>
-        <small>{host.host}</small>
-        <small>{publicHref ? "See Public Page" : "No public page"}</small>
+  return (
+    <header class="product">
+      <HostMark host={host} size="6.2rem" />
+      <div class="product-identity">
+        <h1>
+          {host.displayName === host.host
+            ? breakAtDots(host.host)
+            : host.displayName}
+        </h1>
+        {host.displayName !== host.host && (
+          <p class="product-domain">{breakAtDots(host.host)}</p>
+        )}
+        {managedBy && (
+          <p class="product-count">
+            Managed by you, <AtmosphereHandle handle={managedBy} wraps />
+          </p>
+        )}
       </div>
-    </>
+      {publicHref && (
+        <div class="product-actions">
+          <a class="gel gel-silver" href={publicHref}>View Public Page</a>
+        </div>
+      )}
+    </header>
   );
-  return publicHref
-    ? <a class="cell cell-go" href={publicHref}>{heading}</a>
-    : <div class="cell">{heading}</div>;
 }
 
 /** Why there's nothing to change here, and what to do about it. */
@@ -1347,64 +1388,66 @@ function ManageSettings(
         ) || savedSection === "advanced"}
       >
         <summary class="cell">Advanced</summary>
-        <form
-          method="POST"
-          data-submit-once="true"
-          aria-label="Advanced settings"
-        >
-          <Field
-            name="service_endpoint"
-            label="Server"
-            type="url"
-            value={values.serviceEndpoint}
-            error={fieldErrors.serviceEndpoint}
-            note="The address of your PDS."
-            placeholder="https://pds.example.com"
-            required
-          />
-          <Field
-            name="manifest_url"
-            label="Capability File"
-            type="url"
-            value={values.manifestUrl}
-            error={fieldErrors.manifestUrl}
-            note="Optional. A public file that lists what your host can do. It doesn’t change how people sign in."
-            placeholder={`https://${host.host}/.well-known/atmosphere-host-dashboard.json`}
-          />
-          <div class="cell manage-actions">
-            <button
-              class="gel gel-silver"
-              type="submit"
-              name="action"
-              value="validate"
-              data-pending-label="Checking file…"
-            >
-              <span data-submit-once-label>Check File</span>
-            </button>
-            <SaveButton
-              action="save_advanced"
-              label="Save Advanced"
-              pending="Saving advanced settings…"
-              saved={savedSection === "advanced"}
+        <div class="more-body">
+          <form
+            method="POST"
+            data-submit-once="true"
+            aria-label="Advanced settings"
+          >
+            <Field
+              name="service_endpoint"
+              label="Server"
+              type="url"
+              value={values.serviceEndpoint}
+              error={fieldErrors.serviceEndpoint}
+              note="The address of your PDS."
+              placeholder="https://pds.example.com"
+              required
             />
-          </div>
-        </form>
-        {validation && <FileCheck validation={validation} />}
-        {dashboard && (
-          <>
-            <h3 class="cell manage-heading">What This Host Says It Can Do</h3>
-            <dl>
-              {dashboard.capabilities.map((capability) => (
-                <div class="cell" key={capability.key}>
-                  <dt class="cell-main">{capability.label}</dt>
-                  <dd class="cell-value">
-                    {hostDashboardCapabilityStatusLabel(capability.state)}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          </>
-        )}
+            <Field
+              name="manifest_url"
+              label="Capability File"
+              type="url"
+              value={values.manifestUrl}
+              error={fieldErrors.manifestUrl}
+              note="Optional. A public file that lists what your host can do. It doesn’t change how people sign in."
+              placeholder={`https://${host.host}/.well-known/atmosphere-host-dashboard.json`}
+            />
+            <div class="cell manage-actions">
+              <button
+                class="gel gel-silver"
+                type="submit"
+                name="action"
+                value="validate"
+                data-pending-label="Checking file…"
+              >
+                <span data-submit-once-label>Check File</span>
+              </button>
+              <SaveButton
+                action="save_advanced"
+                label="Save Advanced"
+                pending="Saving advanced settings…"
+                saved={savedSection === "advanced"}
+              />
+            </div>
+          </form>
+          {validation && <FileCheck validation={validation} />}
+          {dashboard && (
+            <>
+              <h3 class="cell manage-heading">What This Host Says It Can Do</h3>
+              <dl>
+                {dashboard.capabilities.map((capability) => (
+                  <div class="cell" key={capability.key}>
+                    <dt class="cell-main">{capability.label}</dt>
+                    <dd class="cell-value">
+                      {hostDashboardCapabilityStatusLabel(capability.state)}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </>
+          )}
+        </div>
       </details>
     </>
   );

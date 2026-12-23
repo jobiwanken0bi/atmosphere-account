@@ -28,4 +28,5 @@ RUN deno task build:compiled \
 
 ENV DENO_ENV=production
 
-CMD ["sh", "-c", "deno serve --cached-only --frozen --no-prompt --allow-read=/app --allow-net --allow-env --allow-sys --allow-ffi=/app/node_modules --host 0.0.0.0 --port ${PORT:-8000} _fresh/server.js"]
+# `exec` so Railway's stop signal reaches Deno and not the shell.
+CMD ["sh", "-c", "exec deno serve --cached-only --frozen --no-prompt --allow-read=/app --allow-net --allow-env --allow-sys --allow-ffi=/app/node_modules --host 0.0.0.0 --port ${PORT:-8000} _fresh/server.js"]

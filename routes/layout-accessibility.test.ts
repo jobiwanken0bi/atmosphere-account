@@ -1,9 +1,18 @@
 import { assertStringIncludes } from "https://deno.land/std@0.224.0/assert/mod.ts";
 
+Deno.test("the shared window has the main landmark", async () => {
+  const source = await Deno.readTextFile(
+    new URL("../components/SkyScreen.tsx", import.meta.url),
+  );
+  assertStringIncludes(
+    source,
+    '<main class="page page-screen page-wallpaper" id="main-content">',
+  );
+});
+
 Deno.test("public app and host management surfaces expose a main landmark", async () => {
   for (
     const path of [
-      "./hosts.tsx",
       "./hosts/[host].tsx",
       "./hosts/[host]/manage.tsx",
       "./hosts/claim.tsx",
@@ -16,8 +25,12 @@ Deno.test("public app and host management surfaces expose a main landmark", asyn
     ]
   ) {
     const source = await Deno.readTextFile(new URL(path, import.meta.url));
-    assertStringIncludes(source, 'id="main-content"', path);
+    assertStringIncludes(source, "<SkyScreen", path);
   }
+  assertStringIncludes(
+    await Deno.readTextFile(new URL("./hosts.tsx", import.meta.url)),
+    'id="main-content"',
+  );
   // One environment's page borrows the screen, and its landmark, from apps.tsx.
   assertStringIncludes(
     await Deno.readTextFile(
@@ -47,10 +60,11 @@ Deno.test("admin pages expose the primary content landmark", async () => {
       "./admin/index.tsx",
       "./admin/takedowns.tsx",
       "./admin/login-apps.tsx",
+      "./admin/login-apps/all.tsx",
       "./admin/icon-access.tsx",
     ]
   ) {
     const source = await Deno.readTextFile(new URL(path, import.meta.url));
-    assertStringIncludes(source, 'id="main-content"', path);
+    assertStringIncludes(source, "<SkyScreen", path);
   }
 });

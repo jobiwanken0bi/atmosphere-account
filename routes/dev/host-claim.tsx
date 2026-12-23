@@ -1,5 +1,4 @@
-import Footer from "../../components/Footer.tsx";
-import Nav from "../../components/Nav.tsx";
+import SkyScreen from "../../components/SkyScreen.tsx";
 import { buildAccountMenuProps } from "../../lib/account-menu-props.ts";
 import {
   activateDevHostClaimAccount,
@@ -223,69 +222,63 @@ function DevHostClaimLab(
   },
 ) {
   return (
-    <div id="page-top">
-      <div class="content-layer">
-        <Nav account={account} active="hosts" />
-        <main class="page page-screen" id="main-content">
-          <article class="screen screen-wide claim">
-            <div class="screen-bar">
-              <a href="/hosts" class="back">Hosts</a>
-              <span class="screen-title">Claim Lab</span>
-            </div>
-            <div class="screen-body">
-              {reset && (
-                <p class="notice notice-good" role="status">
-                  Everything is back to the start.
-                </p>
-              )}
-              <header class="screen-hero">
-                <h1>Host Claim Scenarios</h1>
-                <p>
-                  Each one logs you in with a local test account and opens a
-                  real claim page.
-                </p>
-              </header>
-              <div class="list">
-                {DEV_HOST_CLAIM_SCENARIOS.map((scenario) => (
-                  <form method="POST" data-submit-once="true" key={scenario.id}>
-                    <input type="hidden" name="action" value={scenario.id} />
-                    <button
-                      type="submit"
-                      class="cell cell-go"
-                      data-pending-label="Opening…"
-                    >
-                      <span class="cell-main">
-                        <span data-submit-once-label>{scenario.title}</span>
-                        <small>{scenario.description}</small>
-                        <small class="claim-outcome">{scenario.outcome}</small>
-                      </span>
-                    </button>
-                  </form>
-                ))}
-              </div>
-              <p class="list-note">
-                Finishing a DNS check, or creating an account, still needs real
-                infrastructure. Everything else uses local.db.
-              </p>
-              <form method="POST" data-submit-once="true">
-                <input type="hidden" name="action" value="reset" />
-                <button
-                  type="submit"
-                  class="gel gel-silver gel-block"
-                  data-pending-label="Resetting…"
-                >
-                  <span data-submit-once-label>Reset Scenarios</span>
-                </button>
-              </form>
-              <p class="list-note">
-                Puts the test hosts back. Nothing else is touched.
-              </p>
-            </div>
-          </article>
-        </main>
-        <Footer variant="compact" />
+    <SkyScreen
+      account={account}
+      active="hosts"
+      back={{ href: "/hosts", text: "Hosts" }}
+      wide
+      class="claim"
+    >
+      <div class="screen-body">
+        {reset && (
+          <p class="notice notice-good" role="status">
+            Everything is back to the start.
+          </p>
+        )}
+        <header class="screen-hero">
+          <h1>Host Claim Scenarios</h1>
+          <p>
+            Each one logs you in with a local test account and opens a real
+            claim page.
+          </p>
+        </header>
+        <div class="list">
+          {DEV_HOST_CLAIM_SCENARIOS.map((scenario) => (
+            <form method="POST" data-submit-once="true" key={scenario.id}>
+              <input type="hidden" name="action" value={scenario.id} />
+              <button
+                type="submit"
+                class="cell cell-go"
+                data-pending-label="Opening…"
+              >
+                <span class="cell-main">
+                  <span data-submit-once-label>{scenario.title}</span>
+                  <small>{scenario.description}</small>
+                  <small class="claim-outcome">{scenario.outcome}</small>
+                </span>
+              </button>
+            </form>
+          ))}
+        </div>
+        <p class="list-note">
+          Finishing a DNS check, or creating an account, still needs real
+          infrastructure. Everything else uses local.db.
+        </p>
+        <form method="POST" data-submit-once="true">
+          <input type="hidden" name="action" value="reset" />
+          <button
+            type="submit"
+            class="gel gel-silver gel-block"
+            data-pending-label="Resetting…"
+          >
+            <span data-submit-once-label>Reset Scenarios</span>
+          </button>
+        </form>
+        <p class="list-note">
+          Puts the test hosts back. Nothing else is touched.
+        </p>
       </div>
-    </div>
+    </SkyScreen>
   );
 }
 

@@ -32,6 +32,7 @@
     "smoke:picker-assets": "deno run --allow-env --allow-net scripts/smoke-picker-assets.ts",
     "e2e:login": "node scripts/e2e-login-flow.mjs",
     "login:release": "deno run -A scripts/release-login-sdk.ts",
+    "docs:examples": "deno run -A scripts/build-docs-examples.ts",
     "release:web-changed": "deno run --allow-read=railway.web.json --allow-run=git scripts/release-web-scope.ts",
     "release:web-digest": "deno run --allow-read=. scripts/compute-web-source-digest.ts",
     "db:maintain": "deno run -A scripts/maintain-db.ts",
@@ -66,6 +67,7 @@
   "exclude": [
     "**/_fresh/*",
     "examples/nextjs-atmosphere-login/",
+    "examples/node-atmosphere-login/",
     "static/sdk/",
     ".claude/worktrees/**"
   ],

@@ -10,13 +10,18 @@ export async function GET(request: Request) {
   if (result.cookie) headers.append("set-cookie", result.cookie);
 
   if (!result.ok) {
-    if (!result.cancelled) console.warn("Atmosphere login:", result.error);
+    if (!result.cancelled) console.warn("Atmosphere login:", result.code);
     headers.set("location", result.cancelled ? "/" : "/?login=failed");
     return new Response(null, { status: 302, headers });
   }
 
   // They chose this account, but haven't proved that it's theirs. Your own
   // OAuth does that, so don't sign anyone in before it finishes.
-  headers.set("location", String(await startOAuth(result.account.did)));
+  try {
+    headers.set("location", String(await startOAuth(result.account)));
+  } catch (error) {
+    console.warn("OAuth:", error);
+    headers.set("location", "/?login=failed");
+  }
   return new Response(null, { status: 302, headers });
 }

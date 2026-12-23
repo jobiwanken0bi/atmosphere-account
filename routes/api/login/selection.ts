@@ -1,13 +1,19 @@
 import { define } from "../../../utils.ts";
 import type { AtmosphereSelectionClaims } from "../../../lib/atmosphere-login-sdk.ts";
 import {
-  getLoginApp,
   isUnregisteredDevLoginReturnAllowed,
   type LoginApp,
+  readLoginApp,
   verifyLoginSelectionTokenDetailed,
 } from "../../../lib/atmosphere-login.ts";
 import { dbSelectionReplayStore } from "../../../lib/atmosphere-login-replay.ts";
-import { checkDurableRateLimit } from "../../../lib/rate-limit.ts";
+import { LONGEST_WAIT_MS } from "../../../lib/login-app-cache.ts";
+import { within } from "../../../lib/short-memory.ts";
+import { countLogin, failureCode } from "../../../lib/login-metrics.ts";
+import {
+  checkDurableRateLimit,
+  checkProxyAwareRateLimit,
+} from "../../../lib/rate-limit.ts";
 import {
   readFormDataRequestWithLimit,
   readJsonRequestWithLimit,
@@ -36,6 +42,13 @@ const SELECTION_VERIFICATION_RATE_LIMIT = {
   scope: "login-selection-verification",
   capacity: 120,
   refillMs: 60_000,
+} as const;
+/** 30,000 a minute, so it only stops floods. A big app checks every login from
+ * a few addresses, and apps at the same hosting company can share one. */
+const SELECTION_FLOOD_LIMIT = {
+  scope: "login-selection-flood",
+  capacity: 5_000,
+  refillMs: 10_000,
 } as const;
 
 function json(
@@ -144,7 +157,9 @@ async function refuse(
   status: number,
   error: string,
   corsHeaders: HeadersInit = {},
+  app: LoginApp | null = null,
 ): Promise<Response> {
+  countLogin("check", error, app?.clientId);
   const limited = await checkDurableRateLimit(
     req,
     SELECTION_VERIFICATION_RATE_LIMIT,
@@ -157,7 +172,37 @@ async function refuse(
     }, corsHeaders);
 }
 
+/** The same for everyone and about nobody, so any page may read it. */
+function notNow(
+  req: Request,
+  status: number,
+  error: string,
+  retryAfter: number,
+): Response {
+  const origin = normalizeOrigin(req.headers.get("origin"));
+  return json({ active: false, bound: false, error }, {
+    status,
+    headers: { "retry-after": String(retryAfter) },
+  }, origin ? { "access-control-allow-origin": origin, vary: "origin" } : {});
+}
+
 async function handle(ctx: { req: Request; url: URL }): Promise<Response> {
+  const flood = await checkProxyAwareRateLimit(ctx.req, SELECTION_FLOOD_LIMIT);
+  if (!flood.ok) {
+    countLogin("check", "rate_limited");
+    return notNow(ctx.req, 429, "rate_limited", flood.retryAfter);
+  }
+  try {
+    return await check(ctx);
+  } catch (error) {
+    const code = failureCode(error);
+    countLogin("check", `unavailable_${code}`);
+    console.error(`[login] check failed: ${code}`);
+    return notNow(ctx.req, 503, "temporarily_unavailable", 5);
+  }
+}
+
+async function check(ctx: { req: Request; url: URL }): Promise<Response> {
   const large = rejectLargeRequest(ctx.req, MAX_SELECTION_REQUEST_BODY_BYTES);
   if (large) {
     return await refuse(ctx.req, 413, "request body too large");
@@ -172,13 +217,14 @@ async function handle(ctx: { req: Request; url: URL }): Promise<Response> {
   }
   const normalizedClientId = normalizeUrl(input.expectedClientId);
   const currentApp = normalizedClientId
-    ? await getLoginApp(normalizedClientId)
+    // Nothing is used up yet, so the app can safely ask again.
+    ? await within(readLoginApp(normalizedClientId), LONGEST_WAIT_MS)
     : null;
   const corsHeaders = await selectionCorsHeaders(ctx.req, input, {
     getLoginApp: () => Promise.resolve(currentApp),
   });
   const no = (status: number, error: string) =>
-    refuse(ctx.req, status, error, corsHeaders);
+    refuse(ctx.req, status, error, corsHeaders, currentApp);
   const token = input.token;
   if (!token) return await no(400, "missing token");
   if (token.length > MAX_SELECTION_TOKEN_LENGTH) {
@@ -204,6 +250,7 @@ async function handle(ctx: { req: Request; url: URL }): Promise<Response> {
   if (!await dbSelectionReplayStore.consume!(jti, exp)) {
     return await no(401, "token was already used");
   }
+  countLogin("check", "ok");
   return json(
     { active: true, bound: true, payload: result.claims },
     {},
@@ -227,7 +274,10 @@ export function verifySelectionBinding(
   if (input.expectedIssuer && claims.iss !== input.expectedIssuer) {
     return "issuer mismatch";
   }
-  if (input.expectedClientId && claims.aud !== input.expectedClientId) {
+  if (
+    input.expectedClientId &&
+    normalizeUrl(claims.aud) !== normalizeUrl(input.expectedClientId)
+  ) {
     return "audience mismatch";
   }
   if (input.expectedState && claims.state !== input.expectedState) {
@@ -325,7 +375,7 @@ export async function selectionCorsHeaders(
   req: Request,
   input: SelectionVerificationInput | null,
   options: {
-    getLoginApp?: typeof getLoginApp;
+    getLoginApp?: typeof readLoginApp;
   } = {},
 ): Promise<Headers> {
   const headers = new Headers();
@@ -344,7 +394,7 @@ export async function selectionCorsHeaders(
   if (!input) return headers;
   const clientId = normalizeUrl(input.expectedClientId);
   const app = clientId
-    ? await (options.getLoginApp ?? getLoginApp)(clientId)
+    ? await (options.getLoginApp ?? readLoginApp)(clientId)
     : null;
   if (canOriginReadSelectionVerification(origin, input, app)) {
     headers.set("access-control-allow-origin", origin);

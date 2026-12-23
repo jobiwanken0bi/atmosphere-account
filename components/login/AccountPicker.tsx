@@ -4,13 +4,15 @@ import { breakAtDots } from "../break-at-dots.tsx";
 import type { LoginApp } from "../../lib/atmosphere-login.ts";
 import { savedAccountPicture } from "../../lib/avatar.ts";
 import { siteOrigin } from "../../lib/env.ts";
-import { savedHost } from "../../lib/login-host.ts";
+import { type SavedHost, savedHost } from "../../lib/login-host.ts";
 import { appImageUrl, smallAvatarUrl } from "../../lib/media.ts";
 import type { RememberedAccount } from "../../lib/remembered-accounts.ts";
 import LoginPage, {
   AtmosphereMark,
   Chevron,
+  Home,
   NO_SPELLCHECK,
+  Outward,
   Picture,
   VERBATIM,
 } from "./LoginPage.tsx";
@@ -75,17 +77,18 @@ export interface PickerView {
 /** Who's asking. Until someone has looked at an app, it's known by its address,
  * which it can't make up. */
 export function AppHeader(
-  { app, title, children }: {
+  { app, title, hostPicture, children }: {
     app: LoginAppView;
     title: string;
+    hostPicture?: string | null;
     children?: ComponentChildren;
   },
 ) {
   const unverified = app.status === "unverified";
   return (
     <>
-      <header class="head">
-        <Picture kind="icon" name={app.name} src={app.logoUrl} size={56} />
+      <header class="head journey">
+        <Route app={app} hostPicture={hostPicture} />
         <h1>{title}</h1>
         {children ?? (
           <>
@@ -113,6 +116,49 @@ export function AppHeader(
   );
 }
 
+/** Where this page is: between the app that sent them and the host that will
+ * check it's them. The words around it say the same, so it's only to look at. */
+function Route(
+  { app, hostPicture }: { app: LoginAppView; hostPicture?: string | null },
+) {
+  return (
+    <div class="route" aria-hidden="true">
+      <Picture kind="icon" name={app.name} src={app.logoUrl} size={44} />
+      <span class="hop" />
+      <Here size={44} />
+      <span class="hop" />
+      <span class="icon" data-host-picture>
+        <Home />
+        {hostPicture && (
+          <img
+            src={asset(hostPicture)}
+            alt=""
+            width={44}
+            height={44}
+            data-spares=""
+          />
+        )}
+      </span>
+    </div>
+  );
+}
+
+/** This page's own place in it: the logo on the sky, like the site's icon. */
+function Here({ size }: { size: number }) {
+  return (
+    <span class="here" aria-hidden="true">
+      <img
+        src={asset("/assets/login-sky.webp")}
+        alt=""
+        width={size}
+        height={size}
+        data-spares=""
+      />
+      <AtmosphereMark />
+    </span>
+  );
+}
+
 function Checked() {
   return (
     <>
@@ -131,16 +177,14 @@ export default function AccountPicker(view: PickerView) {
   const { app, accounts, cancelHref, notice } = view;
   const saved = accounts.length > 0;
   if (saved && view.editing) return <SavedAccounts {...view} />;
+  const title = saved ? "Choose an Account" : "Enter Your Handle";
   return (
     <LoginPage
-      title={saved ? "Choose an Account" : "Log In"}
+      title={title}
       cancelHref={cancelHref}
       picturesFrom={saved ? "https://cdn.bsky.app" : undefined}
     >
-      <AppHeader
-        app={app}
-        title={saved ? "Choose an Account" : "Log In"}
-      />
+      <AppHeader app={app} title={title} hostPicture={onlyHost(accounts)} />
       {notice && !notice.aboutHandle && (
         <p
           class={notice.bad ? "say bad" : "say"}
@@ -179,26 +223,92 @@ export default function AccountPicker(view: PickerView) {
                   <Chevron />
                 </summary>
                 <div class="entry">
-                  <HandleForm {...view} />
+                  <HandleForm {...view} labelled />
                 </div>
               </details>
             </div>
-            <p class="links">
-              <a class="text" href={`${view.path}&edit=1`}>Manage Accounts</a>
+            <p class="fine">
+              <bdi {...VERBATIM}>{knownAs(app)}</bdi>{" "}
+              only sees the one you choose.{" "}
+              <a href={`${view.path}&edit=1`}>Edit Saved Accounts</a>
             </p>
           </>
         )
-        : <HandleForm {...view} />}
-      <p class="fine">
-        {saved
-          ? (
-            <>
-              <bdi>{knownAs(app)}</bdi> will see which account you choose.
-            </>
-          )
-          : "Your account will be saved in this browser for next time."}
-      </p>
+        : (
+          <>
+            <HandleForm {...view} />
+            <p class="fine">
+              This browser will remember your account. Next time any app sends
+              you here, just choose it.
+            </p>
+          </>
+        )}
+      <HowItWorks app={app} />
     </LoginPage>
+  );
+}
+
+/** The logo to show ahead of them, when every saved account is at one host. */
+function onlyHost(accounts: RememberedAccount[]): string | null {
+  const [first, ...others] = new Set(
+    accounts.map(({ pdsUrl }) => savedHost(pdsUrl)?.picture ?? null),
+  );
+  return others.length ? null : first ?? null;
+}
+
+/** For anyone wondering whose page this is. It never leaves the login. */
+function HowItWorks({ app }: { app: LoginAppView }) {
+  return (
+    <details class="how">
+      <summary>
+        How This Works
+        <Chevron />
+      </summary>
+      <p>
+        Login with Atmosphere isn’t another account. It sits between{" "}
+        <bdi {...VERBATIM}>{knownAs(app)}</bdi>{" "}
+        and your host, so you can choose an account instead of typing your
+        handle in every app.
+      </p>
+      <ol>
+        <li>
+          <Here size={32} />
+          <p>
+            <strong>You choose an account here.</strong>{" "}
+            Your list is saved in this browser. We never see your password.
+          </p>
+        </li>
+        <li>
+          <span class="icon" aria-hidden="true">
+            <Home />
+          </span>
+          <p>
+            <strong>Your host checks it’s you.</strong>{" "}
+            Your account and password live there, at Bluesky for example. It
+            asks before it lets an app in.
+          </p>
+        </li>
+        <li>
+          <Picture kind="icon" name={app.name} src={app.logoUrl} size={32} />
+          <p>
+            <strong>
+              You’re back in <bdi {...VERBATIM}>{knownAs(app)}</bdi>.
+            </strong>{" "}
+            All we tell it is which account you chose.
+          </p>
+        </li>
+      </ol>
+      <a
+        class="out"
+        href={`${siteOrigin()}/#how-sign-in-works`}
+        target="_blank"
+        rel="noopener"
+      >
+        Watch How Login Works
+        <span class="sr">(opens a video in a new tab)</span>
+        <Outward />
+      </a>
+    </details>
   );
 }
 
@@ -252,7 +362,10 @@ function AccountName({ account }: { account: RememberedAccount }) {
 }
 
 function HandleForm(
-  { path, handle, notice, available }: PickerView,
+  { path, handle, notice, available, labelled = false }: PickerView & {
+    /** Nothing above it says what to type. */
+    labelled?: boolean;
+  },
 ) {
   if (!available) {
     return (
@@ -270,7 +383,7 @@ function HandleForm(
         <input type="hidden" name="continuation" value="login_selection" />
         <input type="hidden" name="choose" value="another" />
         <input type="hidden" name="capability" value="identity" />
-        <label for="handle">Handle</label>
+        <label for="handle" class={labelled ? undefined : "sr"}>Handle</label>
         <div class="field">
           <AtmosphereMark />
           <input
@@ -294,6 +407,10 @@ function HandleForm(
           />
         </div>
         {wrong && <p class="wrong" id="handle-wrong" role="alert">{wrong}</p>}
+        <button type="submit" class="main">
+          <span>Continue</span>
+          <span class="wait" aria-hidden="true" />
+        </button>
         {/* The script says which host, once it knows. */}
         <p
           class="hint"
@@ -301,15 +418,9 @@ function HandleForm(
           aria-live="polite"
           aria-atomic="true"
         >
-          <span>
-            You’ll log in at <b data-host>your host</b>.
-          </span>{" "}
-          <span>We never see your password.</span>
+          Next, log in at{" "}
+          <b data-host>your host</b>. We never see your password.
         </p>
-        <button type="submit" class="main">
-          <span data-busy-label>Continue</span>
-          <span class="wait" aria-hidden="true" />
-        </button>
       </form>
       <p class="after">
         New here? <a href={createAccountPath(path)}>Create an Account</a>
@@ -328,51 +439,24 @@ export function createAccountPath(path: string): string {
   })}`;
 }
 
-/** Each account's host is what lets apps in, so only it can put them out. It
- * opens beside this login, which would otherwise be lost. */
-function ConnectedApps({ account }: { account: RememberedAccount }) {
-  const host = savedHost(account.pdsUrl);
-  if (!host?.accountPage) return null;
-  return (
-    <a
-      class="apps"
-      href={host.accountPage}
-      target="_blank"
-      rel="noopener noreferrer"
-    >
-      Manage Connected Apps
-      <span class="sr">
-        {` for ${account.handle} at ${host.name}, in a new tab`}
-      </span>
-      <svg
-        viewBox="0 0 16 16"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="1.75"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        aria-hidden="true"
-      >
-        <path d="m5 11 6-6M6 5h5v5" />
-      </svg>
-    </a>
-  );
-}
-
-/** Taking accounts off this browser. */
-function SavedAccounts({ app, accounts, cancelHref, path }: PickerView) {
+/** Two places, kept apart: the list in this browser, which is all we have, and
+ * the hosts, which have everything else. */
+function SavedAccounts({ accounts, cancelHref, path }: PickerView) {
+  const hosts = hostsOf(accounts);
   return (
     <LoginPage
-      title="Manage Accounts"
+      title="Saved Accounts"
       cancelHref={cancelHref}
       picturesFrom="https://cdn.bsky.app"
     >
-      <AppHeader app={app} title="Manage Accounts">
+      <header class="head">
+        <h1>Saved Accounts</h1>
         <p class="to">
-          Removing an account only takes it off this browser. Apps keep their
-          access until you remove them at the account’s host.
+          They’re saved in this browser, ready for the next app that sends you
+          here. Removing one doesn’t delete the account or log you out of
+          anything.
         </p>
-      </AppHeader>
+      </header>
       <ul class="list">
         {accounts.map((account) => (
           <li key={account.did}>
@@ -388,11 +472,65 @@ function SavedAccounts({ app, accounts, cancelHref, path }: PickerView) {
                 Remove
               </button>
             </form>
-            <ConnectedApps account={account} />
           </li>
         ))}
       </ul>
+      {hosts.length > 0 && (
+        <section>
+          <h2>{hosts.length > 1 ? "At Your Hosts" : "At Your Host"}</h2>
+          <p class="to">
+            {hosts.length > 1
+              ? "Your hosts look after your passwords and the apps you’ve let in."
+              : "Your host looks after your password and the apps you’ve let in."}
+          </p>
+          <ul class="list">
+            {hosts.map((host) => <HostLink key={host.accountPage} {...host} />)}
+          </ul>
+        </section>
+      )}
       <a class="main" href={path}>Done</a>
     </LoginPage>
+  );
+}
+
+type OpenHost = SavedHost & { accountPage: string };
+
+/** Each host once, however many accounts are there. One we haven't checked has
+ * nowhere to send them. */
+function hostsOf(accounts: RememberedAccount[]): OpenHost[] {
+  const hosts = new Map<string, OpenHost>();
+  for (const { pdsUrl } of accounts) {
+    const host = savedHost(pdsUrl);
+    if (host?.accountPage) hosts.set(host.accountPage, host as OpenHost);
+  }
+  return [...hosts.values()];
+}
+
+/** Opens beside this login, which would otherwise be lost. */
+function HostLink({ name, picture, accountPage }: OpenHost) {
+  return (
+    <li>
+      <a
+        class="row"
+        href={accountPage}
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        <Picture
+          kind="logo"
+          name={name}
+          src={picture && asset(picture)}
+          size={40}
+        />
+        <span class="who">
+          <strong {...VERBATIM}>{name}</strong>
+          <span>
+            Manage at <b {...VERBATIM}>{new URL(accountPage).host}</b>
+            <i class="sr">(opens in a new tab)</i>
+          </span>
+        </span>
+        <Outward />
+      </a>
+    </li>
   );
 }

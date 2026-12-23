@@ -3,9 +3,8 @@
  * Server-renders one row per taken-down profile and mounts an island
  * so each can be restored inline without a full reload.
  */
+import SkyScreen from "../../components/SkyScreen.tsx";
 import { define } from "../../utils.ts";
-import Nav from "../../components/Nav.tsx";
-import Footer from "../../components/Footer.tsx";
 import AdminTakedownRow from "../../islands/AdminTakedownRow.tsx";
 import { getMessages } from "../../i18n/mod.ts";
 import type { Locale } from "../../i18n/mod.ts";
@@ -39,52 +38,41 @@ interface PageProps {
 function AdminTakedownsPage({ account, rows, locale }: PageProps) {
   const t = getMessages(locale).admin;
   return (
-    <div id="page-top">
-      <div class="content-layer">
-        <Nav account={account} />
-        <main id="main-content" class="page page-screen">
-          <div class="screen screen-wide">
-            <div class="screen-bar">
-              <a href="/admin" class="back">Admin</a>
-              <h1>{t.takedowns.headline}</h1>
+    <SkyScreen account={account} back={{ href: "/admin", text: "Admin" }} wide>
+      <div class="screen-body">
+        <h1>{t.takedowns.headline}</h1>
+        {rows.length === 0
+          ? (
+            <div class="list">
+              <p class="cell acct-empty">{t.takedowns.empty}</p>
             </div>
-            <div class="screen-body">
-              {rows.length === 0
-                ? (
-                  <div class="list">
-                    <p class="cell acct-empty">{t.takedowns.empty}</p>
-                  </div>
-                )
-                : (
-                  <div class="list">
-                    {rows.map((r) => (
-                      <AdminTakedownRow
-                        key={r.did}
-                        did={r.did}
-                        handle={r.handle}
-                        name={r.name}
-                        reason={r.takedownReason}
-                        by={r.takedownBy}
-                        at={r.takedownAt}
-                        copy={{
-                          reasonLabel: t.takedowns.reasonLabel,
-                          byLabel: t.takedowns.byLabel,
-                          atLabel: t.takedowns.atLabel,
-                          restore: t.takedowns.restore,
-                          confirmRestore: t.takedowns.confirmRestore,
-                          restored: t.takedowns.restored,
-                          error: t.errorPrefix,
-                        }}
-                      />
-                    ))}
-                  </div>
-                )}
-              <p class="list-note">{t.takedowns.subhead}</p>
+          )
+          : (
+            <div class="list">
+              {rows.map((r) => (
+                <AdminTakedownRow
+                  key={r.did}
+                  did={r.did}
+                  handle={r.handle}
+                  name={r.name}
+                  reason={r.takedownReason}
+                  by={r.takedownBy}
+                  at={r.takedownAt}
+                  copy={{
+                    reasonLabel: t.takedowns.reasonLabel,
+                    byLabel: t.takedowns.byLabel,
+                    atLabel: t.takedowns.atLabel,
+                    restore: t.takedowns.restore,
+                    confirmRestore: t.takedowns.confirmRestore,
+                    restored: t.takedowns.restored,
+                    error: t.errorPrefix,
+                  }}
+                />
+              ))}
             </div>
-          </div>
-        </main>
-        <Footer variant="compact" />
+          )}
+        <p class="list-note">{t.takedowns.subhead}</p>
       </div>
-    </div>
+    </SkyScreen>
   );
 }

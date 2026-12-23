@@ -4846,8 +4846,7 @@
   gap: 0 clamp(1.2rem, 2.6vw, 2.2rem);
   margin-bottom: clamp(1.6rem, 3.6vw, 3rem);
 }
-/* Credits take the whole row, so opening them has room. The switch and the way
-   back up sit at either end of the same line. */
+/* The switch and the buttons sit either side of the credits. */
 .footer-tools {
   display: grid;
   /* Equal sides keep the credits in the middle of the page. */
@@ -4862,7 +4861,7 @@
 .footer-tools .still-switch {
   justify-self: end;
 }
-.home-footer .back-to-top {
+.home-footer .footer-actions {
   justify-self: start;
   align-self: start;
   margin: 0;
@@ -5839,27 +5838,17 @@
   }
 }
 @media (max-width: 620px) {
-  .footer-tools {
-    grid-template-columns: repeat(2, auto);
-  }
-  .footer-tools .art-credits {
-    grid-row: 2;
-    grid-column: 1 / -1;
-  }
   .home-footer .footer-links {
     max-width: 21rem;
   }
 }
-/* Stack the controls when the pair can't fit or the pause switch is hidden. */
-@media (max-width: 359px), (prefers-reduced-motion: reduce) {
+/* Stack the controls when they can't fit or the pause switch is hidden. */
+@media (max-width: 760px), (prefers-reduced-motion: reduce) {
   .footer-tools {
     grid-template-columns: auto;
     row-gap: 0.5rem;
   }
-  .footer-tools .art-credits {
-    grid-row: auto;
-  }
-  .footer-tools :is(.still-switch, .back-to-top) {
+  .footer-tools :is(.still-switch, .footer-actions) {
     justify-self: center;
   }
 }

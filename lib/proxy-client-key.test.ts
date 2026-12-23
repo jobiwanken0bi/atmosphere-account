@@ -5,6 +5,7 @@ import {
   PROXY_CLIENT_KEY_HEADER,
   readProxyClientKey,
 } from "./proxy-client-key.ts";
+import { withEnv } from "./test-env.ts";
 
 function assertEquals(actual: unknown, expected: unknown): void {
   if (actual !== expected) {
@@ -63,6 +64,21 @@ Deno.test("proxy client keys reject forgery, wrong secrets, and expiry", async (
     }),
     null,
   );
+});
+
+Deno.test("proxy client keys from a server still on the old secret count", async () => {
+  await withEnv({ SESSION_SECRET: "old" }, async () => {
+    const request = new Request("https://appview.example/account", {
+      headers: {
+        [PROXY_CLIENT_KEY_HEADER]: await createProxyClientKey(new Headers()),
+      },
+    });
+    Deno.env.set("SESSION_SECRET", "new");
+    assertEquals(await readProxyClientKey(request), null);
+    await withEnv({ SESSION_SECRET_PREVIOUS: "old" }, async () => {
+      assertEquals((await readProxyClientKey(request))?.length, 43);
+    });
+  });
 });
 
 Deno.test("untrusted direct appview requests cannot vary identity with forwarded headers", async () => {

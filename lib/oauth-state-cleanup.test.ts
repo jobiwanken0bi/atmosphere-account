@@ -50,6 +50,29 @@ Deno.test("OAuth state cleanup bounds each batch and preserves current login sta
   }
 });
 
+Deno.test("a backlog is gone within seconds, one batch at a time, before the rest", async () => {
+  let left = 5_000;
+  const deletes: string[] = [];
+  const client = {
+    execute({ sql }: { sql: string }) {
+      const table = /DELETE FROM (\w+)/.exec(sql)![1];
+      deletes.push(table);
+      const rowsAffected = table === "oauth_state" ? Math.min(left, 1_000) : 0;
+      left -= rowsAffected;
+      return Promise.resolve({ rows: [], rowsAffected });
+    },
+  };
+  const cleanup = new OAuthStateCleanup();
+  // Two logins a second.
+  for (let at = 100_000; at < 110_000; at += 500) await cleanup.run(client, at);
+  assertEquals(left, 0);
+  assertEquals(deletes, [
+    ...Array(6).fill("oauth_state"),
+    "app_session",
+    "oauth_session",
+  ]);
+});
+
 Deno.test("concurrent login attempts share one OAuth cleanup interval", async () => {
   const cleanup = new OAuthStateCleanup();
   let calls = 0;

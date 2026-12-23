@@ -672,14 +672,25 @@ export async function loadStagingDirectory(
 
 /** Preview this build's directory copy even when the production index was
  * written by an earlier release. As in syncHostCatalog, protect operator
- * edits. Only presentation fields change, never URLs or signup evidence. */
+ * edits, but our old stand-in sentence was never theirs. Only presentation
+ * fields change, never URLs or signup evidence. */
 function stagingHostCopy(host: AccountHost): AccountHost {
-  if (host.verificationStatus !== "observed") return host;
   const entry = hostCatalogEntry(host.host);
   if (!entry) return host;
+  if (host.verificationStatus !== "observed") {
+    return entry.description && isPlaceholderHostDescription(host.description)
+      ? { ...host, description: entry.description }
+      : host;
+  }
   const published = !!host.serviceRecordUri;
+  // Another account means another picture, which production hasn't fetched yet.
+  const account = !published && entry.profileHandle &&
+      entry.profileHandle !== host.profileHandle
+    ? { profileHandle: entry.profileHandle, profileDid: null, avatarUrl: null }
+    : null;
   return {
     ...host,
+    ...account,
     displayName: published && host.displayName && host.displayName !== host.host
       ? host.displayName
       : entry.name ?? host.displayName,
@@ -690,6 +701,45 @@ function stagingHostCopy(host: AccountHost): AccountHost {
       ? host.dataLocation
       : entry.dataLocation ?? host.dataLocation,
   };
+}
+
+/** Who runs a host, going by its public listing alone: the account its host
+ * record was published from, which has to be the one that claimed it. */
+export function publishedHostClaim(host: AccountHost): AccountHostClaim | null {
+  if (host.verificationStatus === "observed") return null;
+  const publisher = host.serviceRecordUri?.match(/^at:\/\/([^/]+)\//)?.[1];
+  if (!publisher || publisher !== host.claimDid || !host.claimHandle) {
+    return null;
+  }
+  const claimedAt = host.operatorListingOptedAt ?? host.updatedAt;
+  return {
+    host: host.host,
+    claimantDid: publisher,
+    claimantHandle: host.claimHandle,
+    method: "oauth_atproto_account",
+    claimedAt,
+    verifiedAt: claimedAt,
+    updatedAt: host.updatedAt,
+  };
+}
+
+/** A host staging copied from production, and who runs it there. Claims stay in
+ * production's database, so staging would otherwise say nobody does. Only for
+ * showing: changing a host still takes a claim in this site's own database. */
+export async function stagingHostDetail(
+  hostId: string,
+): Promise<PublicHostDetail | null> {
+  if (!stagingDirectory) return null;
+  const hosts = await stagingDirectory.get("hosts", loadStagingDirectory);
+  const host = hosts.find((row) => row.host === hostId.toLowerCase());
+  return host ? { host, claim: publishedHostClaim(host) } : null;
+}
+
+/** The hosts an account runs in production, for staging's Manage page. */
+export async function stagingManagedHosts(did: string): Promise<AccountHost[]> {
+  if (!stagingDirectory) return [];
+  const hosts = await stagingDirectory.get("hosts", loadStagingDirectory);
+  return hosts.filter((host) => publishedHostClaim(host)?.claimantDid === did);
 }
 
 type SignupStatus = "open" | "invite_required";
@@ -822,12 +872,12 @@ export async function getPublicHostDetail(
   loadHost: (hostId: string) => Promise<AccountHost | null> = getAccountHost,
 ): Promise<PublicHostDetail> {
   if (stagingDirectory) {
-    const hosts = await stagingDirectory.get("hosts", loadStagingDirectory);
-    const host = hosts.find((row) => row.host === hostId.toLowerCase());
-    return {
-      host: host && isAccountHostPubliclyListable(host) ? host : null,
-      claim: null,
-    };
+    const copy = await stagingHostDetail(hostId);
+    if (!copy?.host || !isAccountHostPubliclyListable(copy.host)) {
+      return { host: null, claim: null };
+    }
+    const own = await getAccountHostClaim(copy.host.host).catch(() => null);
+    return { host: copy.host, claim: own ?? copy.claim };
   }
   // A failed primary lookup is not the same as a missing host. Propagate the
   // failure so stale data remains usable and a cold request returns 503 rather

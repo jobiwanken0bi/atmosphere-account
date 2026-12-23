@@ -14,7 +14,10 @@ Deno.test("host detail puts the operator action before Technical Details", async
 
   assert(operatorAction >= 0);
   assert(technical > operatorAction);
-  assertStringIncludes(source, 'id="main-content"');
+  assertStringIncludes(source, "<SkyScreen");
+  // Whoever runs it can get to work from the top of the page too.
+  assert(source.indexOf('aria-label="Manage This Host"') >= 0);
+  assert(source.indexOf('aria-label="Manage This Host"') < operatorAction);
   assertStringIncludes(source, 'title="Login"');
   // Anyone can look up a host. Logging in comes after.
   assertStringIncludes(directorySource, '<a href="/hosts/claim"');
@@ -119,7 +122,9 @@ Deno.test("host management labels every control and keeps its sections in order"
 
   for (
     const fragment of [
-      'id="main-content"',
+      "<SkyScreen",
+      // A copy from production can be read, never changed.
+      '<fieldset class="manage-copy" disabled>',
       // Every typed answer has a label, and its error belongs to it.
       "<label for={id}>{label}</label>",
       'aria-invalid={error ? "true" : undefined}',
@@ -193,7 +198,7 @@ Deno.test("host claim puts the current state before relay details", async () => 
   assertStringIncludes(source, "Someone already manages this host.");
   assertStringIncludes(source, "Manage Host");
   // Going back leaves one step at a time.
-  assertStringIncludes(source, 'class="back">{host ? "Back" : "Hosts"}</a>');
+  assertStringIncludes(source, 'text: host ? "Back" : "Hosts"');
   assertStringIncludes(source, 'state === "dns" || state === "email-sent"');
   assertStringIncludes(source, 'ariaLabel="Copy DNS record name"');
   assertStringIncludes(source, 'ariaLabel="Copy DNS record value"');

@@ -106,6 +106,11 @@ export const OAUTH_PRIVATE_JWK = safeGet("OAUTH_PRIVATE_JWK");
 export const OAUTH_PUBLIC_JWK = safeGet("OAUTH_PUBLIC_JWK");
 export const OAUTH_KID = safeGet("OAUTH_KID");
 
+/** The key hosts knew us by before. A login made with it can't change keys, so
+ * this one stays until those logins are over. */
+export const OAUTH_PREVIOUS_PRIVATE_JWK = safeGet("OAUTH_PREVIOUS_PRIVATE_JWK");
+export const OAUTH_PREVIOUS_KID = safeGet("OAUTH_PREVIOUS_KID");
+
 /**
  * The key that signs login links for apps. Hosts never see it, and the key
  * hosts know us by never signs a login link, so losing one doesn't lose both.
@@ -191,6 +196,23 @@ export function isCanonicalSiteOriginForTest(value: string): boolean {
 
 export function sessionSecret(): string {
   return hostedSecret("SESSION_SECRET", "dev-only-not-secret");
+}
+
+/** Every secret we accept. The first one signs, the rest are only for reading
+ * what's already out there, so changing it doesn't log everyone out. */
+export function sessionSecrets(): string[] {
+  const others = (safeGet("SESSION_SECRET_PREVIOUS") ?? "")
+    .split(",")
+    .map((secret) => secret.trim())
+    .filter((secret) => secret.length > 0)
+    .map((secret) =>
+      validateSecretStrength(
+        "SESSION_SECRET_PREVIOUS",
+        secret,
+        IS_HOSTED_RUNTIME || EXPLICIT_PRODUCTION,
+      )
+    );
+  return [sessionSecret(), ...others];
 }
 
 /** Stable HMAC key for durable host contact-email evidence. Keep this

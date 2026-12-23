@@ -1,5 +1,10 @@
 import { hmacSign, hmacVerify } from "./jose.ts";
-import { BEHIND_RAILWAY_EDGE, reportIpSecret, sessionSecret } from "./env.ts";
+import {
+  BEHIND_RAILWAY_EDGE,
+  reportIpSecret,
+  sessionSecret,
+  sessionSecrets,
+} from "./env.ts";
 import {
   configuredHttpsOriginForHttpRequest,
   isTrustedAtmosphereOrigin,
@@ -61,7 +66,7 @@ export async function readProxyClientKey(
 
   const payload = `${version}.${issuedAt}.${opaqueKey}`;
   const valid = await hmacVerify(
-    options.signingSecret ?? sessionSecret(),
+    options.signingSecret ?? sessionSecrets(),
     payload,
     signature,
   ).catch(() => false);

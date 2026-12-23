@@ -652,7 +652,7 @@ const en = {
         <span style={{ opacity: 0.9 }}>— Buckminster Fuller</span>
       </>
     ),
-    backToTop: "Back to top",
+    backToTop: "Back to Top",
   },
 
   appShowcase: {

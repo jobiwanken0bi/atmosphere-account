@@ -1,13 +1,15 @@
 import type { ComponentChildren } from "preact";
 import { define } from "../../../utils.ts";
+import SkyScreen from "../../../components/SkyScreen.tsx";
 import { breakAtDots } from "../../../components/break-at-dots.tsx";
-import Nav from "../../../components/Nav.tsx";
-import Footer from "../../../components/Footer.tsx";
 import Switch from "../../../components/Switch.tsx";
 import HostMark from "../../../components/hosts/HostMark.tsx";
 import CopyTextButton from "../../../islands/CopyTextButton.tsx";
 import { buildAccountMenuProps } from "../../../lib/account-menu-props.ts";
-import { proxyAppviewPageResponse } from "../../../lib/appview-client.ts";
+import {
+  proxyAppviewPageResponse,
+  stagingManagedHosts,
+} from "../../../lib/appview-client.ts";
 import {
   type AccountHost,
   type AccountHostClaim,
@@ -173,6 +175,19 @@ export const handler = define.handlers({
     if (limited) return limited;
 
     const hostId = decodeURIComponent(ctx.params.host).toLowerCase();
+    // On staging, a host you already run in production has nothing to claim.
+    const copied = ctx.state.user
+      ? await stagingManagedHosts(ctx.state.user.did).catch(() => [])
+      : [];
+    if (copied.some((row) => row.host === hostId)) {
+      return new Response(null, {
+        status: 303,
+        headers: {
+          location: `/hosts/${encodeURIComponent(hostId)}/manage`,
+          "cache-control": "no-store",
+        },
+      });
+    }
     const host = await getAccountHost(hostId).catch(() => null);
     if (!host) {
       return ctx.render(
@@ -1214,65 +1229,57 @@ function HostClaimPage(props: ClaimPageProps) {
     ? "/hosts/claim"
     : `/hosts/${encodeURIComponent(host.host)}`;
   return (
-    <div id="page-top">
-      <div class="content-layer">
-        <Nav account={account} active="hosts" />
-        <main class="page page-screen" id="main-content">
-          <article class="screen claim">
-            <div class="screen-bar">
-              <a href={backHref} class="back">{host ? "Back" : "Hosts"}</a>
-              <span class="screen-title">{claimScreenTitle(props)}</span>
+    <SkyScreen
+      account={account}
+      active="hosts"
+      back={{ href: backHref, text: host ? "Back" : "Hosts" }}
+      class="claim"
+    >
+      {host
+        ? (
+          <div class="screen-body">
+            <h1>{claimScreenTitle(props)}</h1>
+            {error && <p class="notice notice-bad" role="alert">{error}</p>}
+            <header class="product">
+              <HostMark host={host} size="4.6rem" />
+              <div>
+                <h2>{host.displayName}</h2>
+                {host.displayName !== host.host && (
+                  <p class="product-domain">{breakAtDots(host.host)}</p>
+                )}
+              </div>
+            </header>
+            <p
+              class="claim-lead"
+              role={state === "email-sent" ? "status" : undefined}
+            >
+              {hostClaimIntroCopy({
+                state,
+                transferring: !!transferContext,
+                repairing: props.repairingClaim,
+                claimProofMethod: props.claimProofMethod,
+                emailClaimDnsPurpose: props.emailClaimDnsPurpose,
+                recoveryIsYours: props.recovery?.viewerIsRequester,
+                ownerUnknown: !props.authority?.did,
+                host: host.host,
+              })}
+            </p>
+            <ClaimBody {...props} host={host} />
+            <ClaimTechnicalDetails host={host} />
+          </div>
+        )
+        : (
+          <div class="screen-body">
+            <div class="screen-hero">
+              <h1>We don’t know this host.</h1>
+              <p>Check the address, or look it up.</p>
             </div>
-            {host
-              ? (
-                <div class="screen-body">
-                  {error && (
-                    <p class="notice notice-bad" role="alert">{error}</p>
-                  )}
-                  <header class="product">
-                    <HostMark host={host} size="4.6rem" />
-                    <div>
-                      <h1>{host.displayName}</h1>
-                      {host.displayName !== host.host && (
-                        <p class="product-domain">{breakAtDots(host.host)}</p>
-                      )}
-                    </div>
-                  </header>
-                  <p
-                    class="claim-lead"
-                    role={state === "email-sent" ? "status" : undefined}
-                  >
-                    {hostClaimIntroCopy({
-                      state,
-                      transferring: !!transferContext,
-                      repairing: props.repairingClaim,
-                      claimProofMethod: props.claimProofMethod,
-                      emailClaimDnsPurpose: props.emailClaimDnsPurpose,
-                      recoveryIsYours: props.recovery?.viewerIsRequester,
-                      ownerUnknown: !props.authority?.did,
-                      host: host.host,
-                    })}
-                  </p>
-                  <ClaimBody {...props} host={host} />
-                  <ClaimTechnicalDetails host={host} />
-                </div>
-              )
-              : (
-                <div class="screen-body">
-                  <div class="screen-hero">
-                    <h1>We don’t know this host.</h1>
-                    <p>Check the address, or look it up.</p>
-                  </div>
-                  <a class="gel gel-block" href="/hosts/claim">
-                    Find Your Host
-                  </a>
-                </div>
-              )}
-          </article>
-        </main>
-        <Footer variant="compact" />
-      </div>
-    </div>
+            <a class="gel gel-block" href="/hosts/claim">
+              Find Your Host
+            </a>
+          </div>
+        )}
+    </SkyScreen>
   );
 }
 
@@ -1436,7 +1443,7 @@ function ClaimBody(
             </form>
           ))}
         <ClaimAccount
-          title="Logged in As"
+          title="Logged In As"
           handle={activeHandle}
           href={switchHref(dnsToken)}
         />
@@ -1498,7 +1505,7 @@ function ClaimBody(
       <>
         <dl class="list claim-facts">
           <ClaimFact label="Managed By" value={`@${claim?.claimantHandle}`} />
-          <ClaimFact label="Logged in As" value={`@${activeHandle}`} />
+          <ClaimFact label="Logged In As" value={`@${activeHandle}`} />
         </dl>
         <a class="gel gel-block" href={switchHref()}>Use Another Account</a>
         <p class="list-note">
@@ -1678,7 +1685,7 @@ function ClaimBody(
       <>
         <dl class="list claim-facts">
           <ClaimFact label="Belongs To" value={`@${authority.handle}`} />
-          <ClaimFact label="Logged in As" value={`@${activeHandle}`} />
+          <ClaimFact label="Logged In As" value={`@${activeHandle}`} />
         </dl>
         <p class="list-note">
           If those are the same account, its ownership record needs a repair

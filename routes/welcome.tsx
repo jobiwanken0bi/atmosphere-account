@@ -1,7 +1,5 @@
 import { define } from "../utils.ts";
-import Nav from "../components/Nav.tsx";
-import Sky from "../components/Sky.tsx";
-import Footer from "../components/Footer.tsx";
+import SkyScreen from "../components/SkyScreen.tsx";
 import AtmosphereHandle from "../components/AtmosphereHandle.tsx";
 import { buildAccountMenuProps } from "../lib/account-menu-props.ts";
 import { getHostDetailFromAppview } from "../lib/appview-client.ts";
@@ -28,25 +26,13 @@ export const handler = define.handlers({
       ? (await getHostDetailFromAppview(lives).catch(() => null))?.host ?? null
       : null;
     return ctx.render(
-      <div id="page-top">
-        <div class="content-layer">
-          <Nav account={buildAccountMenuProps(ctx.state)} sky />
-          <main id="main-content" class="page page-screen page-wallpaper">
-            <Sky />
-            <div class="screen">
-              <div class="screen-bar">
-                <h1>You’re All Set</h1>
-              </div>
-              <Welcome
-                handle={newest.handle}
-                hostName={host?.displayName ?? (lives || null)}
-                settingsUrl={hostAccountSettingsUrl(host)}
-              />
-            </div>
-          </main>
-          <Footer variant="compact" />
-        </div>
-      </div>,
+      <SkyScreen account={buildAccountMenuProps(ctx.state)}>
+        <Welcome
+          handle={newest.handle}
+          hostName={host?.displayName ?? (lives || null)}
+          settingsUrl={hostAccountSettingsUrl(host)}
+        />
+      </SkyScreen>,
       { headers: { "cache-control": "no-store" } },
     );
   },
@@ -61,6 +47,7 @@ export function Welcome(
 ) {
   return (
     <div class="screen-body welcome">
+      <h1>You’re All Set</h1>
       <p class="welcome-handle">
         <AtmosphereHandle handle={handle} wraps />
       </p>

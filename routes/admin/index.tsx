@@ -2,9 +2,8 @@
  * Admin overview page. Aggregates moderation/curation queues so the
  * homepage shows what needs attention without per-section visits.
  */
+import SkyScreen from "../../components/SkyScreen.tsx";
 import { define } from "../../utils.ts";
-import Nav from "../../components/Nav.tsx";
-import Footer from "../../components/Footer.tsx";
 import { getMessages } from "../../i18n/mod.ts";
 import type { Locale } from "../../i18n/mod.ts";
 import {
@@ -52,44 +51,33 @@ function AdminHome(
 ) {
   const t = getMessages(locale).admin;
   return (
-    <div id="page-top">
-      <div class="content-layer">
-        <Nav account={account} />
-        <main id="main-content" class="page page-screen">
-          <div class="screen">
-            <div class="screen-bar">
-              <a href="/account" class="back">Manage</a>
-              <h1>{t.overview.headline}</h1>
-            </div>
-            <div class="screen-body">
-              <div class="list">
-                <AdminLink
-                  href="/admin/icon-access"
-                  title={t.overview.iconAccessTitle}
-                  body={t.overview.iconAccessBody}
-                  waiting={iconAccessRequests}
-                />
-                <AdminLink
-                  href="/admin/login-apps"
-                  title="Login app reviews"
-                  body="Check who is behind an app before it’s marked Trusted."
-                  waiting={loginAppReviews}
-                />
-                <a class="cell cell-go" href="/admin/takedowns">
-                  <span class="cell-main">
-                    {t.overview.takedownsTitle}
-                    <small>{t.overview.takedownsBody}</small>
-                  </span>
-                  <span class="cell-value">{takenDown}</span>
-                </a>
-              </div>
-              <p class="list-note">{t.overview.subhead}</p>
-            </div>
-          </div>
-        </main>
-        <Footer variant="compact" />
+    <SkyScreen account={account} back={{ href: "/account", text: "Manage" }}>
+      <div class="screen-body">
+        <h1>{t.overview.headline}</h1>
+        <div class="list">
+          <AdminLink
+            href="/admin/icon-access"
+            title={t.overview.iconAccessTitle}
+            body={t.overview.iconAccessBody}
+            waiting={iconAccessRequests}
+          />
+          <AdminLink
+            href="/admin/login-apps"
+            title="Login app reviews"
+            body="Check who is behind an app before it’s marked Trusted."
+            waiting={loginAppReviews}
+          />
+          <a class="cell cell-go" href="/admin/takedowns">
+            <span class="cell-main">
+              {t.overview.takedownsTitle}
+              <small>{t.overview.takedownsBody}</small>
+            </span>
+            <span class="cell-value">{takenDown}</span>
+          </a>
+        </div>
+        <p class="list-note">{t.overview.subhead}</p>
       </div>
-    </div>
+    </SkyScreen>
   );
 }
 

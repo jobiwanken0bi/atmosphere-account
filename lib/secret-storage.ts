@@ -6,7 +6,7 @@
  * Rows are JSON, like the plain ones they replace. An older version of the
  * site then sees a login it can't use and asks people to log in again.
  */
-import { sessionSecret } from "./env.ts";
+import { sessionSecrets } from "./env.ts";
 import { b64uDecode, b64uEncode } from "./jose.ts";
 
 const VERSION = "v1";
@@ -24,20 +24,29 @@ let keyringSource: string | null = null;
 let keyring: Promise<StorageKey[]> | null = null;
 
 /** `OAUTH_STORAGE_KEYS` lists 32-byte keys. The first one writes, the rest
- * still read. Without it, one key is derived from the session secret. */
+ * still read. A key made from each session secret comes last, so it writes when
+ * there's no list, and what it wrote still opens once there is one. */
 function storageKeyring(): Promise<StorageKey[]> {
-  const source = Deno.env.get("OAUTH_STORAGE_KEYS")?.trim() ?? "";
+  const listed = Deno.env.get("OAUTH_STORAGE_KEYS")?.trim() ?? "";
+  const secrets = sessionSecrets();
+  const source = [listed, ...secrets].join("\n");
   if (!keyring || keyringSource !== source) {
     keyringSource = source;
-    keyring = loadKeyring(source);
+    keyring = loadKeyring(listed, secrets);
   }
   return keyring;
 }
 
-async function loadKeyring(source: string): Promise<StorageKey[]> {
-  const keys = source
-    ? source.split(",").map((entry) => decodeKey(entry.trim()))
-    : [await keyFromSessionSecret()];
+async function loadKeyring(
+  listed: string,
+  secrets: string[],
+): Promise<StorageKey[]> {
+  const keys = [
+    ...(listed
+      ? listed.split(",").map((entry) => decodeKey(entry.trim()))
+      : []),
+    ...await Promise.all(secrets.map(keyFromSessionSecret)),
+  ];
   return await Promise.all(keys.map(async (raw) => ({
     id: b64uEncode((await crypto.subtle.digest("SHA-256", raw)).slice(0, 12)),
     key: await crypto.subtle.importKey("raw", raw, "AES-GCM", false, [
@@ -60,10 +69,12 @@ function decodeKey(encoded: string): Uint8Array<ArrayBuffer> {
   return new Uint8Array(bytes);
 }
 
-async function keyFromSessionSecret(): Promise<Uint8Array<ArrayBuffer>> {
+async function keyFromSessionSecret(
+  secret: string,
+): Promise<Uint8Array<ArrayBuffer>> {
   const material = await crypto.subtle.importKey(
     "raw",
-    encoder.encode(sessionSecret()),
+    encoder.encode(secret),
     "HKDF",
     false,
     ["deriveBits"],

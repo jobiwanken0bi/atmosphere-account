@@ -9,7 +9,7 @@ export default function SignInFilm() {
   const cover = asset("/assets/sign-in-cover.webp");
 
   return (
-    <div class="signin-film">
+    <div class="signin-film" id="how-sign-in-works">
       <link rel="stylesheet" href={asset("/assets/sign-in-film.css")} />
       <a
         class="film-preview"

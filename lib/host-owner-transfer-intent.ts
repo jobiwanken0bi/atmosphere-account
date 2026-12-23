@@ -3,7 +3,7 @@ import {
   getAccountHostClaim,
   verifiedAccountHostClaimOwnerDid,
 } from "./account-hosts.ts";
-import { sessionSecret } from "./env.ts";
+import { sessionSecret, sessionSecrets } from "./env.ts";
 import { isDid } from "./identity.ts";
 import {
   b64uDecode,
@@ -156,7 +156,7 @@ export async function readHostOwnerTransferIntent(
   }
 
   const signatureIsValid = await hmacVerify(
-    options.signingSecret ?? sessionSecret(),
+    options.signingSecret ?? sessionSecrets(),
     signingInput(`${version}.${payload}`),
     signature,
   ).catch(() => false);

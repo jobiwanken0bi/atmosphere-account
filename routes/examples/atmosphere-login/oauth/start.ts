@@ -6,6 +6,7 @@ import {
   isExampleOAuthConfigured,
   startExampleAtprotoOAuth,
 } from "../../../../lib/example-atproto-oauth.ts";
+import { withinLoginLimits } from "../../../../lib/login-limits.ts";
 import { singleSearchValue } from "../../../../lib/oauth-request-input.ts";
 import { buildOAuthFlowBindingCookie } from "../../../../lib/oauth-flow-binding.ts";
 
@@ -60,6 +61,17 @@ export const handler = define.handlers({
         "Example OAuth is not configured on this deployment.",
         { status: 503 },
       );
+    }
+    // The same limits as our own login, and counted together with it.
+    const allowed = await withinLoginLimits(ctx.req, loginHint);
+    if (!allowed.ok) {
+      return new Response("Too many attempts. Wait a minute, then try again.", {
+        status: 429,
+        headers: {
+          "cache-control": "no-store",
+          "retry-after": String(allowed.retryAfter),
+        },
+      });
     }
     try {
       const { redirectUrl, state, browserBinding } =

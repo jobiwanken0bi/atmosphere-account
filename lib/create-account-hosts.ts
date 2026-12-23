@@ -27,6 +27,7 @@ import { hostCatalogEntry, type HostKind } from "./host-catalog.ts";
 import { hostSummary } from "./host-friendly.ts";
 import { hostPictures } from "./host-pictures.ts";
 import { accountHostSearchText, searchHosts } from "./host-search.ts";
+import { shortMemory } from "./short-memory.ts";
 
 export const HOST_CAPABILITY_OAUTH_ACCOUNT_CREATION =
   "account.atmosphere.host.defs#capabilityOAuthAccountCreation";
@@ -81,19 +82,22 @@ export async function listCreateAccountHostOptions(
   if (signupStatuses.length === 0) return [];
 
   const query = options.query?.trim() ?? "";
-  const [result, preferred] = await Promise.all([
-    loadDirectoryCandidates(query),
+  const [listed, preferred] = await Promise.all([
+    signupDirectory(""),
     options.app
       ? resolveVerifiedPreferredAccountHost(options.app).catch(() => null)
       : Promise.resolve(null),
   ]);
 
   const { hosts: source } = searchHosts(
-    preferred ? [preferred, ...result] : result,
+    preferred ? [preferred, ...listed.hosts] : listed.hosts,
     query,
     accountHostSearchText,
   );
-  const direct = await directSignupStatuses(source);
+  // An app can prefer a host that isn't in the directory.
+  const direct = preferred
+    ? new Map([...listed.direct, ...await directSignupStatuses([preferred])])
+    : listed.direct;
   const seen = new Set<string>();
   const choices = source.flatMap((host) => {
     const signupStatus = direct.get(host.host);
@@ -180,14 +184,18 @@ export function sortCreateAccountHostOptions(
   );
 }
 
+/** The same for everyone, so one visit a minute reads it for all of them. */
+const signupDirectory = shortMemory(async () => {
+  const hosts = await loadDirectoryCandidates();
+  return { hosts, direct: await directSignupStatuses(hosts) };
+}, 60_000);
+
 export async function loadDirectoryCandidates(
-  query: string,
   load = listHostsFromAppview,
 ): Promise<AccountHost[]> {
   const hosts: AccountHost[] = [];
   for (let page = 1; page <= Math.ceil(1000 / 72); page++) {
     const result = await load({
-      query,
       sort: "recommended",
       page,
       pageSize: 72,

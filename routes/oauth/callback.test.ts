@@ -1,4 +1,7 @@
-import { assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
+import {
+  assert,
+  assertEquals,
+} from "https://deno.land/std@0.224.0/assert/mod.ts";
 import type { CallbackResult } from "../../lib/oauth.ts";
 import { readRememberedAccountsFromHeader } from "../../lib/remembered-accounts.ts";
 import { WELCOME_PATH } from "../../lib/welcome.ts";
@@ -145,6 +148,8 @@ Deno.test("choosing an account for an app leaves nothing but a saved account", a
   assertEquals(end.location, "/login/select?selection=opaque-code");
   assertEquals(end.saved.map(({ handle }) => handle), ["maya.example"]);
   assertEquals(end.saved[0].avatarCid, `bafkrei${"a".repeat(52)}`);
+  // It was just looked up, so choosing it again today doesn't need to.
+  assert(Date.now() / 1000 - end.saved[0].checkedAt! < 60);
   assertEquals(end.loggedIn, false);
   assertEquals(end.did, ["read profile", "note host", "pass choice on"]);
 });

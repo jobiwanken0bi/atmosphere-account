@@ -22,6 +22,7 @@ import {
   isPlaceholderHostDescription,
 } from "../lib/host-friendly.ts";
 import { hostDetailHref } from "../lib/host-directory-navigation.ts";
+import { checkProxyAwareRateLimit } from "../lib/rate-limit.ts";
 import { warmPdsServerDescriptions } from "../lib/pds-server-description.ts";
 import { getMessages } from "../i18n/mod.ts";
 import Sky from "../components/Sky.tsx";
@@ -33,6 +34,21 @@ const PAGE_SIZE = 24;
 const BATCH_SIZE = PAGE_SIZE * 8;
 
 export default define.page(async function HostsPage(ctx) {
+  // Every search asks the database, which logins need too.
+  const limited = await checkProxyAwareRateLimit(ctx.req, {
+    scope: "host-directory",
+    capacity: 120,
+  });
+  if (!limited.ok) {
+    return new Response("Too many requests. Wait a minute, then try again.", {
+      status: 429,
+      headers: {
+        "content-type": "text/plain; charset=utf-8",
+        "cache-control": "no-store",
+        "retry-after": String(limited.retryAfter),
+      },
+    });
+  }
   const copy = getMessages(ctx.state.locale).hostsDirectory;
   ctx.state.pageMeta = {
     title: copy.metaTitle,

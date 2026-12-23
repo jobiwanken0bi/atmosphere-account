@@ -1,5 +1,8 @@
-import { assertEquals, assertThrows } from "jsr:@std/assert@1";
-import { validateReadinessPayload } from "./smoke-readiness.ts";
+import { assertEquals, assertRejects, assertThrows } from "jsr:@std/assert@1";
+import {
+  checkLoginAddress,
+  validateReadinessPayload,
+} from "./smoke-readiness.ts";
 
 const DIGEST = `web-source-v1:sha256:${"ab".repeat(32)}`;
 const OTHER_DIGEST = `web-source-v1:sha256:${"cd".repeat(32)}`;
@@ -261,4 +264,20 @@ Deno.test("direct Railway readiness verifies the same release and dependency fre
     Error,
     "PDS inventory must be present and fresh",
   );
+});
+
+Deno.test("the login address is checked by itself", async () => {
+  let status = 200;
+  const server = Deno.serve(
+    { port: 0, hostname: "127.0.0.1", onListen() {} },
+    () => new Response(null, { status }),
+  );
+  const origin = `http://127.0.0.1:${server.addr.port}`;
+  try {
+    await checkLoginAddress(origin);
+    status = 502;
+    await assertRejects(() => checkLoginAddress(origin), Error, "HTTP 502");
+  } finally {
+    await server.shutdown();
+  }
 });

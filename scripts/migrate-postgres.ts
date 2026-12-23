@@ -1,8 +1,16 @@
 import { loadDotEnvIfPresent } from "../lib/cli-env.ts";
+import { sha256B64u } from "../lib/jose.ts";
+import type { DbExecuteClient } from "../lib/neon.ts";
 import { withPostgresSchemaMigrationLock } from "../lib/postgres-migration.ts";
-import { createPostgresExecuteClient } from "../lib/postgres.ts";
+import {
+  createPostgresExecuteClient,
+  NO_TIME_LIMITS,
+} from "../lib/postgres.ts";
 
 const DEFAULT_SCHEMA_PATH = "sql/neon/001_initial.sql";
+const MAX_ATTEMPTS = 5;
+/** Long enough for everyone who waited behind us to catch up. */
+const RETRY_PAUSE_MS = 5_000;
 
 function usage(exitCode = 2): never {
   const write = exitCode === 0 ? console.log : console.error;
@@ -125,15 +133,54 @@ function splitSqlStatements(sql: string): string[] {
   return statements;
 }
 
+/** Whether this exact file was the last one applied. */
+async function isUpToDate(db: DbExecuteClient, id: string): Promise<boolean> {
+  const table = await db.execute(
+    "SELECT to_regclass('schema_migration') AS name",
+  );
+  if (table.rows[0].name === null) return false;
+  const latest = await db.execute(
+    `SELECT id FROM schema_migration WHERE id LIKE 'schema:%'
+      ORDER BY applied_at DESC LIMIT 1`,
+  );
+  return latest.rows[0]?.id === id;
+}
+
+async function applySchema(db: DbExecuteClient, sql: string): Promise<void> {
+  for (let attempt = 1;; attempt++) {
+    try {
+      await db.execute(sql);
+      return;
+    } catch (error) {
+      // Postgres's codes for giving up on a lock, and for a deadlock.
+      const { code } = error as { code?: string };
+      const locked = code === "55P03" || code === "40P01";
+      if (!locked || attempt === MAX_ATTEMPTS) throw error;
+      console.warn(
+        `[db:migrate:postgres] a table is in use, trying again (${attempt}/${MAX_ATTEMPTS})`,
+      );
+      await new Promise((resolve) => setTimeout(resolve, RETRY_PAUSE_MS));
+    }
+  }
+}
+
 export async function migratePostgresSchema(
   schemaPath = DEFAULT_SCHEMA_PATH,
 ): Promise<{ statements: number; elapsedMs: number }> {
   await loadDotEnvIfPresent();
 
   const started = performance.now();
-  const db = createPostgresExecuteClient();
+  const db = createPostgresExecuteClient(undefined, NO_TIME_LIMITS);
   try {
     let schema = await Deno.readTextFile(schemaPath);
+    const id = `schema:${await sha256B64u(schema)}`;
+    if (await isUpToDate(db, id)) {
+      const elapsedMs = Math.round(performance.now() - started);
+      console.log(
+        `[db:migrate:postgres] ${schemaPath} is already applied (${elapsedMs}ms)`,
+      );
+      return { statements: 0, elapsedMs };
+    }
     if (/^CREATE EXTENSION IF NOT EXISTS pg_trgm;$/m.test(schema)) {
       const extension = await db.execute({
         sql:
@@ -153,7 +200,12 @@ export async function migratePostgresSchema(
     const migrationSql = withPostgresSchemaMigrationLock(schema);
     const statements = splitSqlStatements(schema)
       .filter((stmt) => !/^(BEGIN|COMMIT|ROLLBACK)$/i.test(stmt.trim()));
-    await db.execute(migrationSql);
+    await applySchema(db, migrationSql);
+    await db.execute({
+      sql: `INSERT INTO schema_migration (id, applied_at) VALUES (?, ?)
+        ON CONFLICT (id) DO UPDATE SET applied_at = excluded.applied_at`,
+      args: [id, Date.now()],
+    });
 
     const elapsedMs = Math.round(performance.now() - started);
     console.log(

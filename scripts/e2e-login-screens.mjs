@@ -4,7 +4,12 @@ import assert from "node:assert/strict";
 
 const did = "did:plc:aaaaaaaaaaaaaaaaaaaaaaaa";
 const suggestions = [
-  { did, handle: "preview-picker.test", displayName: "Preview account" },
+  {
+    did,
+    handle: "preview-picker.test",
+    displayName: "Preview account",
+    avatarUrl: "https://cdn.bsky.app/img/avatar/plain/did:plc:a/one",
+  },
   { did: "did:plc:bbb", handle: "preview-other.test", displayName: null },
 ];
 
@@ -14,7 +19,7 @@ export async function smokeLoginScreens(browser, page, origins) {
   page.on("pageerror", (error) => errors.push(String(error)));
   const picker = page.url();
   await smokeWeight(page);
-  await smokeSavedAccounts(page);
+  await smokeSavedAccounts(browser, page);
   await smokeHandle(page, picker);
   await smokeProblems(page, picker);
   await smokeOldLinks(page, picker);
@@ -65,7 +70,48 @@ async function assertFits(page, label) {
   }
 }
 
-async function smokeSavedAccounts(page) {
+/** The top is centered if it shows the journey. Everything else to read starts
+ * from one line, the mark in the bar included. */
+async function assertLinedUp(page, label) {
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    const edges = await page.evaluate(() =>
+      [...document.querySelectorAll(
+        ".bar svg, .head:not(.journey) > *, h2, section > .to, .list, .field, .ask > .main, .hint, .after, .fine, .body > .main",
+      )]
+        .filter((node) => node.checkVisibility() && !node.closest(".entry"))
+        .map((node) => [
+          node.className?.baseVal ?? (node.className || node.localName),
+          Math.round(node.getBoundingClientRect().left),
+        ])
+    );
+    const middle = await page.evaluate(() => {
+      const center = (node) => {
+        const { left, width } = node.getBoundingClientRect();
+        return left + width / 2;
+      };
+      const card = document.querySelector(".card");
+      const here = document.querySelector(".journey .here");
+      const title = document.querySelector("h1");
+      return {
+        off: here ? Math.abs(center(here) - center(card)) : 0,
+        align: getComputedStyle(title).textAlign,
+        journey: Boolean(here),
+      };
+    });
+    assert(middle.off <= 1, `${label} isn't in the middle at ${width}px`);
+    assert.equal(middle.align, middle.journey ? "center" : "start");
+    const [, first] = edges[0];
+    assert(edges.length > 2, `${label} has nothing to line up`);
+    assert.deepEqual(
+      edges.filter(([, left]) => Math.abs(left - first) > 1),
+      [],
+      `${label} has a ragged edge at ${width}px, away from ${first}`,
+    );
+  }
+}
+
+async function smokeSavedAccounts(browser, page) {
   await page.getByRole("heading", { level: 1, name: "Choose an Account" })
     .waitFor();
   const row = (handle) => page.locator("a.row").filter({ hasText: handle });
@@ -83,6 +129,19 @@ async function smokeSavedAccounts(page) {
   );
   assert(!(await page.content()).includes("https://bsky.social"));
   await assertFits(page, "the picker");
+  await assertLinedUp(page, "the picker");
+  // What this page is, for anyone who wonders, without leaving it.
+  const how = page.locator(".how > summary");
+  await how.focus();
+  await page.keyboard.press("Enter");
+  await page.getByText("Your host checks it’s you.").waitFor();
+  await assertFits(page, "how this works");
+  const film = page.getByRole("link", { name: /^Watch How Login Works/ });
+  const site = await browser.newPage();
+  await site.goto(await film.getAttribute("href"));
+  await site.locator("dialog.film-theatre[open]").waitFor();
+  await site.close();
+  await how.press("Enter");
   // Going somewhere holds everything else still, until they come back.
   await page.route(
     "**/login/select?selection=*",
@@ -120,12 +179,19 @@ async function smokeHandle(page, picker) {
         name: "Eurosky",
         picture: "/atmosphere-app-icons/eurosky.png",
       };
+    // Asking after one person says where they log in, not what they look like.
+    const known = suggestions.find((one) => one.handle === handle);
     const matches = exact
-      ? [{ ...suggestions.find((one) => one.handle === handle), loginHost }]
+      ? [{ did: known?.did, handle, loginHost }]
       : suggestions;
     await route.fulfill({ json: { found: true, matches } }).catch(() => {});
   });
-  const summary = page.locator("summary");
+  await page.route(
+    "https://cdn.bsky.app/**",
+    (route) =>
+      route.fulfill({ path: "static/atmosphere-app-icons/bluesky.jpg" }),
+  );
+  const summary = page.locator(".list summary");
   await summary.focus();
   await page.keyboard.press("Enter");
   const input = page.getByRole("combobox", { name: "Handle" });
@@ -138,6 +204,16 @@ async function smokeHandle(page, picker) {
   await input.pressSequentially("preview", { delay: 20 });
   await list.waitFor();
   assert.deepEqual(lookups, ["preview"], "asked before they stopped typing");
+  assert.equal(await list.locator(".face").count(), suggestions.length);
+  // The box has the whole width, for long handles, with the list and then
+  // Continue under it.
+  const button = page.locator("[data-handle-form] button");
+  const box = await page.locator(".ask .field").boundingBox();
+  for (const under of [await button.boundingBox(), await list.boundingBox()]) {
+    assert(under.y >= box.y + box.height, "something covers the box");
+    assert(Math.abs(under.x - box.x) <= 1);
+    assert(Math.abs(under.width - box.width) <= 1);
+  }
   assert.equal(await input.getAttribute("aria-expanded"), "true");
   await page.keyboard.press("ArrowUp");
   assert.equal(await input.getAttribute("aria-activedescendant"), "handle-1");
@@ -151,8 +227,13 @@ async function smokeHandle(page, picker) {
   assert.equal(lookups.at(-1), "preview-picker.test at its host");
   assert.equal(
     await hint.innerText(),
-    "You’ll log in at Eurosky.\nWe never see your password.",
+    "Next, log in at Eurosky. We never see your password.",
   );
+  // Their picture, and the host's, take the places kept for them.
+  const face = page.locator(".field > .face");
+  const ahead = page.locator("[data-host-picture] img");
+  assert.equal(await face.locator("img").count(), 1, "their picture is gone");
+  assert.match(await ahead.getAttribute("src"), /eurosky/);
   const logo = hint.locator("img");
   await page.waitForFunction(() =>
     document.querySelector("#handle-hint img")?.naturalWidth > 0
@@ -164,6 +245,8 @@ async function smokeHandle(page, picker) {
   await input.press("Backspace");
   await hint.getByText("your host").waitFor();
   assert.equal(await logo.count(), 0);
+  assert.equal(await face.count(), 0);
+  assert.equal(await ahead.count(), 0);
   await list.waitFor();
   await page.keyboard.press("Escape");
   assert(await list.isHidden());
@@ -174,9 +257,25 @@ async function smokeHandle(page, picker) {
   await list.getByRole("option").first().click();
   assert.equal(await input.inputValue(), "preview-picker.test");
 
+  // Typing all of one puts the list away, so Continue is there to press. A
+  // long one can be read from end to end, even on a phone.
+  await input.fill("preview");
+  await list.waitFor();
+  await input.fill("preview-other.test");
+  await hint.getByText("pds.other.test").waitFor();
+  assert(await list.isHidden());
+  assert.equal(await face.innerText(), "P");
+  const { width, height } = page.viewportSize();
+  await page.setViewportSize({ width: 375, height });
+  await input.fill("sophie.wanderlust.bsky.social");
+  assert(
+    await input.evaluate((node) => node.scrollWidth <= node.clientWidth),
+    "a long handle is cut off",
+  );
+  await page.setViewportSize({ width, height });
+
   // The button doesn't move when a name arrives. A host we don't know goes by
   // its address.
-  const button = page.locator("[data-handle-form] button");
   await input.fill("preview");
   const before = await button.boundingBox();
   await list.getByRole("option").last().click();
@@ -219,18 +318,22 @@ async function smokeHandle(page, picker) {
   }
   await comeBack(page);
   assert(await button.getByText("Continue").isVisible());
+  assert.equal(await button.getAttribute("aria-busy"), null);
 
-  // Once the host is known, the button says so too.
+  // Once the host is known, the button says so too, and keeps its size.
   await input.fill("preview");
   await list.getByRole("option").first().click();
   await hint.getByText("Eurosky").waitFor();
+  const still = await button.boundingBox();
   await button.click();
   await button.getByText("Opening Eurosky…").waitFor();
   assert.equal(await button.locator("img").count(), 1);
+  assert.deepEqual(await button.boundingBox(), still);
   await comeBack(page);
   assert.equal(await button.locator("img").count(), 0);
   await page.unroute("**/oauth/login?*");
   await page.unroute("**/api/identity/preview?*");
+  await page.unroute("https://cdn.bsky.app/**");
 }
 
 async function smokeProblems(page, picker) {
@@ -282,24 +385,27 @@ async function smokeOldLinks(page, picker) {
 async function smokeManage(page, picker) {
   await page.goto(picker);
   const before = await page.locator("a.row").count();
-  await page.getByRole("link", { name: "Manage Accounts" }).click();
-  await page.getByRole("heading", { level: 1, name: "Manage Accounts" })
+  await page.getByRole("link", { name: "Edit Saved Accounts" }).click();
+  await page.getByRole("heading", { level: 1, name: "Saved Accounts" })
     .waitFor();
-  await assertFits(page, "managing accounts");
-  const apps = page.getByRole("link", {
-    name:
-      "Manage Connected Apps for you.eurosky.social at Eurosky, in a new tab",
+  await assertFits(page, "saved accounts");
+  await assertLinedUp(page, "saved accounts");
+  // What belongs to the hosts is kept apart, and opens beside this login.
+  await page.getByRole("heading", { level: 2, name: "At Your Hosts" })
+    .waitFor();
+  const atHost = page.getByRole("link", {
+    name: "Eurosky Manage at eurosky.social (opens in a new tab)",
   });
   assert.equal(
-    await apps.getAttribute("href"),
+    await atHost.getAttribute("href"),
     "https://eurosky.social/account",
   );
-  assert.ok((await apps.boundingBox()).height >= 44, "connected apps target");
   const remove = page.getByRole("button", {
     name: "Remove you.eurosky.social from this browser",
   });
   await remove.click();
   await remove.waitFor({ state: "detached" });
+  assert.equal(await atHost.count(), 0);
   await page.getByRole("link", { name: "Done" }).click();
   await page.getByRole("heading", { level: 1, name: "Choose an Account" })
     .waitFor();
@@ -371,7 +477,9 @@ async function smokeWithoutScript(browser, { ORIGIN }) {
     const picker = new URL(page.url());
     const href = await page.locator("a.row").first().getAttribute("href");
     assert.match(href, /^\/login\/select\?selection=/);
-    await page.locator("summary").click();
+    await page.locator(".how > summary").click();
+    assert(await page.getByText("Your host checks it’s you.").isVisible());
+    await page.locator(".list summary").click();
     await page.getByRole("textbox", { name: "Handle" }).fill("alice.example");
     let sent;
     await page.route("**/oauth/login", (route) => {

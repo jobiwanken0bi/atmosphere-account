@@ -2,8 +2,7 @@ import { define } from "../../../utils.ts";
 import { singleSearchValue } from "../../../lib/oauth-request-input.ts";
 
 const MAX_EXAMPLE_CALLBACK_QUERY_BYTES = 16_384;
-import Nav from "../../../components/Nav.tsx";
-import Footer from "../../../components/Footer.tsx";
+import SkyScreen from "../../../components/SkyScreen.tsx";
 import AtmosphereHandle from "../../../components/AtmosphereHandle.tsx";
 import { buildAccountMenuProps } from "../../../lib/account-menu-props.ts";
 import {
@@ -13,7 +12,6 @@ import {
 } from "../../../lib/atmosphere-login.ts";
 import {
   buildExampleOAuthStartPath,
-  clearExampleLoginStateCookie,
   exampleAtmosphereLoginVerifiedReturnUri,
   exampleSelectionReplayStore,
   readExampleLoginState,
@@ -83,44 +81,38 @@ export const handler = define.handlers({
         replayStore: exampleSelectionReplayStore,
       });
       if (!consumed.ok) {
-        return clearExampleStateResponse(
-          await ctx.render(
-            <CallbackPage
-              account={buildAccountMenuProps(ctx.state)}
-              token={token}
-              decoded={decoded}
-              verified={verified}
-              checks={[
-                ...checks.filter((check) => check.label !== "Replay key"),
-                {
-                  label: "Replay key",
-                  ok: false,
-                  detail: consumed.error === "replayed token"
-                    ? "This selection was already used. Restart the picker flow."
-                    : consumed.error,
-                },
-              ]}
-              expectedReturnUri={expectedReturnUri}
-              clientId={clientId}
-              state={state}
-              continueHref={null}
-            />,
-          ),
-          expectedState,
+        return await ctx.render(
+          <CallbackPage
+            account={buildAccountMenuProps(ctx.state)}
+            token={token}
+            decoded={decoded}
+            verified={verified}
+            checks={[
+              ...checks.filter((check) => check.label !== "Replay key"),
+              {
+                label: "Replay key",
+                ok: false,
+                detail: consumed.error === "replayed token"
+                  ? "This selection was already used. Restart the picker flow."
+                  : consumed.error,
+              },
+            ]}
+            expectedReturnUri={expectedReturnUri}
+            clientId={clientId}
+            state={state}
+            continueHref={null}
+          />,
         );
       }
-      return clearExampleStateResponse(
-        new Response(null, {
-          status: 303,
-          headers: {
-            location: buildExampleOAuthStartPath({
-              handle: consumed.claims.handle,
-              did: consumed.claims.sub,
-            }),
-          },
-        }),
-        expectedState,
-      );
+      return new Response(null, {
+        status: 303,
+        headers: {
+          location: buildExampleOAuthStartPath({
+            handle: consumed.claims.handle,
+            did: consumed.claims.sub,
+          }),
+        },
+      });
     }
     ctx.state.pageMeta = {
       title: "Login with Atmosphere Reference Callback",
@@ -160,110 +152,98 @@ function CallbackPage(props: CallbackProps) {
   const handle = verified?.handle ?? readString(decoded, "handle");
   const did = verified?.sub ?? readString(decoded, "sub");
   return (
-    <div id="page-top">
-      <div class="content-layer">
-        <Nav account={account} disableScrollEffects />
-        <main id="main-content" class="page page-screen">
-          <div class="screen acct-developer">
-            <div class="screen-bar">
-              <a href="/examples/atmosphere-login/app" class="back">
-                Example
-              </a>
-              <span class="screen-title" aria-hidden="true">Callback</span>
-            </div>
-            <div class="screen-body">
-              <header class="screen-hero">
-                <h1>{token ? "Selection Received" : "No Selection Yet"}</h1>
-                <p>
-                  {token
-                    ? "A real app runs these checks on its server, refuses a token it has seen before, then starts its own OAuth."
-                    : "Open the picker from the example app. It sends you back here with a selection_token, client_id and state."}
-                </p>
-              </header>
+    <SkyScreen
+      account={account}
+      back={{ href: "/examples/atmosphere-login/app", text: "Example" }}
+      class="acct-developer"
+    >
+      <div class="screen-body">
+        <header class="screen-hero">
+          <h1>{token ? "Selection Received" : "No Selection Yet"}</h1>
+          <p>
+            {token
+              ? "A real app runs these checks on its server, refuses a token it has seen before, then starts its own OAuth."
+              : "Open the picker from the example app. It sends you back here with a selection_token, client_id and state."}
+          </p>
+        </header>
 
-              {token
-                ? (
-                  <>
-                    <p
-                      class={allPassed
-                        ? "notice notice-good"
-                        : "notice notice-bad"}
-                      role={allPassed ? "status" : "alert"}
-                    >
-                      {allPassed
-                        ? `Everything checks out. Selected account: @${handle}`
-                        : "This selection can’t be trusted. The list shows what didn’t match."}
-                    </p>
-                    <div class="list">
-                      {checks.map((check) => (
-                        <div
-                          class="cell acct-check"
-                          data-status={check.ok ? "pass" : "fail"}
-                          key={check.label}
-                        >
-                          <span class="cell-main">
-                            <span class="sr-only">
-                              {check.ok ? "Pass: " : "Fail: "}
-                            </span>
-                            {check.label}
-                            <small>{check.detail}</small>
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                    {allPassed && handle && (
-                      <a
-                        class="gel gel-block"
-                        href={continueHref ??
-                          buildExampleOAuthStartPath({ handle, did })}
-                      >
-                        <span class="acct-handle-button">
-                          Continue as <AtmosphereHandle handle={handle} />
-                        </span>
-                      </a>
-                    )}
-                  </>
-                )
-                : (
-                  <a
-                    class="gel gel-block"
-                    href="/examples/atmosphere-login/app"
+        {token
+          ? (
+            <>
+              <p
+                class={allPassed ? "notice notice-good" : "notice notice-bad"}
+                role={allPassed ? "status" : "alert"}
+              >
+                {allPassed
+                  ? `Everything checks out. Selected account: @${handle}`
+                  : "This selection can’t be trusted. The list shows what didn’t match."}
+              </p>
+              <div class="list">
+                {checks.map((check) => (
+                  <div
+                    class="cell acct-check"
+                    data-status={check.ok ? "pass" : "fail"}
+                    key={check.label}
                   >
-                    Open the Example App
-                  </a>
-                )}
-
-              <div class="list acct-apart">
-                <details class="more acct-choice">
-                  <summary class="cell">
-                    <span class="cell-main">Callback Details</span>
-                  </summary>
-                  <dl>
-                    <Fact
-                      label="Expected Return URL"
-                      value={expectedReturnUri}
-                    />
-                    <Fact label="Client ID" value={clientId ?? "Missing"} />
-                    <Fact label="State" value={state ?? "Missing"} />
-                  </dl>
-                </details>
-                {decoded != null && (
-                  <details class="more acct-choice">
-                    <summary class="cell">
-                      <span class="cell-main">What the Token Says</span>
-                    </summary>
-                    <div class="acct-sample">
-                      <pre><code>{JSON.stringify(decoded, null, 2)}</code></pre>
-                    </div>
-                  </details>
-                )}
+                    <span class="cell-main">
+                      <span class="sr-only">
+                        {check.ok ? "Pass: " : "Fail: "}
+                      </span>
+                      {check.label}
+                      <small>{check.detail}</small>
+                    </span>
+                  </div>
+                ))}
               </div>
-            </div>
-          </div>
-        </main>
-        <Footer variant="compact" />
+              {allPassed && handle && (
+                <a
+                  class="gel gel-block"
+                  href={continueHref ??
+                    buildExampleOAuthStartPath({ handle, did })}
+                >
+                  <span class="acct-handle-button">
+                    Continue as <AtmosphereHandle handle={handle} />
+                  </span>
+                </a>
+              )}
+            </>
+          )
+          : (
+            <a
+              class="gel gel-block"
+              href="/examples/atmosphere-login/app"
+            >
+              Open the Example App
+            </a>
+          )}
+
+        <div class="list acct-apart">
+          <details class="more acct-choice">
+            <summary class="cell">
+              <span class="cell-main">Callback Details</span>
+            </summary>
+            <dl>
+              <Fact
+                label="Expected Return URL"
+                value={expectedReturnUri}
+              />
+              <Fact label="Client ID" value={clientId ?? "Missing"} />
+              <Fact label="State" value={state ?? "Missing"} />
+            </dl>
+          </details>
+          {decoded != null && (
+            <details class="more acct-choice">
+              <summary class="cell">
+                <span class="cell-main">What the Token Says</span>
+              </summary>
+              <div class="acct-sample">
+                <pre><code>{JSON.stringify(decoded, null, 2)}</code></pre>
+              </div>
+            </details>
+          )}
+        </div>
       </div>
-    </div>
+    </SkyScreen>
   );
 }
 
@@ -320,15 +300,6 @@ function buildChecks(input: {
       }. This reference app consumes it before starting app OAuth.`,
     },
   ];
-}
-
-function clearExampleStateResponse(
-  response: Response,
-  state: string,
-): Response {
-  const cookie = clearExampleLoginStateCookie(state);
-  if (cookie) response.headers.append("set-cookie", cookie);
-  return response;
 }
 
 function callbackHandoffHref(url: URL): string {

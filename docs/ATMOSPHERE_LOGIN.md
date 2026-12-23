@@ -13,11 +13,15 @@ Protocol OAuth flow with the selected account.
 Public apps register first, in Developer settings. The picker refuses a client
 ID it doesn't know unless it's on the developer's own computer.
 
-The server helper has no dependencies. Save a copy in the app:
+The server helper has no dependencies. Save a copy in the app, and check it's
+the file we published:
 
 ```sh
 curl -o atmosphere-login-server.js \
-  https://login.atmosphereaccount.com/sdk/1.0.0/atmosphere-login-server.js
+  https://login.atmosphereaccount.com/sdk/1.0.1/atmosphere-login-server.js
+# Prints this value back if it is
+openssl dgst -sha384 -binary atmosphere-login-server.js | openssl base64 -A |
+  grep -xF +qubCndfA649HswoNnFWZiT6BABKQq2ndabOycSWjjw+WyhxnbVIu5KfC871awYB
 ```
 
 ```js
@@ -42,8 +46,10 @@ look, so logging in doesn't depend on it:
 ```html
 <a href="/login" data-atmosphere-login>Login with Atmosphere</a>
 <script
-  src="https://login.atmosphereaccount.com/atmosphere-login.js"
-  defer
+  src="https://login.atmosphereaccount.com/sdk/1.0.1/atmosphere-login.js"
+  integrity="sha384-XcAltYo0WjRJpehHslQOEKu+3/WG8a208KrYpW4S9As8buWkUJqAjrV3LLAH1ucc"
+  crossorigin="anonymous"
+  async
 ></script>
 ```
 
@@ -51,15 +57,20 @@ look, so logging in doesn't depend on it:
 
 An app without a server puts `data-client-id` and `data-return-uri` on a
 `<button>` instead. The script then makes the `state` and keeps it in the
-browser, and `AtmosphereLogin.consumeSelection()` reads the answer.
+browser, and `AtmosphereLogin.consumeSelection()` reads the answer. It only
+accepts a login this browser started in the last 15 minutes.
+
+If the picker is down, the app's own OAuth still works. The examples keep an
+"enter your handle" form beside the button that goes straight to it.
 
 ### Versions
 
 `/atmosphere-login.js` and `/atmosphere-login-server.js` are always the latest.
-Numbered copies under `/sdk/<version>/` never change, and can be pinned with the
-integrity value in `lib/atmosphere-login-release.ts`. To release one, raise the
-version in both files and run `deno task login:release`. A test fails when the
-latest files differ from their numbered copy.
+Numbered copies under `/sdk/<version>/` never change, and every example pins one
+with its integrity value from `lib/atmosphere-login-release.ts`. To release one,
+raise the version in both files, then run `deno task login:release` and
+`deno task docs:examples`. A test fails when the latest files differ from their
+numbered copy, or an example names an older one.
 
 ## Local development with the hosted picker
 
@@ -160,7 +171,12 @@ DID as `owner_did` for that client ID in `/.well-known/atmosphere-login.json`,
 then register it to take it over. Trust doesn't move with it.
 
 Only an admin can block or unblock an app, at any time. A blocked app's owner
-can't delete it, register more, or hand the client ID on.
+can't delete it, register more, or hand the client ID on. If somebody else's
+blocked registration is in the way, the website's owner can still take the
+client ID over as above. That only works when the blocked one sent people to
+another website. Otherwise, ask us.
+
+One account can register up to 50 client IDs.
 
 ## App-owned login environments
 
@@ -214,7 +230,9 @@ Claims:
 - `iss`: Login with Atmosphere origin.
 - `aud`: the requesting `client_id`.
 - `sub`: selected account DID.
-- `handle`: selected account handle.
+- `handle`: selected account handle, checked in the last 24 hours, or in the
+  last 7 days while handles can't be looked up. It's the DID when the handle
+  doesn't work or hasn't been checked for longer than that.
 - `pds_url`: selected account PDS URL when known.
 - `return_uri`: exact redirect target used for this selection.
 - `state`: app nonce.
@@ -232,12 +250,18 @@ must verify:
 
 - the JWT signature, using the key in `/oauth/jwks.json` with the token's `kid`.
 - `iss` equals `https://login.atmosphereaccount.com`.
-- `aud` equals its `client_id`.
+- `aud` equals its `client_id`, once both are parsed as addresses.
 - `state` equals the state it made for this browser.
 - `return_uri` equals the address receiving the token.
-- `exp` has not passed and `iat` is recent.
+- `exp` has not passed and `iat` is recent, allowing for clocks up to 30 seconds
+  apart.
 - `jti` has not been used before. The helper remembers used ones in one process,
   so apps on several servers pass a shared `replayStore`.
+
+When the keys can't be downloaded, the helper keeps using its last copy for up
+to 24 hours and asks again at most every 30 seconds. It never throws because of
+what a visitor sent: `result.code` says what went wrong, in words that don't
+change.
 
 **A verified token is not a login.** It says which account someone chose in this
 browser, not that the account is theirs. The app must start its own AT Protocol
@@ -249,8 +273,8 @@ security, backups, recovery, deletion, and migration at their host-owned PDS
 account page, usually `/account` on their PDS service endpoint. Choosing an
 account in the picker doesn't log anyone in to this site, and this site keeps no
 record of which apps they choose. Saved accounts live in a signed cookie in the
-person's browser, and Edit in the picker removes them. The reference interface
-is documented in the official
+person's browser, and Edit Saved Accounts in the picker removes them. The
+reference interface is documented in the official
 [AT Protocol account-management guide](https://atproto.com/guides/account-management).
 
 ## Security Boundary

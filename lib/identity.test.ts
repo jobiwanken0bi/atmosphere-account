@@ -343,6 +343,9 @@ Deno.test("resolveIdentity verifies DID alsoKnownAs handles before display", asy
     if (identity.handle !== "owner.example") {
       throw new Error(`unexpected handle: ${identity.handle}`);
     }
+    // These are kept in memory, so the document itself mustn't come along.
+    const kept = Object.keys(identity).join();
+    if (kept !== "did,handle,pdsUrl") throw new Error(`kept too much: ${kept}`);
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -670,4 +673,124 @@ Deno.test("DID resolution rejects redirects, oversized bodies, and substituted d
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+Deno.test("a host's padding isn't kept, and too much of it is refused", async () => {
+  const originalFetch = globalThis.fetch;
+  let padding = 0;
+  globalThis.fetch =
+    ((input: string | URL | Request) =>
+      Promise.resolve(Response.json(
+        String(input).endsWith("oauth-protected-resource")
+          ? {
+            resource: "https://auth.example",
+            authorization_servers: ["https://auth.example"],
+          }
+          : {
+            ...validOAuthServerMetadata(),
+            scopes_supported: ["atproto", "x".repeat(padding)],
+            prompt_values_supported: ["create", "x".repeat(padding)],
+          },
+      ))) as typeof fetch;
+  try {
+    padding = 25_000;
+    const kept = await discoverAuthServer("https://auth.example");
+    if (JSON.stringify(kept).length > 1_000) throw new Error("kept too much");
+    padding = 100_000;
+    let refused = false;
+    await discoverAuthServer("https://auth.example").catch(() => {
+      refused = true;
+    });
+    if (!refused) throw new Error("expected oversized metadata rejection");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+Deno.test("a handle nobody could check isn't the same as one that's wrong", async () => {
+  const originalFetch = globalThis.fetch;
+  const did = "did:plc:checked";
+  const ask = async (resolver: () => Promise<Response>) => {
+    globalThis.fetch = ((input: string | URL | Request) => {
+      const url = input instanceof Request ? input.url : String(input);
+      if (url.startsWith("https://plc.directory/")) {
+        return Promise.resolve(Response.json({
+          id: did,
+          alsoKnownAs: ["at://name.example"],
+          service: [{
+            id: "#atproto_pds",
+            type: "AtprotoPersonalDataServer",
+            serviceEndpoint: "https://pds.example",
+          }],
+        }));
+      }
+      return url.startsWith("https://public.api.bsky.app/")
+        ? resolver()
+        : Promise.resolve(new Response(null, { status: 503 }));
+    }) as typeof fetch;
+    const { handle, uncheckedHandle } = await resolveIdentity(did);
+    return [handle, uncheckedHandle];
+  };
+  try {
+    for (const status of [429, 503]) {
+      const answer = await ask(() =>
+        Promise.resolve(new Response(null, { status }))
+      );
+      if (String(answer) !== String([did, "name.example"])) {
+        throw new Error(`${status}: ${answer}`);
+      }
+    }
+    const offline = await ask(() => Promise.reject(new TypeError("offline")));
+    if (offline[1] !== "name.example") throw new Error(`offline: ${offline}`);
+    const wrong = await ask(() =>
+      Promise.resolve(Response.json({ error: "InvalidRequest" }, {
+        status: 400,
+      }))
+    );
+    if (wrong[0] !== did || wrong[1]) throw new Error(`wrong: ${wrong}`);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+Deno.test("a lost DNS answer is asked for again", async () => {
+  const asked: string[] = [];
+  await assertPublicDnsHostnameForTest("pds.example.com", (_host, type) => {
+    asked.push(type);
+    return type === "AAAA"
+      ? Promise.reject(new Deno.errors.NotFound())
+      : asked.filter((one) => one === "A").length === 1
+      ? new Promise(() => {})
+      : Promise.resolve(["8.8.8.8"]);
+  });
+  if (String(asked) !== "A,AAAA,A") throw new Error(String(asked));
+  const why = (error: Error) =>
+    assertPublicDnsHostnameForTest(
+      "pds.example.com",
+      () => Promise.reject(error),
+    ).then(() => "", (error) => error.message);
+  const messages = [
+    await why(new Deno.errors.NotFound()),
+    await why(new Error("SERVFAIL")),
+  ];
+  if (
+    messages.join() !==
+      "hostname has no public address records,DNS lookup failed"
+  ) throw new Error(messages.join());
+});
+
+Deno.test({
+  name:
+    "a host that never says whether it has a newer address isn't waited for",
+  // The question we gave up on is still open.
+  sanitizeOps: false,
+  async fn() {
+    const started = Date.now();
+    await assertPublicDnsHostnameForTest(
+      "pds.example.com",
+      (_host, type) =>
+        type === "A" ? Promise.resolve(["8.8.8.8"]) : new Promise(() => {}),
+    );
+    if (Date.now() - started > 2_500) throw new Error("waited too long");
+  },
 });

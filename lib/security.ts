@@ -257,6 +257,15 @@ export function isPrivateNetworkHostname(hostname: string): boolean {
     first === 0x3fff && (ipv6[1] & 0xf000) === 0
   ) return true;
 
+  // These carry an IPv4 address inside them: NAT64, 6to4, Teredo and SIIT.
+  if (
+    first === 0x0064 && ipv6[1] === 0xff9b && ipv6[2] <= 1 ||
+    first === 0x2002 ||
+    first === 0x2001 && ipv6[1] === 0 ||
+    ipv6.slice(0, 4).every((word) => word === 0) && ipv6[4] === 0xffff &&
+      ipv6[5] === 0
+  ) return true;
+
   const mapped = ipv6.slice(0, 5).every((word) => word === 0) &&
     ipv6[5] === 0xffff;
   const compatible = ipv6.slice(0, 6).every((word) => word === 0);

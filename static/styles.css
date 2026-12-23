@@ -495,6 +495,14 @@ h1, h2, h3, h4 {
   min-height: 2.75rem;
 }
 
+.footer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.6rem;
+  margin-top: 1rem;
+}
+
 .footer-quote {
   font-style: italic;
   color: rgba(18, 26, 47, 0.58);
@@ -1015,7 +1023,8 @@ body {
   .nav.nav-sky:not(.scrolled) .nav-me {
     color: #fff;
   }
-  .nav.nav-sky:not(.scrolled) .nav-me:hover {
+  .nav.nav-sky:not(.scrolled) .nav-me:is(:hover, [aria-current="page"]) {
+    color: #fff;
     background: #ffffff2b;
   }
 }

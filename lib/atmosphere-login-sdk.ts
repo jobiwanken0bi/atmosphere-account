@@ -121,7 +121,10 @@ export async function verifyAtmosphereSelectionToken(
   if (options.expectedIssuer && claims.iss !== options.expectedIssuer) {
     return { ok: false, error: "issuer mismatch", claims };
   }
-  if (options.expectedAudience && claims.aud !== options.expectedAudience) {
+  if (
+    options.expectedAudience &&
+    normalizeUrl(claims.aud) !== normalizeUrl(options.expectedAudience)
+  ) {
     return { ok: false, error: "audience mismatch", claims };
   }
   if (options.expectedState && claims.state !== options.expectedState) {

@@ -170,8 +170,8 @@ export function PrivacyPage(
           Short-lived browser storage can preserve an unfinished form across an
           authorization redirect. To remove a saved account, log out if you are
           logged in, then open <a href="/signin">Login</a>{" "}
-          and choose Edit. You can also choose Edit in the account picker, or
-          clear this site’s data in your browser.
+          and choose Edit. You can also choose Edit Saved Accounts in the
+          account picker, or clear this site’s data in your browser.
         </p>
       </section>
 

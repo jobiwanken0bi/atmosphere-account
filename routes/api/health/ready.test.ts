@@ -1,3 +1,4 @@
+import type { LoginProblem } from "../../../lib/login-self-check.ts";
 import { appviewReadinessForTest, localReadinessForTest } from "./ready.ts";
 
 const ARTIFACT_DIGEST = `web-source-v1:sha256:${"ab".repeat(32)}`;
@@ -52,9 +53,11 @@ function localHealth(overrides: {
   indexerFresh?: boolean;
   inventoryPresent?: boolean;
   inventoryFresh?: boolean;
+  login?: LoginProblem;
 } = {}) {
   return {
     database: { ok: overrides.databaseOk ?? true },
+    login: overrides.login ?? null,
     indexer: {
       name: "jetstream-indexer",
       ownerId: "worker-1",
@@ -76,7 +79,7 @@ function localHealth(overrides: {
   };
 }
 
-Deno.test("local serving readiness requires DB and reports worker degradation", () => {
+Deno.test("local serving readiness requires DB and login, and reports worker degradation", () => {
   const healthy = localReadinessForTest(localHealth());
   assertEquals(healthy.status, 200);
   assertEquals(healthy.body.ok, true);
@@ -88,6 +91,16 @@ Deno.test("local serving readiness requires DB and reports worker degradation", 
   assertEquals(databaseDown.status, 503);
   assertEquals(databaseDown.body.ok, false);
   assertEquals(databaseDown.body.degraded, true);
+
+  const wrongKey = localReadinessForTest(
+    localHealth({ login: "oauth_key_invalid" }),
+  );
+  assertEquals(wrongKey.status, 503);
+  assertEquals(wrongKey.body.ok, false);
+  assertEquals(
+    JSON.stringify(wrongKey.body.login),
+    '{"ok":false,"error":"oauth_key_invalid"}',
+  );
 
   for (
     const degraded of [

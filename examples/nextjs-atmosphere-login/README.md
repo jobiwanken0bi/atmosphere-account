@@ -1,64 +1,39 @@
 # Login with Atmosphere in Next.js
 
-For the App Router. Copy the files in this folder into your project, then:
+A whole login for the App Router: the picker, your own AT Protocol OAuth, a
+session and logging out. It runs on your computer with nothing to register.
 
-1. **Register your app** at
-   [atmosphereaccount.com/account/developer/apps](https://atmosphereaccount.com/account/developer/apps).
-   Do this first: the picker doesn't open for public apps it doesn't know. You
-   need a client ID (`https://app.example/oauth/client-metadata.json`) and a
-   return address (`https://app.example/login/callback`). Put both in
-   [`lib/atmosphere.ts`](lib/atmosphere.ts).
-2. **Save the helper** next to it. It's one file with nothing to install:
+1. Copy `app` and `lib` into your project. If your project keeps `app` inside
+   `src`, put `lib` there too.
+2. Add the OAuth library, and the helper that checks the picker's answer:
 
    ```sh
+   npm install @atproto/oauth-client-node
    curl -o lib/atmosphere-login-server.js \
-     https://login.atmosphereaccount.com/sdk/1.0.0/atmosphere-login-server.js
+     https://login.atmosphereaccount.com/sdk/1.0.1/atmosphere-login-server.js
+   # Prints this value back if it's the file we published
+   openssl dgst -sha384 -binary lib/atmosphere-login-server.js | openssl base64 -A |
+     grep -xF +qubCndfA649HswoNnFWZiT6BABKQq2ndabOycSWjjw+WyhxnbVIu5KfC871awYB
    ```
-3. **Connect your own OAuth** in `lib/oauth.ts`. It needs one function that
-   starts it and returns the address to send people to. With
-   [`@atproto/oauth-client-node`](https://www.npmjs.com/package/@atproto/oauth-client-node):
+3. Start it, then open `http://127.0.0.1:3000`, not `localhost`:
 
-   ```ts
-   export const startOAuth = (did: string) => oauthClient.authorize(did);
+   ```sh
+   npx next dev -H 127.0.0.1
    ```
 
-| File                           | What it does                                          |
-| ------------------------------ | ----------------------------------------------------- |
-| `app/page.tsx`                 | The button, which is a link to `/login`               |
-| `app/login/route.ts`           | Remembers this browser and opens the picker           |
-| `app/login/callback/route.ts`  | Checks the answer and starts your OAuth               |
+| File                                      | What it does                                         |
+| ----------------------------------------- | ---------------------------------------------------- |
+| `app/page.tsx`                            | The button, or who's logged in                       |
+| `app/login/route.ts`                      | Remembers this browser and opens the picker          |
+| `app/login/callback/route.ts`             | Checks who they chose and starts your OAuth          |
+| `app/login/handle/route.ts`               | Starts your OAuth from a handle, without the picker  |
+| `app/oauth/callback/route.ts`             | Finishes your OAuth. The only place anyone logs in   |
+| `app/oauth/client-metadata.json/route.ts` | What hosts read about your app once it's online      |
+| `app/oauth/jwks.json/route.ts`            | Your app's public key                                |
+| `app/logout/route.ts`                     | Ends the session, and your access at their host      |
+| `lib/oauth.ts`                            | Your OAuth client, and where logins are kept         |
+| `lib/atmosphere.ts`                       | The picker's setup                                   |
 
-## Don't skip your own OAuth
-
-The picker tells you which account someone chose. It doesn't prove that the
-account is theirs. Only sign them in when your OAuth finishes, and check that the
-`sub` it returns is the DID you started with.
-
-## More than one server
-
-The helper refuses a login it has already seen, but only remembers inside one
-process. On several servers, which includes most serverless hosting, give
-`createAtmosphereLogin` a `replayStore` they share. With Postgres:
-
-```ts
-replayStore: {
-  async consume(id, expiresAtSec) {
-    const added = await sql`
-      insert into used_logins (id, expires_at)
-      values (${id}, to_timestamp(${expiresAtSec}))
-      on conflict do nothing returning id`;
-    return added.length === 1;
-  },
-},
-```
-
-## On your own computer
-
-Local addresses don't need registering. Use `http://127.0.0.1:3000`, not
-`localhost`, and change both values in `lib/atmosphere.ts`:
-
-```ts
-clientId: "http://localhost/?redirect_uri=" +
-  encodeURIComponent("http://127.0.0.1:3000/login/callback"),
-returnUri: "http://127.0.0.1:3000/login/callback",
-```
+The [full guide](https://atmosphereaccount.com/docs/nextjs) has the checks to
+run, [the rules you can't skip](https://atmosphereaccount.com/docs/atmosphere-login#rules)
+and [how to put it online](https://atmosphereaccount.com/docs/atmosphere-login#go-live).

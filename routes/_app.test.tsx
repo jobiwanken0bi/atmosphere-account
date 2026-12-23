@@ -92,13 +92,16 @@ Deno.test("host overrides and individual docs titles survive the shared layouts"
   assertIncludes(html, `property="og:image" content="${host}"`);
   assertIncludes(html, 'name="twitter:image:alt" content="Example Host"');
   assertOmits(html, "og-hosts.png");
-  const docs = renderAppShell("/docs/sdk-reference", false, false, {
+  const docs = renderAppShell("/docs/reference", false, false, {
     title: "SDK reference",
     description: "Use the SDK.",
+    markdownUrl: "/docs/reference.md",
   });
   assertIncludes(docs, "/og-developer.png?");
   assertIncludes(docs, 'property="og:title" content="SDK reference"');
   assertIncludes(docs, 'name="twitter:description" content="Use the SDK."');
+  assertIncludes(docs, 'type="text/markdown" href="/docs/reference.md"');
+  assertOmits(html, "text/markdown");
 });
 
 Deno.test("app shell emits a Standard.site document verification backlink", () => {
@@ -243,12 +246,14 @@ Deno.test("the explainer loads the app wave and homepage styles only on home", (
   }
 });
 
-Deno.test("only a host's own page holds its clouds still", () => {
+Deno.test("pages with details that open hold their clouds still", () => {
   for (
     const [path, wanted] of [
       ["/hosts/pds.example", true],
       ["/hosts", false],
-      ["/hosts/pds.example/manage", false],
+      ["/hosts/pds.example/manage", true],
+      ["/hosts/pds.example/claim", true],
+      ["/admin/login-apps", true],
       ["/signin", false],
     ] as const
   ) {

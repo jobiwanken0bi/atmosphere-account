@@ -1,4 +1,4 @@
-import { IS_DEV, sessionSecret } from "./env.ts";
+import { IS_DEV, sessionSecret, sessionSecrets } from "./env.ts";
 import { createDbSelectionReplayStore } from "./atmosphere-login-replay.ts";
 import {
   b64uDecode,
@@ -142,15 +142,8 @@ export async function readExampleLoginState(
   const dot = value.lastIndexOf(".");
   if (dot < 0 || value.slice(0, dot) !== state) return null;
   const signature = value.slice(dot + 1);
-  return signature && await hmacVerify(sessionSecret(), state, signature)
+  return signature && await hmacVerify(sessionSecrets(), state, signature)
     ? state
-    : null;
-}
-
-export function clearExampleLoginStateCookie(state: string): string | null {
-  const name = exampleLoginStateCookieName(state);
-  return name
-    ? `${name}=; ${exampleLoginStateCookieFlags(0).join("; ")}`
     : null;
 }
 
@@ -267,7 +260,7 @@ export async function readExampleAppSession(
   );
   const [payload, sig] = value.split(".");
   if (!payload || !sig) return null;
-  if (!await hmacVerify(sessionSecret(), payload, sig)) return null;
+  if (!await hmacVerify(sessionSecrets(), payload, sig)) return null;
   try {
     const parsed = JSON.parse(
       new TextDecoder().decode(b64uDecode(payload)),
