@@ -773,32 +773,40 @@ async function smokePublicExperience(browser) {
       if (path === "/") {
         const loops = page.locator(".moments [data-loop]");
         await page.emulateMedia({ reducedMotion: "no-preference" });
-        const playing = (state) =>
+        const playing = (state, count) =>
           loops.evaluateAll(
-            (els, expected) =>
-              els.length === 5 && els.every((el) => {
+            (els, [expected, count]) => {
+              const shown = els.filter((el) => el.checkVisibility());
+              return shown.length === count && shown.every((el) => {
                 const animations = el.getAnimations({ subtree: true }).filter(
                   (a) => a.effect.getTiming().iterations === Infinity,
                 );
                 const minimum = el.classList.contains("chat-orb") ? 3 : 1;
                 return animations.length >= minimum &&
                   animations.every((a) => a.playState === expected);
-              }),
-            state,
+              });
+            },
+            [state, count],
           );
         // One switch in the footer holds every loop still.
         const still = page.getByRole("checkbox", { name: "Pause the GIFs" });
-        for (const [key, state] of [[null, "running"], ["Space", "paused"]]) {
-          if (key) await still.press(key);
-          await loops.first().evaluate(() =>
-            scrollTo({ top: 0, behavior: "instant" })
-          );
-          await page.waitForTimeout(120);
-          if (!await playing(state)) {
-            throw new Error(`Hero loops should be ${state}`);
+        // Phones only show two of the five.
+        for (const [width, count] of [[1440, 5], [333, 2]]) {
+          await page.setViewportSize({ width, height: 844 });
+          for (
+            const [key, state] of [[null, "running"], ["Space", "paused"]]
+          ) {
+            if (key) await still.press(key);
+            await loops.first().evaluate(() =>
+              scrollTo({ top: 0, behavior: "instant" })
+            );
+            await page.waitForTimeout(120);
+            if (!await playing(state, count)) {
+              throw new Error(`Hero loops should be ${state} at ${width}px`);
+            }
           }
+          await still.press("Space");
         }
-        await still.press("Space");
         await page.emulateMedia({ reducedMotion: "reduce" });
         if (
           await loops.evaluateAll((els) =>
