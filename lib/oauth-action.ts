@@ -198,7 +198,10 @@ export function oauthSigninUrl(input: ActionUrlInput): string {
 }
 
 export function oauthCreateAccountUrl(
-  input: ActionUrlInput & { error?: AccountCreationError | null },
+  input: ActionUrlInput & {
+    error?: AccountCreationError | null;
+    continuation?: "login_selection" | null;
+  },
 ): string {
   if (!isAccountCreationAction(input.action)) {
     throw new TypeError(
@@ -207,6 +210,7 @@ export function oauthCreateAccountUrl(
   }
   const params = actionParams(input);
   params.set("mode", "create");
+  if (input.continuation) params.set("continuation", input.continuation);
   if (input.error) params.set("create_error", input.error);
   return `/signin?${params.toString()}`;
 }

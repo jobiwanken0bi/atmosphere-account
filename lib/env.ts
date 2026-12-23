@@ -25,6 +25,10 @@ export const IS_HOSTED_RUNTIME = !!(safeGet("DENO_DEPLOYMENT_ID") ??
   safeGet("NETLIFY") ??
   safeGet("K_SERVICE"));
 
+/** Railway's edge overwrites `X-Real-IP` with the visitor's own address. */
+export const BEHIND_RAILWAY_EDGE = !!(safeGet("RAILWAY_PROJECT_ID") ??
+  safeGet("RAILWAY_ENVIRONMENT_ID"));
+
 const RAW_SITE_URL = safeGet("FRESH_PUBLIC_SITE_URL");
 const RAW_LOGIN_SITE_URL = safeGet("FRESH_PUBLIC_LOGIN_URL") ??
   safeGet("LOGIN_SITE_URL");

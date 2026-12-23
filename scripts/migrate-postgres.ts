@@ -1,6 +1,9 @@
 import { loadDotEnvIfPresent } from "../lib/cli-env.ts";
 import { withPostgresSchemaMigrationLock } from "../lib/postgres-migration.ts";
-import { createPostgresExecuteClient } from "../lib/postgres.ts";
+import {
+  createPostgresExecuteClient,
+  NO_TIME_LIMITS,
+} from "../lib/postgres.ts";
 
 const DEFAULT_SCHEMA_PATH = "sql/neon/001_initial.sql";
 
@@ -131,7 +134,7 @@ export async function migratePostgresSchema(
   await loadDotEnvIfPresent();
 
   const started = performance.now();
-  const db = createPostgresExecuteClient();
+  const db = createPostgresExecuteClient(undefined, NO_TIME_LIMITS);
   try {
     let schema = await Deno.readTextFile(schemaPath);
     if (/^CREATE EXTENSION IF NOT EXISTS pg_trgm;$/m.test(schema)) {

@@ -22,6 +22,7 @@ import {
   startHostAccountCreation,
 } from "../../lib/oauth.ts";
 import { enforceDurableRateLimit } from "../../lib/rate-limit.ts";
+import { showOurPageFirst, startedHere } from "../../lib/started-here.ts";
 import {
   IDENTITY_OAUTH_SCOPE,
   normalizeOAuthCapabilities,
@@ -70,12 +71,6 @@ async function handle(ctx: { req: Request; url: URL }): Promise<Response> {
   );
   if (proxied) return proxied;
 
-  const limited = await enforceDurableRateLimit(ctx.req, {
-    scope: "oauth-account-create-start",
-    capacity: 12,
-    refillMs: 60_000,
-  });
-  if (limited) return limited;
   if (ctx.url.search.length > MAX_CREATE_QUERY_BYTES) {
     return new Response("account-creation link is too large", { status: 414 });
   }
@@ -130,6 +125,27 @@ async function handle(ctx: { req: Request; url: URL }): Promise<Response> {
       status: 400,
     });
   }
+  // Links here are followed by crawlers all day. Send them to the page with the
+  // button on it, before anything is counted or any host is contacted.
+  if (!startedHere(ctx.req)) {
+    return showOurPageFirst(
+      ctx.req,
+      createAccountRetryUrl({
+        returnTo,
+        intent,
+        capabilities,
+        action,
+        targetName,
+      }),
+    );
+  }
+  const limited = await enforceDurableRateLimit(ctx.req, {
+    scope: "oauth-account-create-start",
+    // Offices, schools and phone networks share one address.
+    capacity: 30,
+    refillMs: 60_000,
+  });
+  if (limited) return limited;
   const retry = (error: AccountCreationError) =>
     createAccountRetryUrl({
       returnTo,
@@ -241,7 +257,7 @@ function createAccountRetryUrl(input: {
   capabilities: readonly OAuthCapability[];
   action: OAuthAction;
   targetName?: string;
-  error: AccountCreationError;
+  error?: AccountCreationError;
 }): string {
   return oauthCreateAccountUrl({
     next: input.returnTo,
@@ -249,6 +265,9 @@ function createAccountRetryUrl(input: {
     capabilities: input.capabilities,
     action: input.action,
     name: input.targetName,
+    continuation: isLoginSelectionReturn(input.returnTo)
+      ? "login_selection"
+      : null,
     error: input.error,
   });
 }

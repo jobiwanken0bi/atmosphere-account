@@ -6,6 +6,7 @@ import {
   isExampleOAuthConfigured,
   startExampleAtprotoOAuth,
 } from "../../../../lib/example-atproto-oauth.ts";
+import { enforceDurableRateLimit } from "../../../../lib/rate-limit.ts";
 import { singleSearchValue } from "../../../../lib/oauth-request-input.ts";
 import { buildOAuthFlowBindingCookie } from "../../../../lib/oauth-flow-binding.ts";
 
@@ -61,6 +62,13 @@ export const handler = define.handlers({
         { status: 503 },
       );
     }
+    // The same limit as our own login, and counted together with it.
+    const limited = await enforceDurableRateLimit(ctx.req, {
+      scope: "oauth-login-start",
+      capacity: 60,
+      refillMs: 60_000,
+    });
+    if (limited) return limited;
     try {
       const { redirectUrl, state, browserBinding } =
         await startExampleAtprotoOAuth(
