@@ -2,7 +2,7 @@ import {
   assertEquals,
   assertRejects,
 } from "https://deno.land/std@0.224.0/assert/mod.ts";
-import { readLoginInputForTest } from "./login.ts";
+import { handler, readLoginInputForTest } from "./login.ts";
 
 Deno.test("OAuth login defaults browser requests to identity-only", async () => {
   const input = await readLoginInputForTest(
@@ -159,4 +159,70 @@ Deno.test("hosted picker continuation remains explicit in parsed login input", a
   );
   assertEquals(input.continuation, "login_selection");
   assertEquals(input.capabilities, ["app"]);
+});
+
+Deno.test("a link on another site can't log a visitor in to an account it picked", async () => {
+  const handle = (handler as unknown as {
+    GET: (ctx: { req: Request; url: URL }) => Promise<Response>;
+  }).GET;
+  const url = new URL(
+    "https://atmosphereaccount.com/oauth/login?handle=stranger.example&next=%2Faccount&action=account&capability=identity",
+  );
+  for (const site of ["cross-site", "same-site", "none"]) {
+    const response = await handle({
+      url,
+      req: new Request(url, {
+        headers: { "user-agent": "Mozilla/5.0", "sec-fetch-site": site },
+      }),
+    });
+    assertEquals(response.status, 303);
+    assertEquals(
+      response.headers.get("set-cookie")?.includes("oauth") ?? false,
+      false,
+    );
+    const target = new URL(response.headers.get("location")!, url);
+    assertEquals(target.origin, url.origin);
+    assertEquals(target.pathname, "/signin");
+    assertEquals(target.searchParams.get("handle"), "stranger.example");
+    assertEquals(target.searchParams.get("next"), "/account");
+    // So it's shown to someone who's already logged in too.
+    assertEquals(target.searchParams.get("choose"), "another");
+  }
+});
+
+Deno.test("a whole campus can log in, but one account can't be tried without end", async () => {
+  const before = Deno.env.get("TURSO_DATABASE_URL");
+  Deno.env.set("TURSO_DATABASE_URL", "file::memory:");
+  const warn = console.warn;
+  console.warn = () => {};
+  // None of these is a real handle, so nobody else's server is asked.
+  const start = async (handle: string) => {
+    const url = new URL("http://127.0.0.1:5173/oauth/login?next=%2Faccount");
+    url.searchParams.set("handle", handle);
+    return (await (handler as unknown as {
+      GET: (ctx: { req: Request; url: URL }) => Promise<Response>;
+    }).GET({
+      url,
+      req: new Request(url, {
+        headers: {
+          "user-agent": "Mozilla/5.0",
+          "sec-fetch-site": "same-origin",
+        },
+      }),
+    })).status;
+  };
+  try {
+    for (let i = 0; i < 310; i++) assertEquals(await start(""), 400);
+    const tries = [];
+    for (let i = 0; i < 12; i++) tries.push(await start("maya"));
+    assertEquals(tries, [...Array(10).fill(303), 429, 429]);
+    for (let i = 0; i < 290; i++) {
+      assertEquals(await start(`student-${i}`), 303);
+    }
+    assertEquals(await start("one-too-many"), 429);
+  } finally {
+    console.warn = warn;
+    if (before === undefined) Deno.env.delete("TURSO_DATABASE_URL");
+    else Deno.env.set("TURSO_DATABASE_URL", before);
+  }
 });

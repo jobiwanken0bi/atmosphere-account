@@ -12,6 +12,33 @@ function copyCode(button) {
   });
 }
 
+/** Puts the page's Markdown on the clipboard. Safari only allows that straight
+ * after the press, so it's handed a promise rather than waiting for the text. */
+async function copyPage(button) {
+  const address = button.dataset.docsCopyPage;
+  const loading = fetch(address).then((response) => {
+    if (!response.ok) throw new Error(`the page answered ${response.status}`);
+    return response.text();
+  });
+  try {
+    try {
+      await navigator.clipboard.write([
+        new ClipboardItem({
+          "text/plain": loading.then((text) =>
+            new Blob([text], { type: "text/plain" })
+          ),
+        }),
+      ]);
+    } catch {
+      await copyText(await loading);
+    }
+    setCopyState(button, "Copied", true);
+  } catch {
+    // They can still copy it by hand.
+    location.assign(address);
+  }
+}
+
 async function copyText(text) {
   if (navigator.clipboard?.writeText) {
     try {
@@ -50,8 +77,10 @@ function selectCode(code) {
 }
 
 const copyTimers = new WeakMap();
+const copyLabels = new WeakMap();
 
 function setCopyState(button, label, copied) {
+  if (!copyLabels.has(button)) copyLabels.set(button, button.textContent);
   const status = button.parentElement.querySelector("[data-docs-copy-status]");
   clearTimeout(copyTimers.get(button));
   button.textContent = label;
@@ -61,7 +90,7 @@ function setCopyState(button, label, copied) {
   copyTimers.set(
     button,
     setTimeout(() => {
-      button.textContent = "Copy";
+      button.textContent = copyLabels.get(button);
       if (status) status.textContent = "";
       button.removeAttribute("data-copied");
       copyTimers.delete(button);
@@ -202,9 +231,10 @@ function initDocsNavPosition() {
 document.addEventListener("click", (event) => {
   const target = event.target;
   if (!(target instanceof Element)) return;
-  const button = target.closest("[data-docs-copy]");
+  const button = target.closest("[data-docs-copy], [data-docs-copy-page]");
   if (!(button instanceof HTMLButtonElement)) return;
-  copyCode(button);
+  if (button.dataset.docsCopyPage) copyPage(button);
+  else copyCode(button);
 });
 
 if (document.readyState === "loading") {

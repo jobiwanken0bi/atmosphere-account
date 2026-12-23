@@ -1,8 +1,10 @@
 import type { AtmosphereSelectionClaims } from "../../../lib/atmosphere-login-sdk.ts";
 import type { LoginApp } from "../../../lib/atmosphere-login.ts";
+import { checkProxyAwareRateLimit } from "../../../lib/rate-limit.ts";
 import {
   canAppVerifySelection,
   canOriginReadSelectionVerification,
+  handler,
   hasCompleteSelectionBinding,
   selectionCorsHeaders,
   verifySelectionBinding,
@@ -120,6 +122,20 @@ Deno.test("verifySelectionBinding reports the first binding mismatch", () => {
       expectedState: "other-state",
     }),
     "issuer mismatch",
+  );
+});
+
+Deno.test("a client ID can be written with or without its slash", () => {
+  const aud = "http://localhost/?redirect_uri=http%3A%2F%2F127.0.0.1%2Fcb";
+  assertEquals(
+    verifySelectionBinding(claims({ aud }), {
+      token: "token",
+      expectedIssuer: null,
+      expectedClientId: aud.replace("localhost/", "localhost"),
+      expectedReturnUri: null,
+      expectedState: null,
+    }),
+    null,
   );
 });
 
@@ -412,5 +428,42 @@ Deno.test("hosted local selection verification requires allowed callback and exa
   assertEquals(
     canAppVerifySelection(input, { ...registered, status: "blocked" }),
     false,
+  );
+});
+
+Deno.test("a flood is turned away before anything is read", async () => {
+  const url = new URL(
+    "https://login.atmosphereaccount.com/api/login/selection",
+  );
+  const req = new Request(url, {
+    method: "POST",
+    headers: { origin: "https://app.example.com" },
+    body: "{}",
+  });
+  let allowed = 0;
+  // A clock that's ahead, so nothing is given back before the real request.
+  const now = Date.now() + 60_000;
+  while (
+    (await checkProxyAwareRateLimit(req, {
+      scope: "login-selection-flood",
+      capacity: 5_000,
+      refillMs: 10_000,
+      now,
+    })).ok
+  ) allowed++;
+  assertEquals(allowed, 5_000);
+  const response = await (handler as unknown as {
+    POST: (ctx: { req: Request; url: URL }) => Promise<Response>;
+  }).POST({ req, url });
+  assertEquals(response.status, 429);
+  assertEquals(req.bodyUsed, false);
+  assertEquals(response.headers.get("retry-after"), "10");
+  assertEquals(
+    response.headers.get("access-control-allow-origin"),
+    "https://app.example.com",
+  );
+  assertEquals(
+    await response.text(),
+    '{"active":false,"bound":false,"error":"rate_limited"}',
   );
 });

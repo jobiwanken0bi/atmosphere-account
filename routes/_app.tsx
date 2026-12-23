@@ -34,7 +34,7 @@ const FONT_FACES =
   standIn("100 560", "local('Arial'),local('Roboto')", 105) +
   standIn("561 1000", "local('Arial Bold'),local('Roboto Bold')", 101);
 
-/** What the slate bar says, for the browser's tab. Pages people share set their
+/** What the page is called, for the browser's tab. Pages people share set their
  * own title instead. */
 export function screenName(url: URL): string | null {
   const path = url.pathname;
@@ -136,6 +136,13 @@ export default define.page(function App(ctx) {
             <meta property="og:url" content={pageMeta.canonicalUrl} />
           </>
         )}
+        {pageMeta.markdownUrl && (
+          <link
+            rel="alternate"
+            type="text/markdown"
+            href={pageMeta.markdownUrl}
+          />
+        )}
         {pageMeta.standardSiteDocumentUri && (
           <link
             rel="site.standard.document"
@@ -226,7 +233,7 @@ export default define.page(function App(ctx) {
         {url.pathname === "/hosts" && (
           <script type="module" src={asset("/hosts.js")} />
         )}
-        {/^\/hosts\/[^/]+$/.test(url.pathname) && (
+        {/^\/(hosts|account|admin|examples)\//.test(url.pathname) && (
           <script type="module" src={asset("/host-details.js")} />
         )}
         {needsAccountImages && (

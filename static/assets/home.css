@@ -1200,14 +1200,17 @@
     margin: 1rem auto 1.3rem;
   }
   .moments {
-    --beach-x: 6%;
-    --beach-y: 4%;
+    /* Both ends of the hero line up on the same margin. */
+    --rim: clamp(0.8rem, 10vw - 1.2rem, 1.6rem);
+    --beach-x: var(--rim);
+    --beach-y: 5%;
     --beach-w: 13.35em;
     font-size: clamp(0.56rem, 1.98vw, 0.715rem);
   }
   .world-mail {
-    --globe: clamp(4.2rem, 20vw, 6rem);
-    right: calc(var(--beach-x) + var(--beach-w) - 2.6em);
+    /* On the photo's far corner, as the cat is on the player's. */
+    --globe: clamp(3.8rem, 17vw, 5rem);
+    right: calc(var(--beach-x) - 0.5em);
     bottom: calc(var(--beach-y) + 11.4em);
     width: var(--globe);
   }
@@ -1215,16 +1218,16 @@
     right: auto;
     left: 2%;
     bottom: calc(100% - 0.48em);
-    width: clamp(4.4rem, 22vw, 6rem);
+    width: clamp(4.4rem, 22vw, 5.4rem);
   }
   .profile-mini, .friend-note {
     display: none;
   }
   .photo-post {
     top: 11%;
-    left: 8%;
+    left: var(--rim);
     padding: 0.62em;
-    width: 12.15em;
+    width: 13.4em;
   }
   .heart-count {
     padding: 0.32em 0.6em;
@@ -1235,26 +1238,17 @@
   .dog-snap {
     margin: 0.5em 0 0;
   }
-  .hero-reactions {
-    top: calc(14% + 9.75em);
-    left: auto;
-    right: 8%;
-  }
   .messages {
-    top: 14%;
+    top: calc(11% + 3.4em);
     left: auto;
-    right: 14%;
-    font-size: 1.24em;
-  }
-  .pocket-phone {
-    top: calc(11% + 4.45rem);
-    left: max(8.85rem, 42%);
-    bottom: auto;
-    width: clamp(3.3rem, 16vw, 4.25rem);
+    /* The reply hangs out by the same 2.15em. */
+    right: calc(var(--rim) + 2.15em);
+    gap: 0.5em;
+    font-size: 1.42em;
   }
   .player {
-    bottom: 8%;
-    left: 5%;
+    bottom: calc(var(--beach-y) + 1.5em);
+    left: var(--rim);
     right: auto;
     top: auto;
     font-size: 1em;
@@ -1263,38 +1257,20 @@
   .beach-post {
     --tilt: 6deg;
   }
-  .rainbow-wheel {
-    left: 85%;
-    top: 65%;
-  }
   .wall-post,
   .moments :is(.t-anime-eyes, .t-glitter),
   .moments .sticky-note {
     display: none;
   }
 }
-@media (min-width: 400px) and (max-width: 760px) {
-  .pocket-phone {
-    top: calc(11% + 3rem);
-    left: 39%;
-  }
-}
 @media (max-width: 360px) {
   .text-hero {
     font-size: 11.1vw;
   }
-  .messages {
-    right: 12%;
-  }
-  .photo-post {
-    left: 5%;
-  }
   .player {
-    left: 3%;
     font-size: 0.9em;
   }
   .moments {
-    --beach-x: 4%;
     --beach-w: 12.7em;
   }
 }
@@ -4846,8 +4822,7 @@
   gap: 0 clamp(1.2rem, 2.6vw, 2.2rem);
   margin-bottom: clamp(1.6rem, 3.6vw, 3rem);
 }
-/* Credits take the whole row, so opening them has room. The switch and the way
-   back up sit at either end of the same line. */
+/* The switch and the buttons sit either side of the credits. */
 .footer-tools {
   display: grid;
   /* Equal sides keep the credits in the middle of the page. */
@@ -4862,7 +4837,7 @@
 .footer-tools .still-switch {
   justify-self: end;
 }
-.home-footer .back-to-top {
+.home-footer .footer-actions {
   justify-self: start;
   align-self: start;
   margin: 0;
@@ -5450,19 +5425,20 @@
   image-rendering: pixelated;
   filter: drop-shadow(0 4px 4px #0b307544);
 }
+/* On phones it stands on the music player, at the other end from the cat. */
 @media (max-width: 760px) {
   .moments .t-multipail {
-    --w: clamp(66px, 17vw, 88px);
-    right: calc(var(--beach-x) + var(--beach-w) - 1.55em);
-    bottom: calc(var(--beach-y) - 1.15em);
+    --w: 66px;
+    left: calc(var(--rim) + 18.2em - var(--w));
+    right: auto;
+    bottom: calc(var(--beach-y) + 7.6em);
+    rotate: -4deg;
   }
 }
-/* On narrow phones, sit on the print so the music player stays clear. */
-@media (max-width: 389px) {
+@media (max-width: 360px) {
   .moments .t-multipail {
-    --w: 58px;
-    right: calc(var(--beach-x) - 0.45em);
-    bottom: calc(var(--beach-y) + 12.6em);
+    left: calc(var(--rim) + 16.3em - var(--w));
+    bottom: calc(var(--beach-y) + 7em);
   }
 }
 .t-smiley {
@@ -5839,27 +5815,17 @@
   }
 }
 @media (max-width: 620px) {
-  .footer-tools {
-    grid-template-columns: repeat(2, auto);
-  }
-  .footer-tools .art-credits {
-    grid-row: 2;
-    grid-column: 1 / -1;
-  }
   .home-footer .footer-links {
     max-width: 21rem;
   }
 }
-/* Stack the controls when the pair can't fit or the pause switch is hidden. */
-@media (max-width: 359px), (prefers-reduced-motion: reduce) {
+/* Stack the controls when they can't fit or the pause switch is hidden. */
+@media (max-width: 760px), (prefers-reduced-motion: reduce) {
   .footer-tools {
     grid-template-columns: auto;
     row-gap: 0.5rem;
   }
-  .footer-tools .art-credits {
-    grid-row: auto;
-  }
-  .footer-tools :is(.still-switch, .back-to-top) {
+  .footer-tools :is(.still-switch, .footer-actions) {
     justify-self: center;
   }
 }
@@ -6043,9 +6009,6 @@
   }
 }
 @media (max-width: 720px) {
-  .t-nice {
-    --w: 78px;
-  }
   .t-omg {
     left: 3%;
     bottom: 1.6rem;
@@ -6066,13 +6029,14 @@
 @media (max-width: 560px) {
   .t-neighborhood {
     --px: 1.5px;
-    right: 5%;
+    inset-inline: 0;
+    margin-inline: auto;
   }
   .landing .providers {
     margin-top: 5.6rem;
   }
   .edge-walk {
-    --px: clamp(1px, 1vw - 2.4px, 1.5px);
+    --px: 1.5px;
     inset-inline: 1.25rem;
     --lap: 19s;
   }
@@ -6080,36 +6044,11 @@
     --lap: 15s;
   }
   .feature-section > h2 {
-    margin-bottom: 4.3rem;
+    margin-bottom: 4.7rem;
   }
   .t-anime-power {
-    left: 8%;
-    --w: 104px;
-  }
-  .t-mind-blown {
-    right: 4%;
-    top: 2.95rem;
-    --w: clamp(38px, 9vw, 49px);
-  }
-  .t-disc {
-    left: 3%;
-    top: 1.75rem;
-    --w: clamp(40px, 10vw, 57px);
-  }
-  .t-nice {
-    right: 4%;
-    --w: 66px;
-  }
-  .t-crowd {
-    --w: 78px;
-  }
-  .landing .choices > .choice-stack + p {
-    margin-top: 5.5rem;
-  }
-  .faq-row .t-eight-ball {
-    right: 3.9rem;
-    bottom: -2.1rem;
-    --w: 60px;
+    inset-inline: 0;
+    margin-inline: auto;
   }
   .landing .join-frame {
     padding-bottom: 9.3rem;
@@ -6504,27 +6443,6 @@
     opacity: 0.62;
   }
 }
-/* The smallest phones have room for two of these, not four. */
-@media (max-width: 370px) {
-  .t-disc, .t-mind-blown {
-    display: none;
-  }
-  .t-nice {
-    --w: 50px;
-    right: 1.5%;
-  }
-  .open-web-art {
-    margin-bottom: 11.2rem;
-  }
-  .t-not-cool {
-    top: calc(100% + 5.6rem);
-  }
-  .senator {
-    width: 6.9em;
-    white-space: normal;
-    line-height: 1.2;
-  }
-}
 /* Phones scroll through all of this in one column, so keep the gaps modest. */
 @media (max-width: 560px) {
   .landing .section.sky-window:not(.flow-section, .one-place) {
@@ -6558,7 +6476,7 @@
   }
   .landing .provider-welcome {
     gap: 1.2rem;
-    margin-bottom: 1.6rem;
+    margin-bottom: 2.3rem;
   }
   .landing .provider-grid {
     gap: 0.7rem;
@@ -6591,12 +6509,130 @@
     padding-block: 0.5rem;
   }
 }
-/* Here the last question reaches as far as the ball. */
-@media (max-width: 360px) {
-  .faq-row .t-eight-ball {
-    right: 3.4rem;
-    bottom: -2.5rem;
+/* On phones each screen gets one small scene, and everything in it sits on
+   something: a card, a window's edge or another picture. The rest of the
+   decorations wait for a wider screen. */
+@media (max-width: 760px) {
+  .hero-reactions,
+  .moments :is(.typing, .pocket-phone, .rainbow-wheel),
+  .exit-sign,
+  .t-not-cool,
+  .t-mind-blown,
+  .t-nice {
+    display: none;
+  }
+  /* Two portraits, and one line of dialogue under each. */
+  .open-web-art {
+    margin-bottom: clamp(8.4rem, 36vw, 11.2rem);
+  }
+  .senator {
+    top: calc(100% + clamp(3.1rem, 13.6vw, 4.2rem));
+  }
+  /* On the window's top edge, like the houses and the walkers. */
+  .t-disc {
+    inset: auto 1.5rem calc(100% + var(--sky-rim) + var(--bar-height) - 3px)
+      auto;
     --w: 50px;
+  }
+}
+@media (max-width: 480px) {
+  /* Confused by the question in the heading, while that takes two lines. */
+  .t-wait-what {
+    right: clamp(1.32rem, 6vw, 2rem);
+    top: 3.1rem;
+    rotate: 3deg;
+    --w: clamp(56px, 18vw, 80px);
+  }
+  /* Hung from the window's edge, over the dancer. */
+  .t-disco {
+    right: 2.6rem;
+    --w: 52px;
+  }
+}
+@media (max-width: 560px) {
+  .profile-sticker {
+    bottom: -0.7em;
+  }
+  .feature-post .t-construction {
+    --w: 64px;
+  }
+  .t-cross-stitch {
+    top: -0.35rem;
+    --w: 56px;
+  }
+  /* The rider takes the right corner and the caption starts on the left. */
+  .view-captions {
+    justify-items: start;
+    text-align: left;
+  }
+  .riders {
+    left: auto;
+    right: 0.9rem;
+  }
+  /* The pop-up opens under the title bar, in line with the heading. */
+  .t-omg-no {
+    left: clamp(1.32rem, 6vw, 2rem);
+    right: auto;
+    top: calc(var(--sky-rim) + var(--bar-height) + 0.7rem);
+  }
+  .landing .flow-section {
+    padding-top: 9.6rem;
+  }
+  /* The cutscene and its audience, side by side. */
+  .choice-stack {
+    --scene: clamp(180px, 50vw, 196px);
+  }
+  .cutscene, .t-crowd {
+    top: calc(100% + 0.9rem);
+    rotate: 2deg;
+  }
+  .cutscene {
+    right: 0;
+    bottom: auto;
+    width: var(--scene);
+  }
+  .t-crowd {
+    left: 0;
+    rotate: -2deg;
+    --w: calc(var(--scene) * 0.42);
+  }
+  .landing .choices > .choice-stack + p {
+    margin-top: 6.1rem;
+  }
+  .heckler {
+    width: 8rem;
+    margin-top: 1rem;
+  }
+  .heckler .chat {
+    font-size: 0.92rem;
+  }
+  /* Each clip waits inside its answer. Closed ones aren't fetched. */
+  .faq-row:not(:has(details[open])) .trinket:not(.t-eight-ball) {
+    display: none;
+  }
+  /* The ball and the envelope stand side by side on the window below. */
+  .landing .faq {
+    margin-bottom: calc(var(--gap) + 1.6rem);
+  }
+  .faq-row .t-eight-ball {
+    inset: auto auto calc(-1 * var(--gap) - 1.55rem) calc(50% - 58px);
+    --w: 50px;
+  }
+  .heart-mail {
+    left: calc(50% + 32px);
+    translate: -50% calc(1px - 100%);
+  }
+}
+/* On the smallest phones the clip fits beside the first line of its heading,
+   and the senator's line breaks in two before it reaches the reply. */
+@media (max-width: 370px) {
+  .t-wait-what {
+    top: 2.5rem;
+  }
+  .senator {
+    width: 8.2em;
+    white-space: normal;
+    line-height: 1.2;
   }
 }
 @media (prefers-reduced-motion: reduce) {

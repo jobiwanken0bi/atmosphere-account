@@ -41,6 +41,7 @@ import {
   readResponseTextWithLimit,
 } from "./security.ts";
 import { sha256B64u } from "./jose.ts";
+import { shortMemory } from "./short-memory.ts";
 import {
   accountHostSearchText,
   type HostSearchResult,
@@ -4788,8 +4789,17 @@ export async function lookupAccountHost(
 export async function observeAccountHost(
   pdsUrl: string | null | undefined,
 ): Promise<void> {
+  if (endpointHost(pdsUrl)) await noteAccountHost(pdsUrl!);
+}
+
+/** Every login from a host would write the same thing, so once an hour does. */
+const noteAccountHost = shortMemory(saveObservedHost, 60 * 60_000);
+
+/** Anyone can have as many hosts as they like under one domain. */
+const NEW_HOSTS_PER_DOMAIN_A_DAY = 20;
+
+async function saveObservedHost(pdsUrl: string): Promise<void> {
   const host = endpointHost(pdsUrl);
-  if (!host) return;
   const seed = seedForEndpoint(pdsUrl);
   await withDb(async (c) => {
     await ensureSeededHosts(c);
@@ -4845,7 +4855,11 @@ export async function observeAccountHost(
           signup_status, verification_status, source, match_patterns,
           service_observed_at, last_observed_at,
           created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, 'unknown', 'observed', 'observed', ?, ?, ?, ?, ?)
+        ) SELECT ?, ?, ?, ?, ?, ?, ?, 'unknown', 'observed', 'observed', ?, ?, ?, ?, ?
+        WHERE EXISTS (SELECT 1 FROM account_host WHERE host = ?) OR (
+          SELECT COUNT(*) FROM account_host
+          WHERE source = 'observed' AND created_at > ? AND host LIKE ?
+        ) < ?
         ON CONFLICT(host) DO UPDATE SET
           service_endpoint = COALESCE(account_host.service_endpoint, excluded.service_endpoint),
           account_management_url = COALESCE(account_host.account_management_url, excluded.account_management_url),
@@ -4865,6 +4879,10 @@ export async function observeAccountHost(
         ts,
         ts,
         ts,
+        host,
+        ts - 24 * 60 * 60_000,
+        `%.${host.split(".").slice(-2).join(".")}`,
+        NEW_HOSTS_PER_DOMAIN_A_DAY,
       ],
     });
   });

@@ -1,20 +1,13 @@
 import { assertEquals, assertRejects } from "jsr:@std/assert@1";
 import { b64uEncode } from "./jose.ts";
 import { openFromStorage, sealForStorage } from "./secret-storage.ts";
+import { withEnv } from "./test-env.ts";
 
 const secrets = { accessToken: "access-secret", dpopPrivateJwk: { d: "key" } };
 const key = (fill: number) => b64uEncode(new Uint8Array(32).fill(fill));
 
-async function withKeys(value: string, run: () => Promise<void>) {
-  const before = Deno.env.get("OAUTH_STORAGE_KEYS");
-  Deno.env.set("OAUTH_STORAGE_KEYS", value);
-  try {
-    await run();
-  } finally {
-    if (before === undefined) Deno.env.delete("OAUTH_STORAGE_KEYS");
-    else Deno.env.set("OAUTH_STORAGE_KEYS", before);
-  }
-}
+const withKeys = (value: string, run: () => Promise<void>) =>
+  withEnv({ OAUTH_STORAGE_KEYS: value }, run);
 
 Deno.test("a stored login is unreadable on its own and tied to its row", async () => {
   const stored = await sealForStorage("oauth_session:did:plc:a", secrets);
@@ -56,4 +49,34 @@ Deno.test("storage keys can be replaced one at a time", async () => {
       "32 bytes",
     );
   });
+});
+
+Deno.test("logins stored under the session secret outlive it", async () => {
+  let old = "";
+  await withEnv({ SESSION_SECRET: "old", OAUTH_STORAGE_KEYS: "" }, async () => {
+    old = await sealForStorage("row", secrets);
+    // The first time there are separate keys.
+    await withKeys(key(1), async () => {
+      assertEquals(await openFromStorage("row", old), secrets);
+      const next = await sealForStorage("row", secrets);
+      await withEnv({ SESSION_SECRET: "another" }, async () => {
+        assertEquals(await openFromStorage("row", next), secrets);
+        assertEquals(await openFromStorage("row", old), null);
+      });
+    });
+  });
+  for (const keys of ["", key(1)]) {
+    await withEnv({
+      SESSION_SECRET: "new",
+      SESSION_SECRET_PREVIOUS: "old",
+      OAUTH_STORAGE_KEYS: keys,
+    }, async () => {
+      assertEquals(await openFromStorage("row", old), secrets);
+      const next = await sealForStorage("row", secrets);
+      await withEnv({ SESSION_SECRET_PREVIOUS: "" }, async () => {
+        assertEquals(await openFromStorage("row", next), secrets);
+        assertEquals(await openFromStorage("row", old), null);
+      });
+    });
+  }
 });

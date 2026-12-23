@@ -11,6 +11,9 @@ Deno.test("every footer has a way back in for people who run a host", () => {
     const html = renderToString(<Footer variant={variant} />);
     const href = html.match(/href="([^"]+)"[^>]*>Host Login</)?.[1];
     assert(href, variant);
+    // A button next to the way back up, not one more link in the row.
+    assertEquals(html.split("Host Login").length, 2, variant);
+    assert(html.indexOf("Host Login") > html.indexOf("</nav>"), variant);
     const request = readSignInAuthorizationRequest(
       new URL(href.replaceAll("&amp;", "&"), "https://atmosphere.invalid"),
     );

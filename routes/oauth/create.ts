@@ -18,6 +18,7 @@ import {
   startHostAccountCreation,
 } from "../../lib/oauth.ts";
 import { enforceDurableRateLimit } from "../../lib/rate-limit.ts";
+import { showOurPageFirst, startedHere } from "../../lib/started-here.ts";
 import {
   IDENTITY_OAUTH_SCOPE,
   normalizeOAuthCapabilities,
@@ -67,12 +68,6 @@ async function handle(ctx: { req: Request; url: URL }): Promise<Response> {
   );
   if (proxied) return proxied;
 
-  const limited = await enforceDurableRateLimit(ctx.req, {
-    scope: "oauth-account-create-start",
-    capacity: 30,
-    refillMs: 60_000,
-  });
-  if (limited) return limited;
   if (ctx.url.search.length > MAX_CREATE_QUERY_BYTES) {
     return new Response("account-creation link is too large", { status: 414 });
   }
@@ -127,30 +122,20 @@ async function handle(ctx: { req: Request; url: URL }): Promise<Response> {
       status: 400,
     });
   }
-  const retry = (error: AccountCreationError) =>
-    createAccountRetryUrl({
-      returnTo,
-      intent,
-      capabilities,
-      action,
-      targetName,
-      error,
-    });
-
-  const serviceEndpoint = await directSignupEndpoint(hostName).catch(() =>
-    null
-  );
-  if (!serviceEndpoint) {
-    return new Response(null, {
-      status: 303,
-      headers: {
-        location: retry("host_unavailable"),
-        "cache-control": "no-store",
-      },
-    });
+  // Links here are followed by crawlers all day. Send them to the page with the
+  // button on it, before anything is counted or any host is contacted.
+  if (!startedHere(ctx.req)) {
+    return showOurPageFirst(
+      ctx.req,
+      createAccountRetryUrl({
+        returnTo,
+        intent,
+        capabilities,
+        action,
+        targetName,
+      }),
+    );
   }
-
-  const oauth = oauthClientConfigForRequest(ctx.url, ctx.req.headers);
   const loginSelectionReturn = isLoginSelectionReturn(returnTo);
   if (
     !hasValidLoginSelectionContinuationBinding(
@@ -165,6 +150,42 @@ async function handle(ctx: { req: Request; url: URL }): Promise<Response> {
       status: 400,
     });
   }
+  const limited = await enforceDurableRateLimit(ctx.req, {
+    scope: "oauth-account-create-start",
+    // Offices, schools and phone networks share one address.
+    capacity: 120,
+    refillMs: 60_000,
+  });
+  if (limited) return limited;
+  const retry = (error: AccountCreationError) =>
+    createAccountRetryUrl({
+      returnTo,
+      intent,
+      capabilities,
+      action,
+      targetName,
+      error,
+    });
+
+  // Null is the host's answer. Anything thrown is our own trouble.
+  const serviceEndpoint = await directSignupEndpoint(hostName).catch(() =>
+    undefined
+  );
+  if (!serviceEndpoint) {
+    return new Response(null, {
+      status: 303,
+      headers: {
+        location: retry(
+          serviceEndpoint === null
+            ? "host_unavailable"
+            : "creation_unavailable",
+        ),
+        "cache-control": "no-store",
+      },
+    });
+  }
+
+  const oauth = oauthClientConfigForRequest(ctx.url, ctx.req.headers);
   const oauthOptions = {
     clientId: oauth.clientId,
     redirectUri: oauth.redirectUri,
@@ -238,7 +259,7 @@ function createAccountRetryUrl(input: {
   capabilities: readonly OAuthCapability[];
   action: OAuthAction;
   targetName?: string;
-  error: AccountCreationError;
+  error?: AccountCreationError;
 }): string {
   return oauthCreateAccountUrl({
     next: input.returnTo,
@@ -246,6 +267,9 @@ function createAccountRetryUrl(input: {
     capabilities: input.capabilities,
     action: input.action,
     name: input.targetName,
+    continuation: isLoginSelectionReturn(input.returnTo)
+      ? "login_selection"
+      : null,
     error: input.error,
   });
 }

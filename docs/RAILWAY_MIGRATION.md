@@ -220,14 +220,15 @@ Health checks:
 
   This fails unless Deno serves the exact source artifact and Railway serves a
   web-equivalent artifact in the allowed first-parent window.
-- Cheap readiness: `deno task smoke:readiness` makes one readiness request and
-  requires a healthy database, a fresh indexer lease, a fresh complete PDS
-  inventory, and the exact expected artifact digest from both providers. GitHub
-  runs this hourly. Railway must additionally report a full native commit SHA
-  from the latest first-parent commit matching `/railway.web.json`'s rebuild
-  scope through that source commit, inclusive. This admits a manual **Deploy
-  Latest Commit** after worker-only changes while rejecting older or
-  non-ancestral artifacts. The full suite runs after deploys and once daily.
+- Cheap readiness: `deno task smoke:readiness` asks the login address whether it
+  answers, makes one readiness request to the site, and requires a healthy
+  database, a fresh indexer lease, a fresh complete PDS inventory, and the exact
+  expected artifact digest from both providers. GitHub runs this hourly. Railway
+  must additionally report a full native commit SHA from the latest first-parent
+  commit matching `/railway.web.json`'s rebuild scope through that source
+  commit, inclusive. This admits a manual **Deploy Latest Commit** after
+  worker-only changes while rejecting older or non-ancestral artifacts. The full
+  suite runs after deploys and once daily.
 - Exact release provenance: Vite embeds the deterministic full
   `web-source-v1:sha256:…` digest computed from `railway.web.json`'s production
   web inputs. CI recomputes that digest independently and reads it back through

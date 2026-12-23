@@ -11,6 +11,7 @@ Deno.test("the Next.js example starts a login, checks it and hands it to the app
     "lib/atmosphere.ts",
     "app/login/route.ts",
     "app/login/callback/route.ts",
+    "app/login/handle/route.ts",
   ];
   for (const file of files) {
     const source = await Deno.readTextFile(
@@ -22,7 +23,7 @@ Deno.test("the Next.js example starts a login, checks it and hands it to the app
     // Next.js finds these without their endings. Deno wants them.
     await Deno.writeTextFile(
       `${project}/${file}`,
-      source.replace(/(lib\/(?:atmosphere|oauth))"/g, '$1.ts"'),
+      source.replace(/((?:lib|\.)\/(?:atmosphere|oauth))"/g, '$1.ts"'),
     );
   }
   await Deno.copyFile(
@@ -31,12 +32,23 @@ Deno.test("the Next.js example starts a login, checks it and hands it to the app
   );
   await Deno.writeTextFile(
     `${project}/lib/oauth.ts`,
-    "export const startOAuth = (did: string) => Promise.resolve(`https://host.example/authorize?for=${did}`);",
+    `export const returnUri = "${CALLBACK}";
+export const clientMetadata = { client_id: "https://app.example/oauth/client-metadata.json" };
+export const origin = "https://app.example";
+export const findPerson = async (typed: string) => {
+  if (typed !== "alice.example") throw new Error("no such handle");
+  return { did: "did:plc:alice" };
+};
+export const startOAuth = async ({ did }: { did: string }) => {
+  if (did === "did:plc:unreachable") throw new Error("host is down");
+  return \`https://host.example/authorize?for=\${did}\`;
+};`,
   );
   const start = await import(`file://${project}/app/login/route.ts`);
   const callback = await import(
     `file://${project}/app/login/callback/route.ts`
   );
+  const byHandle = await import(`file://${project}/app/login/handle/route.ts`);
 
   const pair = await crypto.subtle.generateKey(
     { name: "ECDSA", namedCurve: "P-256" },
@@ -125,10 +137,21 @@ Deno.test("the Next.js example starts a login, checks it and hands it to the app
           response.headers.get("location"),
           "https://host.example/authorize?for=did:plc:alice",
         );
-        assertStringIncludes(response.headers.get("set-cookie")!, "Max-Age=0");
         assertEquals(
           (await comeBack(answer, cookie)).headers.get("location"),
           "/?login=failed",
+        );
+
+        // Back from their host to the picker, and on with another account.
+        const kept = response.headers.get("set-cookie")!;
+        assertEquals(kept, cookie);
+        const other = await comeBack(
+          await choose(state, { sub: "did:plc:other" }),
+          kept,
+        );
+        assertEquals(
+          other.headers.get("location"),
+          "https://host.example/authorize?for=did:plc:other",
         );
       },
     );
@@ -171,6 +194,38 @@ Deno.test("the Next.js example starts a login, checks it and hands it to the app
         cookie,
       );
       assertEquals(response.headers.get("location"), "/");
+    });
+
+    await t.step("a host that's down is a failed login", async () => {
+      const { state, cookie } = begin();
+      const response = await comeBack(
+        await choose(state, { sub: "did:plc:unreachable" }),
+        cookie,
+      );
+      assertEquals(response.headers.get("location"), "/?login=failed");
+    });
+
+    await t.step("a handle works without the picker", async () => {
+      const type = async (handle: string, from = "same-origin") => {
+        const response: Response = await byHandle.GET(
+          new Request(`http://10.0.0.4:3000/login/handle?handle=${handle}`, {
+            headers: { "sec-fetch-site": from },
+          }),
+        );
+        return response.headers.get("location");
+      };
+      assertEquals(
+        await type("alice.example"),
+        "https://host.example/authorize?for=did:plc:alice",
+      );
+      assertEquals(
+        await type("nobody.example"),
+        "https://app.example/?login=failed",
+      );
+      assertEquals(
+        await type("alice.example", "cross-site"),
+        "https://app.example/",
+      );
     });
 
     await t.step(

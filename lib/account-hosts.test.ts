@@ -17,6 +17,7 @@ import {
   managedAccountHostsQueryForTest,
   normalizeAccountHostPublicHttpsUrl,
   normalizeAccountHostPublicServiceEndpoint,
+  observeAccountHost,
   pinnedSeededAccountHostClaimHandle,
   profileHandleCandidatesForHost,
   recordHostClaimRecoveryNotificationTransactionForTest,
@@ -2700,4 +2701,47 @@ Deno.test("account host registration validation rejects unsafe fields before pub
       message: "Use an HTTPS URL for the host account management page.",
     },
   );
+});
+
+Deno.test("logins note their host once, and one domain can't fill the directory", async () => {
+  const before = Deno.env.get("TURSO_DATABASE_URL");
+  Deno.env.set("TURSO_DATABASE_URL", "file::memory:");
+  try {
+    const { migrate, withDb } = await import("./db.ts");
+    await migrate();
+    const count = async (where: string) =>
+      Number(
+        (await withDb((c) =>
+          c.execute(`SELECT COUNT(*) AS n FROM account_host WHERE ${where}`)
+        )).rows[0].n,
+      );
+    await observeAccountHost("https://busy.example.net");
+    await withDb((c) =>
+      c.execute(
+        "UPDATE account_host SET last_observed_at = 1 WHERE host = 'busy.example.net'",
+      )
+    );
+    for (let i = 0; i < 100; i++) {
+      await observeAccountHost("https://busy.example.net");
+    }
+    assertEquals(await count("last_observed_at = 1"), 1);
+
+    for (let i = 0; i < 25; i++) {
+      await observeAccountHost(`https://junk-${i}.example.org`);
+    }
+    assertEquals(await count("host LIKE '%.example.org'"), 20);
+    // Ones we already have are still kept up to date.
+    await withDb((c) =>
+      c.execute(
+        "UPDATE account_host SET last_observed_at = 1 WHERE host = 'junk-0.example.org'",
+      )
+    );
+    await observeAccountHost("https://junk-0.example.org/");
+    assertEquals(await count("last_observed_at = 1"), 1);
+    await observeAccountHost("https://pds.example.com");
+    assertEquals(await count("host = 'pds.example.com'"), 1);
+  } finally {
+    if (before === undefined) Deno.env.delete("TURSO_DATABASE_URL");
+    else Deno.env.set("TURSO_DATABASE_URL", before);
+  }
 });

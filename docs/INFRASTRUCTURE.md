@@ -14,57 +14,133 @@ deployment checks, monitoring and rollback to the Deno fallback.
 - The relay inventory job tracks PDSes and host counts. App discovery lives on
   [ATStore](https://atstore.fyi/).
 
-## OAuth signing-key rotation
+## Changing secrets and keys
 
-The site and the login service use the same ES256 keys. Record their public key
-identifiers and thumbprints before changing a signer. There are two:
+Set the same values everywhere the website runs: the Railway web service, and
+the Deno fallback while it's kept. They're read at startup, so every change
+needs a deploy.
 
-- `OAUTH_*` identifies us to people's account hosts. Hosts read its public half
-  from `/oauth/client-jwks.json`.
-- `LOGIN_SELECTION_*` signs the login links apps receive. Apps read its public
-  half from `/oauth/jwks.json`, which also lists the first key while links
-  signed with it may still be on their way. Until all three `LOGIN_SELECTION_*`
-  values are set, the first key signs links too.
+During a deploy, old and new copies of the site run side by side. Most changes
+below take two deploys for that reason. The first teaches every copy the new
+value, and the second starts using it. "Deploy and wait" means until no old copy
+is still running.
 
-The steps below are for the first key. To give login links their own key, or to
-change it, do the same with `LOGIN_SELECTION_PUBLIC_JWK` first and the private
-key and `LOGIN_SELECTION_KID` second. Making links with a key apps can't find
-yet would fail every login.
+`openssl rand -base64 32` makes a new secret or storage key. Keep them all in
+the hosting settings and a password manager, never in this repository or a chat.
+Previews and test sites get their own.
 
-1. Generate a fresh P-256 signing key in a protected secret store. Export only
-   the public JWK for publication. Deploy support for key sets to both web
-   runtimes with the existing configuration.
-2. Set `OAUTH_PUBLIC_JWK` to `{"keys":[<old public JWK>,<new public JWK>]}` on
-   both runtimes. Confirm both identifiers and public coordinates on
-   `/oauth/client-jwks.json` and `/oauth/jwks.json` on the site, login domain
-   and direct Railway web origin. Allow the advertised shared-cache lifetime
-   (currently five minutes) to elapse. Downstream verifiers can cache longer.
-3. Change `OAUTH_PRIVATE_JWK` and `OAUTH_KID` together in each runtime's
-   production configuration. Keep the published set in place across the change.
-   Give preview and build environments no access to the new production private
-   key. Confirm a fresh authorization completes and a hosted picker callback
-   verifies under the new identifier using a designated test account.
-4. After old instances have drained and outstanding picker tokens have expired
-   (two minutes from their last issuance), publish only the new public JWK on
-   both runtimes. Recheck every endpoint after cache expiry. Watch
-   authorization, token refresh and picker verification errors. Record release
-   IDs, public thumbprints, the retirement timestamp and the live sign-in
-   result.
+### `SESSION_SECRET`
 
-Host tokens are encrypted before they're stored. The key comes from
-`SESSION_SECRET` unless `OAUTH_STORAGE_KEYS` holds its own (comma-separated
-32-byte base64url values; the first encrypts, the rest only read). Set the same
-value on both services. To change it, put the new key first and keep the old one
-until sessions made with it have been renewed. Losing the key logs everyone out,
-and nothing else.
+Signs the cookies that hold saved accounts and site logins. Until
+`OAUTH_STORAGE_KEYS` is set, it also protects the logins stored in the database.
 
-AT Protocol binds refresh tokens to the original client key. During an incident,
-retiring that key can require users with older grants to authorize again at
-their next refresh. In-flight logins may need to restart. Keep session-cookie
-and OAuth storage keys intact. If a check fails before switching, continue
-serving with the existing signer and fix the public configuration. After old-key
-retirement, recover using the new signer and a compatible release.
+1. Make a new secret.
+2. Set `SESSION_SECRET_PREVIOUS` to the new secret and leave `SESSION_SECRET`
+   alone. Deploy and wait.
+3. Swap them, so `SESSION_SECRET` is the new one and `SESSION_SECRET_PREVIOUS`
+   is the old one. Deploy.
+4. Check that you're still logged in, and that your accounts are still in the
+   picker.
+5. After a year, remove the old secret. Site logins last 30 days, but saved
+   accounts last a year. Each browser's list moves to the new secret when
+   someone opens the picker or the login page.
+
+`SESSION_SECRET_PREVIOUS` can hold more than one, separated by commas.
+
+If the old secret leaked, skip step 2. A few people who log in during the deploy
+may lose their saved accounts. While the old secret is still accepted, whoever
+has it can add any account to their own picker and get around our request
+limits. They can't log in as anyone. Getting in here also takes something from
+our database, and apps still ask the account's host. If they may have a copy of
+the database too, don't keep the old secret at all. Without it, everyone's saved
+accounts are gone and everyone is logged out of this site.
+
+### `OAUTH_STORAGE_KEYS`
+
+Encrypts the logins that account hosts give us, before they reach the database.
+It's a list of 32-byte keys, separated by commas. The first one encrypts, and
+all of them can read.
+
+To set it for the first time:
+
+1. Make a key, and set `OAUTH_STORAGE_KEYS` to it. Deploy. Logins stored earlier
+   still open with `SESSION_SECRET`. Anyone halfway through logging in may have
+   to start again.
+
+To change it:
+
+1. Make a new key and add it to the end of the list. Deploy and wait.
+2. Move it to the front. Deploy.
+3. After 30 days, remove the old key.
+
+If a key is lost or removed early, nobody is logged out, but developers and host
+owners have to approve this site at their host again.
+
+### The key hosts know us by (`OAUTH_*`)
+
+Hosts read its public half from `/oauth/client-jwks.json`. A login only works
+with the key it was made with, so the old key stays until those logins are over.
+Until the next key is set, this one signs login links too.
 [AT Protocol OAuth specification](https://atproto.com/specs/oauth)
+
+1. Run `deno task gen:oauth-key` and keep the three `OAUTH_*` lines.
+2. Set `OAUTH_PUBLIC_JWK` to `{"keys":[<old public JWK>,<new public JWK>]}`.
+   Each one needs its `kid`. Deploy.
+3. Check that `/oauth/client-jwks.json` and `/oauth/jwks.json` list both keys,
+   on the site and on the login domain. Then wait an hour. Our copy is cached
+   for five minutes, and hosts and apps can keep theirs for longer.
+4. Move the values of `OAUTH_PRIVATE_JWK` and `OAUTH_KID` to
+   `OAUTH_PREVIOUS_PRIVATE_JWK` and `OAUTH_PREVIOUS_KID`, and put the new key in
+   their place. Deploy all four together. Anyone halfway through logging in may
+   have to start again.
+5. Log in here and to an app with a test account.
+6. After 30 days, set `OAUTH_PUBLIC_JWK` to only the new public key and remove
+   the two `OAUTH_PREVIOUS_*` values. Anyone still using the old key logs in
+   again.
+
+To undo step 4, put the old key back in `OAUTH_PRIVATE_JWK` and `OAUTH_KID`, and
+remove the two `OAUTH_PREVIOUS_*` values.
+
+If the old key leaked, don't keep it. Replace the public key, the private key
+and `OAUTH_KID` in one deploy, with nothing in `OAUTH_PREVIOUS_*`. Logins can
+fail for a few minutes while hosts fetch the new key, and everyone logged in to
+this site has to log in again the next time it needs their host.
+
+### The key for login links (`LOGIN_SELECTION_*`)
+
+Signs the links that tell an app which account was chosen. Apps read its public
+half from `/oauth/jwks.json`, and refuse every login signed with a key they
+can't find there. It's only used once all three values are set.
+
+1. Run `deno task gen:oauth-key --login-links`.
+2. Publish the public half first. The first time, that's
+   `LOGIN_SELECTION_PUBLIC_JWK` on its own. After that, it's
+   `{"keys":[<old public JWK>,<new public JWK>]}`. Deploy.
+3. Check that `/oauth/jwks.json` lists the new key, on the site and on the login
+   domain. Then wait an hour.
+4. Set `LOGIN_SELECTION_PRIVATE_JWK` and `LOGIN_SELECTION_KID` together. Deploy,
+   and log in to an app.
+5. A day later, set `LOGIN_SELECTION_PUBLIC_JWK` to only the new public key.
+   Links last two minutes, so nothing needs the old one.
+
+A copy of the site whose keys don't match the ones it publishes never starts
+serving, so a mix-up here can't fail every login (see
+[Health Checks](#health-checks)).
+
+If the old key leaked, change all three in one deploy and don't publish the old
+one. Apps can refuse logins for a few minutes until they fetch the new key.
+
+### Everything else
+
+- `REPORT_IP_SECRET`: change it whenever you like. Request limits start counting
+  again. It falls back to `SESSION_SECRET`, so the same happens when that
+  changes.
+- `HOST_CLAIM_EVIDENCE_SECRET`: leave it alone unless it leaks. It's how we
+  recognize the mailbox that proved a host claim. After a change we can't warn
+  that mailbox when someone else tries to recover the host, and links in emails
+  already sent stop working.
+- `COMAIL_API_KEY` and `DERIVED_MEDIA_S3_*`: make a new one at the service, set
+  it here, deploy, and then delete the old one there.
 
 ## Provider Direction
 
@@ -136,8 +212,17 @@ Durable auth/control-plane state stays in Railway Postgres:
 These tables are logically separate from indexed AT Protocol records even while
 they share the same Railway Postgres service. The indexed appview read model can
 be rebuilt from protocol records and backfills. The control plane cannot be
-treated that way: if an app is blocked, a return URI is removed, or a selection
-token has already been consumed, every region and every request must agree.
+treated that way.
+
+A used selection token is refused everywhere at once, and so is a token check
+for an app that was just blocked or lost a return URI. The picker keeps its own
+copy of each app, so a change reaches it a little later:
+
+- At once on the copy of the site that handled the change.
+- Within 30 seconds on any other copy, or after a change made directly in the
+  database.
+- Within 10 minutes when the database goes down right after the change.
+  Restarting the site clears every copy.
 
 Current implementation note: DB-backed login routes should execute in the
 Railway appview/API runtime or be proxied there from Deno. Deno should not
@@ -201,6 +286,15 @@ concurrent service deploys serialize safely and either service can migrate
 first. A failed migration or seed sync prevents the new deployment from
 starting. The advisory lock is injected only by the Postgres runner; the shared
 SQL file and Neon migration behavior remain unchanged.
+
+An unchanged schema file is skipped, so ordinary deploys lock no tables. When it
+has changed, the runner waits at most two seconds for each table, because logins
+queue behind it while it waits, and tries five times before failing the deploy.
+To run an unchanged file again, first delete the `schema:` rows from
+`schema_migration`.
+
+Each copy of the site holds up to 20 connections. Set `POSTGRES_POOL_MAX` to
+change that, and count two copies per service, since deploys overlap.
 
 Cutover acceptance checks:
 
@@ -425,11 +519,17 @@ Risks to address while operating on Postgres:
 - Hosted web logs slow requests by path only, with query strings omitted so
   OAuth and login parameters do not leak. Set `LOG_SLOW_REQUESTS=false` to
   disable it or `SLOW_REQUEST_LOG_MS=1500` to tune the threshold.
-- Hosted picker selection and selection-token verification use DB-backed
-  fixed-window rate limits with salted bucket keys. If the DB is briefly
-  unavailable, they fall back to the older in-memory guard so login does not go
-  fully dark. Move the same scopes to Redis/Valkey if login volume makes hot DB
-  counters too expensive.
+- The picker's rate limits are in memory, so each copy of the site counts for
+  itself. The same goes for the flood limit on selection-token checks. Only
+  checks that fail, and starting a login or a sign-up, use DB-backed
+  fixed-window limits with salted bucket keys. Those fall back to memory when
+  the DB is unavailable, so login does not go fully dark.
+- One address can load 300 pages at once and 30 a second after that. Anything
+  over is refused before a page is drawn, so one computer can't slow login down
+  for everyone. A flood from thousands of addresses needs something in front of
+  Railway.
+- Admin pages and APIs want a login from the last 12 hours. "Log Out on All
+  Devices" on `/account` ends every login an account has here.
 - Browser-readable selection-token verification responses are CORS-bound to the
   registered app return origin. Preflight stays permissive enough for browsers
   to reach the endpoint, but actual JSON responses only expose themselves to
@@ -517,10 +617,11 @@ deno task db:maintain
 ```
 
 New OAuth login attempts also prune up to 1,000 expired flow-state rows once per
-minute per runtime. This keeps abandoned attempts from accumulating between
-maintenance runs, along with expired logins and any permission they leave
-behind. Active flows and logins are preserved. The expiry index already exists,
-so this change needs no schema migration.
+minute per runtime, or once per second while there are more. This keeps
+abandoned attempts from accumulating between maintenance runs, along with
+expired logins and any permission they leave behind. Active flows and logins are
+preserved. The expiry index already exists, so this change needs no schema
+migration.
 
 For a large existing OAuth-state backlog on Postgres, run
 `scripts/prune-expired-oauth-state.sql` through `psql` with autocommit enabled.
@@ -627,14 +728,36 @@ more expensive in network, database, and execution time.
 ## Health Checks
 
 - `GET /api/health` is a cheap liveness check. It does not touch the DB.
-- `GET /api/health/ready` checks DB connectivity and reports the current
-  Jetstream worker lease heartbeat and complete PDS-inventory freshness.
+- `GET /api/health/ready` checks DB connectivity and the login keys, and reports
+  the current Jetstream worker lease heartbeat and complete PDS-inventory
+  freshness. Use it for monitors.
+- `GET /api/health/serving` is Railway's healthcheck. It fails until this copy
+  has been ready once, then succeeds for as long as the copy runs. Railway
+  [keeps asking](https://docs.railway.com/deployments/healthchecks) after a
+  deploy and restarts a copy that fails, and restarting every copy during a
+  database outage would only make the outage longer.
 
-The readiness endpoint returns a failure status when the database/web serving
-boundary is unavailable. A missing/stale indexer lease or complete PDS inventory
-sets `degraded: true` while retaining HTTP success, so a background feed outage
-cannot block or roll back a web repair deploy. The hourly `smoke:readiness`
-verifier fails on any degradation and opens the operational alert.
+The login check runs once per process. It signs with the real keys and checks
+the result against the ones we publish. When it fails, `login.error` in the
+readiness response and the log name the reason:
+
+- `login_secrets_invalid`: `SESSION_SECRET` or `OAUTH_STORAGE_KEYS` is missing
+  or malformed.
+- `oauth_key_invalid`: the `OAUTH_*` values are missing or don't belong
+  together.
+- `oauth_previous_key_invalid`: only one `OAUTH_PREVIOUS_*` value is set, or
+  they don't belong to an older key that's still published.
+- `login_selection_key_incomplete`: `LOGIN_SELECTION_PRIVATE_JWK` or
+  `LOGIN_SELECTION_KID` is set without the other two values.
+- `login_selection_key_invalid`: the `LOGIN_SELECTION_*` values don't belong
+  together.
+
+The readiness endpoint returns a failure status when the database/web/login
+serving boundary is unavailable. A missing/stale indexer lease or complete PDS
+inventory sets `degraded: true` while retaining HTTP success, so a background
+feed outage cannot block or roll back a web repair deploy. The hourly
+`smoke:readiness` verifier fails on any degradation and opens the operational
+alert.
 
 The daily inventory watchdog independently checks the specific scheduled run;
 this closes the gap where yesterday's complete scan is still fresh even though
@@ -666,7 +789,11 @@ Hosted environments must set:
 - `TURSO_DATABASE_URL`
 - `TURSO_AUTH_TOKEN` for remote Turso URLs
 - `SESSION_SECRET`
-- OAuth keys when sign-in/write flows are enabled
+- `OAUTH_PRIVATE_JWK`, `OAUTH_PUBLIC_JWK` and `OAUTH_KID`
+
+On a deploy, Railway runs the old and new copies of the site together for 30
+seconds, then asks the old one to stop. It finishes the requests it has, for up
+to 20 seconds, and exits.
 
 To offer initial host verification through the contact mailbox published by an
 exact PDS host, set all three optional delivery values plus a stable evidence

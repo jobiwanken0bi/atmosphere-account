@@ -14,48 +14,34 @@ export function createDbSelectionReplayStore(
   const run = options.withDb ?? defaultReplayWithDb;
   const nowSec = options.nowSec ?? (() => Math.floor(Date.now() / 1000));
 
-  async function prune(c: DbClient): Promise<void> {
-    await c.execute({
-      sql: `DELETE FROM login_selection_replay WHERE expires_at <= ?`,
-      args: [nowSec()],
-    });
-  }
-
+  // Used tokens stay on record until maintenance clears them, a while after they
+  // expire, so nothing here depends on two clocks agreeing to the second.
   async function consume(jti: string, expiresAtSec: number): Promise<boolean> {
-    return await run(async (c) => {
-      await prune(c);
-      try {
-        await c.execute({
-          sql: `
-            INSERT INTO login_selection_replay (
-              jti, expires_at, consumed_at
-            ) VALUES (?, ?, ?)
-          `,
-          args: [jti, expiresAtSec, nowSec()],
-        });
-        return true;
-      } catch (error) {
-        if (isUniqueConstraintError(error)) return false;
-        throw error;
-      }
-    });
+    const now = nowSec();
+    if (expiresAtSec <= now) return false;
+    const { rowsAffected } = await run((c) =>
+      c.execute({
+        sql: `
+          INSERT INTO login_selection_replay (
+            jti, expires_at, consumed_at
+          ) VALUES (?, ?, ?)
+          ON CONFLICT(jti) DO NOTHING
+        `,
+        args: [jti, expiresAtSec, now],
+      })
+    );
+    return rowsAffected === 1;
   }
 
   return {
     async has(jti: string): Promise<boolean> {
-      return await run(async (c) => {
-        await prune(c);
-        const result = await c.execute({
-          sql: `
-            SELECT jti
-            FROM login_selection_replay
-            WHERE jti = ? AND expires_at > ?
-            LIMIT 1
-          `,
-          args: [jti, nowSec()],
-        });
-        return result.rows.length > 0;
-      });
+      const { rows } = await run((c) =>
+        c.execute({
+          sql: `SELECT jti FROM login_selection_replay WHERE jti = ?`,
+          args: [jti],
+        })
+      );
+      return rows.length > 0;
     },
     async add(jti: string, expiresAtSec: number): Promise<void> {
       await consume(jti, expiresAtSec);
@@ -71,9 +57,4 @@ async function defaultReplayWithDb<T>(
 ): Promise<T> {
   const { withDb } = await import("./db.ts");
   return await withDb(fn);
-}
-
-function isUniqueConstraintError(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : String(error);
-  return /unique|duplicate|primary key/i.test(message);
 }

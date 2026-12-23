@@ -13,7 +13,7 @@
  *
  * Stores all flow + session state in Turso.
  */
-import { withDb } from "./db.ts";
+import { type DbClient, withDb as withAnyDb } from "./db.ts";
 import {
   generateEs256KeyPair,
   importEs256PrivateKey,
@@ -24,18 +24,23 @@ import {
   signEs256,
 } from "./jose.ts";
 import {
+  assertPublicHost,
   type AuthServerMetadata,
   discoverAccountCreationAuthServer,
   discoverAuthServer,
+  hostFetch,
   normalizeServiceEndpoint,
   resolveIdentity,
 } from "./identity.ts";
 import { lookUpHost, lookUpIdentity } from "./login-lookup.ts";
+import { within } from "./short-memory.ts";
 import {
   ATPROTO_FETCH_TIMEOUT_MS,
   clientId as defaultMetadataClientId,
   IS_DEV,
   OAUTH_KID,
+  OAUTH_PREVIOUS_KID,
+  OAUTH_PREVIOUS_PRIVATE_JWK,
   OAUTH_PRIVATE_JWK,
   redirectUri as defaultRedirectUri,
 } from "./env.ts";
@@ -56,13 +61,24 @@ import { hasValidLoginSelectionContinuationBinding } from "./oauth-continuation.
 import { readResponseTextWithLimit } from "./security.ts";
 import { OAuthStateCleanup } from "./oauth-state-cleanup.ts";
 import { openFromStorage, sealForStorage } from "./secret-storage.ts";
-import { atHost, logOAuthFailure } from "./oauth-failure.ts";
+import {
+  atHost,
+  DatabaseUnavailableError,
+  logOAuthFailure,
+} from "./oauth-failure.ts";
 import { releaseWorkerLease, tryAcquireWorkerLease } from "./worker-lease.ts";
 
 const STATE_TTL_MS = 10 * 60 * 1000;
 const ACCESS_TOKEN_REFRESH_THRESHOLD_MS = 60 * 1000;
 const IDENTITY_RECHECK_INTERVAL_MS = 10 * 60 * 1000;
 const MAX_OAUTH_SERVER_RESPONSE_BYTES = 64 * 1024;
+/** Room for the longest way back we accept. Only a host can go over this. */
+const MAX_STORED_FLOW_CHARS = 32_000;
+/** Over before the login screen stops waiting. */
+const START_DEADLINE_MS = 10_000;
+/** How much of that an earlier login may take up. */
+const EXISTING_GRANT_MS = 3_000;
+const MOST_NONCES = 1_000;
 const oauthStateCleanup = new OAuthStateCleanup((did, serialized) => {
   void giveBackStoredLogin(did, serialized);
 });
@@ -230,6 +246,7 @@ interface FlowState {
   dpopPrivateJwk: JsonWebKey;
   dpopPublicJwk: JsonWebKey;
   oauthClientId?: string;
+  clientKid?: string;
   redirectUri?: string;
   scope?: string;
   requiredScope?: string;
@@ -251,6 +268,8 @@ interface FlowState {
   action?: OAuthAction;
   targetName?: string;
   asNonce?: string;
+  /** Someone has already come back with this one. */
+  used?: true;
 }
 
 export interface SessionData {
@@ -261,6 +280,8 @@ export interface SessionData {
   /** Exact OAuth client_id that received this refresh token. Older rows were
    * issued by the site's default client before per-origin clients existed. */
   oauthClientId?: string;
+  /** Which of our keys this login was made with. Hosts won't take another. */
+  clientKid?: string;
   accessToken: string;
   refreshToken: string;
   expiresAt: number; // ms epoch
@@ -317,18 +338,24 @@ async function buildDpopProof(opts: DpopProofOptions): Promise<string> {
 async function buildClientAssertion(
   audience: string,
   clientId: string,
+  loginKid: string | undefined,
 ): Promise<string> {
   if (isPublicLocalhostOAuthClientId(clientId)) {
     throw new Error("local OAuth client does not use client assertions");
   }
   if (!OAUTH_PRIVATE_JWK || !OAUTH_KID) throw new OAuthNotConfiguredError();
-  const privateKey = await loadSigningKey(
-    "OAUTH_PRIVATE_JWK",
-    OAUTH_PRIVATE_JWK,
-  );
+  // A login that doesn't name its key is from before we wrote that down.
+  const usePrevious = OAUTH_PREVIOUS_PRIVATE_JWK && OAUTH_PREVIOUS_KID &&
+    (!loginKid || loginKid === OAUTH_PREVIOUS_KID);
+  const privateKey = usePrevious
+    ? await loadSigningKey(
+      "OAUTH_PREVIOUS_PRIVATE_JWK",
+      OAUTH_PREVIOUS_PRIVATE_JWK!,
+    )
+    : await loadSigningKey("OAUTH_PRIVATE_JWK", OAUTH_PRIVATE_JWK);
   const iat = Math.floor(Date.now() / 1000);
   return signEs256({
-    header: { kid: OAUTH_KID! },
+    header: { kid: usePrevious ? OAUTH_PREVIOUS_KID : OAUTH_KID },
     payload: {
       iss: clientId,
       sub: clientId,
@@ -343,22 +370,32 @@ async function buildClientAssertion(
 
 /* ---------------- DB-backed flow + session storage ---------------- */
 
+/** Says when it was the database, so a login never blames the host for it. */
+async function withDb<T>(fn: (c: DbClient) => Promise<T>): Promise<T> {
+  try {
+    return await withAnyDb(fn);
+  } catch {
+    throw new DatabaseUnavailableError();
+  }
+}
+
 async function saveFlowState(state: FlowState): Promise<void> {
   const sealed = await sealForStorage(`oauth_state:${state.state}`, state);
+  if (sealed.length > MAX_STORED_FLOW_CHARS) {
+    throw new Error("PAR response left too much to save");
+  }
   await withDb(async (c) => {
     await c.execute({
-      sql: `INSERT INTO oauth_state (key, value, expires_at)
-         VALUES (?, ?, ?)
-         ON CONFLICT(key) DO UPDATE SET
-           value = excluded.value,
-           expires_at = excluded.expires_at`,
+      sql: `INSERT INTO oauth_state (key, value, expires_at) VALUES (?, ?, ?)`,
       args: [state.state, sealed, Date.now() + STATE_TTL_MS],
     });
     await oauthStateCleanup.run(c);
   });
 }
 
-async function loadFlowState(stateKey: string): Promise<FlowState | null> {
+async function loadFlowState(
+  stateKey: string,
+): Promise<{ flow: FlowState; stored: string } | null> {
   return await withDb(async (c) => {
     const r = await c.execute({
       sql: `SELECT value, expires_at FROM oauth_state WHERE key = ?`,
@@ -373,19 +410,34 @@ async function loadFlowState(stateKey: string): Promise<FlowState | null> {
       });
       return null;
     }
-    return await openFromStorage<FlowState>(
+    const stored = String(row.value);
+    const flow = await openFromStorage<FlowState>(
       `oauth_state:${stateKey}`,
-      String(row.value),
+      stored,
     );
+    return flow && { flow, stored };
   });
 }
 
-async function deleteFlowState(stateKey: string): Promise<void> {
-  await withDb(async (c) => {
-    await c.execute({
-      sql: `DELETE FROM oauth_state WHERE key = ?`,
-      args: [stateKey],
+/**
+ * Only one visit can use a login, even if two arrive together. The row stays
+ * until it runs out, without its keys, to say where the other one should go.
+ */
+async function claimFlowState(
+  { flow, stored }: { flow: FlowState; stored: string },
+): Promise<boolean> {
+  const used = await sealForStorage(`oauth_state:${flow.state}`, {
+    ...flow,
+    used: true,
+    pkceVerifier: "",
+    dpopPrivateJwk: {},
+  });
+  return await withDb(async (c) => {
+    const result = await c.execute({
+      sql: `UPDATE oauth_state SET value = ? WHERE key = ? AND value = ?`,
+      args: [used, flow.state, stored],
     });
+    return Number(result.rowsAffected ?? 0) === 1;
   });
 }
 
@@ -674,7 +726,12 @@ async function existingGrantForScopeUpgrade(
   for (let attempt = 0; attempt < 2; attempt++) {
     const before = await loadStoredSession(did).catch(() => null);
     if (!before) return { session: null };
-    const valid = await getValidSession(did, { quiet: true }).catch(() => null);
+    // If another server stopped while renewing this, nobody can use it for a
+    // while. That shouldn't stop a new login.
+    const valid = await within(
+      getValidSession(did, { quiet: true }),
+      EXISTING_GRANT_MS,
+    ).catch(() => null);
     if (valid) return { session: valid };
     const after = await loadStoredSession(did).catch(() => null);
     if (!after) return { session: null };
@@ -690,6 +747,40 @@ async function existingGrantForScopeUpgrade(
 }
 
 /* ---------------- Login (PAR) ---------------- */
+
+interface Deadline {
+  signal: AbortSignal;
+  /** Rejects when it's over. Lookups are raced against this, not stopped,
+   * because someone else may be waiting for the same answer. */
+  late: Promise<never>;
+}
+
+/** One limit for the whole start, however many servers it has to ask. */
+function startDeadline(): Deadline {
+  const signal = AbortSignal.timeout(START_DEADLINE_MS);
+  const late = new Promise<never>((_, reject) => {
+    signal.addEventListener("abort", () => reject(signal.reason));
+  });
+  late.catch(() => {});
+  return { signal, late };
+}
+
+/** Tell the host who's coming, then keep what we need for when they're back. */
+async function sendToHost(
+  flow: FlowState,
+  browserBinding: string,
+  { signal, late }: Deadline,
+): Promise<{ redirectUrl: string; state: string; browserBinding: string }> {
+  const requestUri = await Promise.race([pushParRequest(flow, signal), late])
+    .catch((error) => {
+      throw atHost(error, flow.pdsUrl);
+    });
+  await saveFlowState(flow);
+  const authUrl = new URL(flow.asMeta.authorization_endpoint);
+  authUrl.searchParams.set("client_id", flow.oauthClientId!);
+  authUrl.searchParams.set("request_uri", requestUri);
+  return { redirectUrl: authUrl.toString(), state: flow.state, browserBinding };
+}
 
 export async function startLogin(
   handleOrDid: string,
@@ -710,7 +801,9 @@ export async function startLogin(
       capabilities ?? ["identity"],
     )
   ) throw new Error("invalid OAuth continuation binding");
-  const id = await lookUpIdentity(handleOrDid);
+  const deadline = startDeadline();
+  const { late } = deadline;
+  const id = await Promise.race([lookUpIdentity(handleOrDid), late]);
   const persistSession = shouldPersistOAuthSession(
     options?.persistSession,
     options?.continuation,
@@ -724,7 +817,7 @@ export async function startLogin(
     options?.preserveExistingScopes,
   );
   const existingGrant = existingPolicy.validateForReplacement
-    ? await existingGrantForScopeUpgrade(id.did)
+    ? await Promise.race([existingGrantForScopeUpgrade(id.did), late])
     : null;
   const existing = existingPolicy.unionValidScope
     ? existingGrant?.session ?? null
@@ -740,9 +833,11 @@ export async function startLogin(
     : DEFAULT_OAUTH_SCOPE);
   assertCurrentOAuthScope(requestedScope);
   const config = oauthClientConfig({ ...options, scope: requestedScope });
-  const asMeta = await lookUpHost(id.pdsUrl).catch((error) => {
-    throw atHost(error, id.pdsUrl);
-  });
+  const asMeta = await Promise.race([lookUpHost(id.pdsUrl), late]).catch(
+    (error) => {
+      throw atHost(error, id.pdsUrl);
+    },
+  );
   const clientId = oauthClientId(config);
 
   const dpop = await generateEs256KeyPair();
@@ -757,6 +852,7 @@ export async function startLogin(
     dpopPrivateJwk: dpop.privateJwk,
     dpopPublicJwk: dpop.publicJwk,
     oauthClientId: clientId,
+    clientKid: OAUTH_KID,
     redirectUri: config.redirectUri,
     scope: config.scope,
     requiredScope,
@@ -774,16 +870,7 @@ export async function startLogin(
     action: options?.action,
     targetName: options?.targetName,
   };
-  await saveFlowState(flow);
-
-  const parRes = await pushParRequest(flow).catch((error) => {
-    throw atHost(error, flow.pdsUrl);
-  });
-  const authUrl = new URL(asMeta.authorization_endpoint);
-  authUrl.searchParams.set("client_id", clientId);
-  authUrl.searchParams.set("request_uri", parRes.requestUri);
-
-  return { redirectUrl: authUrl.toString(), state, browserBinding };
+  return await sendToHost(flow, browserBinding, deadline);
 }
 
 export class OAuthAccountCreationUnsupportedError extends Error {
@@ -826,11 +913,13 @@ export async function startHostAccountCreation(
   assertCurrentOAuthScope(requestedScope);
   const config = oauthClientConfig({ ...options, scope: requestedScope });
   const pdsUrl = normalizeServiceEndpoint(serviceEndpoint);
-  const asMeta = await discoverAccountCreationAuthServer(pdsUrl).catch(
-    (error) => {
-      throw atHost(error, pdsUrl);
-    },
-  );
+  const deadline = startDeadline();
+  const asMeta = await Promise.race([
+    discoverAccountCreationAuthServer(pdsUrl, { signal: deadline.signal }),
+    deadline.late,
+  ]).catch((error) => {
+    throw atHost(error, pdsUrl);
+  });
   if (!asMeta.prompt_values_supported?.includes("create")) {
     throw new OAuthAccountCreationUnsupportedError(
       new URL(pdsUrl).hostname,
@@ -848,6 +937,7 @@ export async function startHostAccountCreation(
     dpopPrivateJwk: dpop.privateJwk,
     dpopPublicJwk: dpop.publicJwk,
     oauthClientId: clientId,
+    clientKid: OAUTH_KID,
     redirectUri: config.redirectUri,
     scope: config.scope,
     requiredScope,
@@ -865,82 +955,37 @@ export async function startHostAccountCreation(
     action: options?.action,
     targetName: options?.targetName,
   };
-  await saveFlowState(flow);
-
-  const parRes = await pushParRequest(flow).catch((error) => {
-    throw atHost(error, flow.pdsUrl);
-  });
-  const authUrl = new URL(asMeta.authorization_endpoint);
-  authUrl.searchParams.set("client_id", clientId);
-  authUrl.searchParams.set("request_uri", parRes.requestUri);
-  return { redirectUrl: authUrl.toString(), state, browserBinding };
-}
-
-interface ParResponse {
-  requestUri: string;
-  expiresIn: number;
+  return await sendToHost(flow, browserBinding, deadline);
 }
 
 async function pushParRequest(
   flow: FlowState,
+  signal: AbortSignal,
   attempt = 0,
-): Promise<ParResponse> {
-  const clientId = flow.oauthClientId ?? oauthClientId(oauthClientConfig());
-  const flowRedirectUri = flow.redirectUri ?? defaultRedirectUri();
-  const scope = flow.scope ?? DEFAULT_OAUTH_SCOPE;
-  const body = new URLSearchParams({
-    response_type: "code",
-    client_id: clientId,
-    redirect_uri: flowRedirectUri,
-    scope,
-    state: flow.state,
-    code_challenge: await sha256B64u(flow.pkceVerifier),
-    code_challenge_method: "S256",
-  });
-  if (flow.handle) body.set("login_hint", flow.handle);
-  if (flow.prompt) body.set("prompt", flow.prompt);
-  if (!isPublicLocalhostOAuthClientId(clientId)) {
-    body.set(
-      "client_assertion_type",
-      "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
-    );
-    body.set(
-      "client_assertion",
-      await buildClientAssertion(flow.asMeta.issuer, clientId),
-    );
-  }
-
-  const dpopProof = await buildDpopProof({
-    privateJwk: flow.dpopPrivateJwk,
-    publicJwk: flow.dpopPublicJwk,
-    htm: "POST",
-    htu: flow.asMeta.pushed_authorization_request_endpoint,
-    nonce: flow.asNonce,
-  });
-
-  const res = await fetch(flow.asMeta.pushed_authorization_request_endpoint, {
-    method: "POST",
-    headers: {
-      "content-type": "application/x-www-form-urlencoded",
-      dpop: dpopProof,
+): Promise<string> {
+  if (attempt === 0) flow.asNonce = lastNonces.get(flow.asMeta.issuer);
+  const { res, newNonce } = await postAsClient(
+    flow,
+    flow.asMeta.pushed_authorization_request_endpoint,
+    {
+      response_type: "code",
+      redirect_uri: flow.redirectUri ?? defaultRedirectUri(),
+      scope: flow.scope ?? DEFAULT_OAUTH_SCOPE,
+      state: flow.state,
+      code_challenge: await sha256B64u(flow.pkceVerifier),
+      code_challenge_method: "S256",
+      ...(flow.handle && { login_hint: flow.handle }),
+      ...(flow.prompt && { prompt: flow.prompt }),
     },
-    body,
-    redirect: "manual",
-    signal: AbortSignal.timeout(ATPROTO_FETCH_TIMEOUT_MS),
-  });
-
-  const newNonce = res.headers.get("dpop-nonce");
-  if (newNonce && newNonce !== flow.asNonce) {
-    flow.asNonce = newNonce;
-    await saveFlowState(flow);
-  }
+    signal,
+  );
 
   if (res.status === 400 || res.status === 401) {
     const errBody = await readOAuthServerJson(res).catch(() => ({})) as {
       error?: string;
     };
     if (errBody.error === "use_dpop_nonce" && attempt === 0 && newNonce) {
-      return await pushParRequest(flow, 1);
+      return await pushParRequest(flow, signal, 1);
     }
     throw new Error(`PAR error: ${oauthServerErrorCode(errBody.error)}`);
   }
@@ -956,7 +1001,7 @@ async function pushParRequest(
     typeof json.expires_in !== "number" ||
     !Number.isFinite(json.expires_in) || json.expires_in <= 0
   ) throw new Error("PAR response was invalid");
-  return { requestUri: json.request_uri, expiresIn: json.expires_in };
+  return json.request_uri;
 }
 
 /* ---------------- Callback / token exchange ---------------- */
@@ -1044,20 +1089,29 @@ export async function flowMatchesBrowserBindingForTest(
   );
 }
 
-/** Consume a denied authorization flow while retaining only the safe context
- * needed to restore the action that initiated it. */
+/** The same way back was opened twice, and the first visit has the login. */
+export class LoginAlreadyUsedError extends Error {
+  constructor(readonly returnTo: string | undefined) {
+    super("login already used");
+    this.name = "LoginAlreadyUsedError";
+  }
+}
+
+/** Consume a denied or failed authorization flow while retaining only the safe
+ * context needed to restore the action that initiated it. */
 export async function cancelOAuthFlow(
   state: string,
   expectedClient: OAuthCallbackClientBinding,
   browserBinding: string,
 ): Promise<CancelledOAuthFlow | null> {
-  const flow = await loadFlowState(state);
-  if (!flow) return null;
+  const saved = await loadFlowState(state);
+  if (!saved) return null;
+  const { flow } = saved;
   if (!flowMatchesCallbackClient(flow, expectedClient)) {
     return null;
   }
   if (!await flowMatchesBrowserBinding(flow, browserBinding)) return null;
-  await deleteFlowState(state);
+  if (!flow.used) await claimFlowState(saved);
   return {
     returnTo: flow.returnTo,
     intent: flow.intent,
@@ -1077,14 +1131,16 @@ export async function completeCallback(
   expectedClient: OAuthCallbackClientBinding,
   browserBinding: string,
 ): Promise<CallbackResult> {
-  const flow = await loadFlowState(params.state);
-  if (!flow) throw new Error("invalid or expired state");
+  const saved = await loadFlowState(params.state);
+  if (!saved) throw new Error("invalid or expired state");
+  const { flow } = saved;
   if (!flowMatchesCallbackClient(flow, expectedClient)) {
     throw new Error("OAuth callback client mismatch");
   }
   if (!await flowMatchesBrowserBinding(flow, browserBinding)) {
     throw new Error("OAuth callback browser mismatch");
   }
+  if (flow.used) throw new LoginAlreadyUsedError(flow.returnTo);
   if (
     !hasValidLoginSelectionContinuationBinding(
       flow.returnTo ?? null,
@@ -1111,6 +1167,14 @@ export async function completeCallback(
     );
   }
 
+  // Before the claim, so if our own lookup fails they can try again.
+  await assertPublicHost(flow.asMeta.token_endpoint).catch((error) => {
+    throw atHost(error, flow.pdsUrl);
+  });
+  // A host may cancel the whole login if it sees the same code twice.
+  if (!await claimFlowState(saved)) {
+    throw new LoginAlreadyUsedError(flow.returnTo);
+  }
   const tokenRes = await tokenRequest(flow, {
     grant_type: "authorization_code",
     code: params.code,
@@ -1127,6 +1191,7 @@ export async function completeCallback(
       pdsUrl: flow.pdsUrl,
       asIssuer: flow.asMeta.issuer,
       oauthClientId: flow.oauthClientId,
+      clientKid: flow.clientKid,
       refreshToken: tokenRes.refresh_token,
       dpopPrivateJwk: flow.dpopPrivateJwk,
       dpopPublicJwk: flow.dpopPublicJwk,
@@ -1139,7 +1204,6 @@ export async function completeCallback(
     throw error;
   });
   if (!kept) giveBack();
-  await deleteFlowState(params.state);
   return result;
 }
 
@@ -1190,6 +1254,7 @@ async function acceptLogin(
       pdsUrl,
       asIssuer: flow.asMeta.issuer,
       oauthClientId: flow.oauthClientId ?? oauthClientId(oauthClientConfig()),
+      clientKid: flow.clientKid,
       accessToken: tokenRes.access_token,
       refreshToken: tokenRes.refresh_token,
       expiresAt: Date.now() + tokenRes.expires_in * 1000,
@@ -1326,11 +1391,15 @@ async function tokenRequest(
     dpopPrivateJwk: JsonWebKey;
     dpopPublicJwk: JsonWebKey;
     oauthClientId?: string;
+    clientKid?: string;
     asNonce?: string;
   },
   bodyParams: Record<string, string>,
   attempt = 0,
 ): Promise<TokenResponse> {
+  if (attempt === 0) {
+    flow.asNonce = lastNonces.get(flow.asMeta.issuer) ?? flow.asNonce;
+  }
   const { res, newNonce } = await postAsClient(
     flow,
     flow.asMeta.token_endpoint,
@@ -1357,11 +1426,25 @@ async function tokenRequest(
   });
 }
 
+/** Each host's latest nonce. Without it, a host turns the first request away
+ * just to hand us one. */
+const lastNonces = new Map<string, string>();
+
+function rememberNonce(issuer: string, nonce: string): void {
+  lastNonces.delete(issuer);
+  if (nonce.length > 512) return;
+  lastNonces.set(issuer, nonce);
+  if (lastNonces.size > MOST_NONCES) {
+    lastNonces.delete(lastNonces.keys().next().value!);
+  }
+}
+
 /** Post to a host as this app, with the key the login belongs to. */
 async function postAsClient(
   flow: Parameters<typeof tokenRequest>[0],
   endpoint: string,
   bodyParams: Record<string, string>,
+  signal = AbortSignal.timeout(ATPROTO_FETCH_TIMEOUT_MS),
 ): Promise<{ res: Response; newNonce: string | null }> {
   const clientId = flow.oauthClientId ?? oauthClientId(oauthClientConfig());
   const body = new URLSearchParams({
@@ -1375,7 +1458,7 @@ async function postAsClient(
     );
     body.set(
       "client_assertion",
-      await buildClientAssertion(flow.asMeta.issuer, clientId),
+      await buildClientAssertion(flow.asMeta.issuer, clientId, flow.clientKid),
     );
   }
 
@@ -1387,7 +1470,7 @@ async function postAsClient(
     nonce: flow.asNonce,
   });
 
-  const res = await fetch(endpoint, {
+  const res = await hostFetch(endpoint, {
     method: "POST",
     headers: {
       "content-type": "application/x-www-form-urlencoded",
@@ -1395,12 +1478,13 @@ async function postAsClient(
     },
     body,
     redirect: "manual",
-    signal: AbortSignal.timeout(ATPROTO_FETCH_TIMEOUT_MS),
+    signal,
   });
 
   const newNonce = res.headers.get("dpop-nonce");
-  if (newNonce && newNonce !== flow.asNonce) {
+  if (newNonce) {
     flow.asNonce = newNonce;
+    rememberNonce(flow.asMeta.issuer, newNonce);
   }
   return { res, newNonce };
 }
@@ -1416,6 +1500,7 @@ export type HostLogin = Pick<
   | "dpopPrivateJwk"
   | "dpopPublicJwk"
   | "oauthClientId"
+  | "clientKid"
   | "asNonce"
   | "scope"
 >;
@@ -1469,6 +1554,7 @@ async function revokeAtHost(login: HostLogin): Promise<void> {
     dpopPrivateJwk: login.dpopPrivateJwk,
     dpopPublicJwk: login.dpopPublicJwk,
     oauthClientId: oauthClientIdForSession(login),
+    clientKid: login.clientKid,
     asNonce: login.asNonce,
   };
   // The nonce we kept is often old by now. The refusal comes with a new one.
@@ -1508,12 +1594,18 @@ async function refreshSession(session: SessionData): Promise<SessionData> {
     dpopPrivateJwk: session.dpopPrivateJwk,
     dpopPublicJwk: session.dpopPublicJwk,
     oauthClientId: oauthClientIdForSession(session),
+    clientKid: session.clientKid,
     asNonce: session.asNonce,
   };
   const tokenRes = await tokenRequest(
     tokenFlow,
     { grant_type: "refresh_token", refresh_token: session.refreshToken },
-  );
+  ).catch(async (error) => {
+    if (error.message === "token error: invalid_grant") {
+      await endRefusedLogin(session);
+    }
+    throw error;
+  });
   if (tokenRes.sub !== session.did) {
     await deleteSessionIfUnchanged(session);
     throw new Error(
@@ -1535,6 +1627,22 @@ async function refreshSession(session: SessionData): Promise<SessionData> {
     oauthClientId: tokenFlow.oauthClientId,
   };
   return await saveRefreshedSession(session, updated);
+}
+
+/** The host says this login is over, so it's over here too, on every device.
+ * If the row has changed, someone has just renewed it or logged in again, and
+ * nothing happens. */
+async function endRefusedLogin(session: SessionData): Promise<void> {
+  const unchanged = [session.did, storedAs.get(session) ?? ""];
+  await withDb((c) =>
+    c.execute({
+      sql: `DELETE FROM app_session WHERE did IN (
+        SELECT did FROM oauth_session WHERE did = ? AND value = ?
+      )`,
+      args: unchanged,
+    })
+  );
+  await deleteSessionIfUnchanged(session);
 }
 
 async function refreshSessionIdentity(
@@ -1693,7 +1801,7 @@ export async function authedFetch(
     accessToken: session.accessToken,
   });
 
-  const res = await fetch(url, {
+  const res = await hostFetch(url, {
     ...init,
     method,
     redirect: "manual",

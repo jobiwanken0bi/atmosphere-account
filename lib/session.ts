@@ -5,19 +5,14 @@
  *
  * The OAuth tokens themselves never leave the server.
  */
-import { define } from "../utils.ts";
+import { define, type SessionUser } from "../utils.ts";
 import { type DbClient, withDb } from "./db.ts";
 import { hmacSign, hmacVerify, randomB64u } from "./jose.ts";
-import { IS_DEV, sessionSecret } from "./env.ts";
+import { IS_DEV, sessionSecret, sessionSecrets } from "./env.ts";
 import { readRememberedAccounts } from "./remembered-accounts.ts";
 import { getEffectiveAccountType } from "./account-types.ts";
 import { lookupAccountHost, lookupAccountHostHint } from "./account-hosts.ts";
 import { giveBackStoredLogin, loadSession } from "./oauth.ts";
-
-export interface SessionUser {
-  did: string;
-  handle: string;
-}
 
 const SESSION_COOKIE = "atmo_sid";
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -62,12 +57,13 @@ async function readSessionCookie(req: Request): Promise<SessionUser | null> {
   if (!value) return null;
   const [sid, sig] = value.split(".");
   if (!sid || !sig) return null;
-  const ok = await hmacVerify(sessionSecret(), sid, sig);
+  const ok = await hmacVerify(sessionSecrets(), sid, sig);
   if (!ok) return null;
 
   return await withDb(async (c) => {
     const r = await c.execute({
-      sql: `SELECT did, handle, expires_at FROM app_session WHERE id = ?`,
+      sql: `SELECT did, handle, created_at, expires_at
+        FROM app_session WHERE id = ?`,
       args: [sid],
     });
     if (r.rows.length === 0) return null;
@@ -79,7 +75,11 @@ async function readSessionCookie(req: Request): Promise<SessionUser | null> {
       });
       return null;
     }
-    return { did: String(row.did), handle: String(row.handle) };
+    return {
+      did: String(row.did),
+      handle: String(row.handle),
+      loggedInAt: Number(row.created_at),
+    };
   });
 }
 
@@ -88,11 +88,35 @@ export async function destroySession(req: Request): Promise<void> {
   if (!value) return;
   const [sid, sig] = value.split(".");
   if (!sid || !sig) return;
-  const ok = await hmacVerify(sessionSecret(), sid, sig);
+  const ok = await hmacVerify(sessionSecrets(), sid, sig);
   if (!ok) return;
   const released = await withDb((c) => endSession(c, sid));
   // Logged out already. The host hears about it in its own time.
   if (released) void giveBackStoredLogin(released.did, released.serialized);
+}
+
+/** Log this account out here on every device, in case one of them is in someone
+ * else's hands. Only this account can ask. An old tab can be about another one,
+ * or about a login that's over, and then this does nothing and says so. */
+export async function destroyEverySession(
+  req: Request,
+  did: string,
+): Promise<boolean> {
+  const user = await readSessionCookie(req);
+  if (user?.did !== did) return false;
+  const { rows } = await withDb(async (c) => {
+    await c.execute({
+      sql: `DELETE FROM app_session WHERE did = ?`,
+      args: [user.did],
+    });
+    return await c.execute({
+      sql: `DELETE FROM oauth_session WHERE did = ? RETURNING value`,
+      args: [user.did],
+    });
+  });
+  const value = (rows[0] as Record<string, unknown> | undefined)?.value;
+  if (value) void giveBackStoredLogin(user.did, String(value));
+  return true;
 }
 
 /**
@@ -221,7 +245,10 @@ export const sessionMiddleware = define.middleware(async (ctx) => {
     },
   );
   try {
-    ctx.state.user = await readSessionCookie(ctx.req);
+    // The picker never asks who is logged in here, so it works without that.
+    ctx.state.user = ctx.url.pathname === "/login/select"
+      ? null
+      : await readSessionCookie(ctx.req);
     const rememberedAccounts = await rememberedAccountsPromise;
     ctx.state.rememberedAccounts = rememberedAccounts;
 

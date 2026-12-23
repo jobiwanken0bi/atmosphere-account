@@ -4,6 +4,7 @@ import LoginAppLogoReachability from "../../../../islands/LoginAppLogoReachabili
 import ConfirmedActionForm from "../../../../islands/ConfirmedActionForm.tsx";
 import { define } from "../../../../utils.ts";
 import { proxyAppviewPageResponse } from "../../../../lib/appview-client.ts";
+import { loginPickerOriginForRequest } from "../../../../lib/atmosphere-origins.ts";
 import { buildAccountMenuProps } from "../../../../lib/account-menu-props.ts";
 import {
   buildLoginAppProductionChecks,
@@ -36,6 +37,7 @@ import {
   DeveloperScreen,
   EnvironmentMark,
   EnvironmentStatus,
+  limitDeveloperPages,
   PreferredHostField,
   ReturnUrlsField,
 } from "../apps.tsx";
@@ -75,6 +77,8 @@ export const handler = define.handlers({
 
     const user = ctx.state.user;
     if (!user) return redirectToSignin(ctx.url);
+    const limited = await limitDeveloperPages(ctx.req, user.did);
+    if (limited) return limited;
 
     let profile: LoginAppProfile | null;
     try {
@@ -107,7 +111,7 @@ export const handler = define.handlers({
           app={null}
           checks={[]}
           readiness={null}
-          defaultOrigin={ctx.url.origin}
+          defaultOrigin={loginPickerOriginForRequest(ctx.url, ctx.req.headers)}
           values={emptyValues()}
           claimedHosts={claimedHosts}
           reviewNotes=""
@@ -128,7 +132,7 @@ export const handler = define.handlers({
         app={app}
         checks={checks}
         readiness={readiness}
-        defaultOrigin={ctx.url.origin}
+        defaultOrigin={loginPickerOriginForRequest(ctx.url, ctx.req.headers)}
         values={valuesFromApp(app)}
         claimedHosts={claimedHosts}
         reviewNotes={app.reviewNotes ?? ""}
@@ -158,6 +162,7 @@ export const handler = define.handlers({
 
     const limited = await enforceDurableRateLimit(ctx.req, {
       scope: "developer-app-update",
+      account: user.did,
       capacity: 20,
       refillMs: 60_000,
     });
@@ -190,7 +195,7 @@ export const handler = define.handlers({
           app={null}
           checks={[]}
           readiness={null}
-          defaultOrigin={ctx.url.origin}
+          defaultOrigin={loginPickerOriginForRequest(ctx.url, ctx.req.headers)}
           values={emptyValues()}
           claimedHosts={claimedHosts}
           reviewNotes=""
@@ -262,7 +267,7 @@ export const handler = define.handlers({
           app={current}
           checks={checks}
           readiness={readiness}
-          defaultOrigin={ctx.url.origin}
+          defaultOrigin={loginPickerOriginForRequest(ctx.url, ctx.req.headers)}
           values={status === 409 && current ? valuesFromApp(current) : values}
           claimedHosts={claimedHosts}
           reviewNotes={reviewNotes}
@@ -313,7 +318,6 @@ export function DeveloperAppDetailPage(
       account={account}
       back="/account/developer/apps#login-environments"
       backLabel="Back"
-      title="Environment"
     >
       {!app
         ? (

@@ -25,6 +25,7 @@ type AtmosphereLoginGlobal = {
     clientId?: string;
     clearUrl?: boolean;
     expectedState?: string;
+    onCancel?: () => void;
   }): {
     token: string;
     state: string;
@@ -34,6 +35,14 @@ type AtmosphereLoginGlobal = {
     issuer: string | null;
   } | null;
 };
+
+/** The app serves the script itself, unless a test says otherwise. */
+function scriptTag(attributes: Record<string, string> = {}) {
+  return {
+    src: "https://app.example/js/atmosphere-login.js",
+    getAttribute: (name: string) => attributes[name] ?? null,
+  };
+}
 
 async function loadBrowserSdk(
   inputUrl: string,
@@ -85,9 +94,7 @@ async function loadBrowserSdk(
     JSON.stringify({ state: "state-123", createdAt: Date.now() }),
   );
   setGlobal("document", {
-    currentScript: {
-      src: "https://login.atmosphereaccount.com/atmosphere-login.js",
-    },
+    currentScript: scriptTag(),
     readyState: "complete",
     querySelectorAll: () => [],
   });
@@ -284,14 +291,6 @@ Deno.test("browser SDK consumeSelection prefers exact state over overwritten leg
     const selection = sdk.login.consumeSelection({ clientId });
 
     assertEquals(selection?.state, "state-first");
-    assertEquals(
-      sdk.storage.has(`atmosphere_login_state:${clientId}:state-first`),
-      false,
-    );
-    assertEquals(
-      sdk.storage.has(`atmosphere_login_state:${clientId}`),
-      false,
-    );
   } finally {
     sdk.cleanup();
   }
@@ -390,6 +389,154 @@ Deno.test("browser SDK uses this tab for apps that still ask for a popup", async
     assertEquals(globalThis.location.href, url);
   } finally {
     sdk.cleanup();
+  }
+});
+
+const APP = "https://app.example/client.json";
+const RETURN = "https://app.example/callback";
+const NOT_STARTED = "login was not started in this browser";
+
+function answer(state: string, clientId = APP): string {
+  return `${RETURN}?${new URLSearchParams({
+    selection_token: "token-123",
+    client_id: clientId,
+    state,
+    did: "did:plc:alice",
+  })}`;
+}
+
+Deno.test("an answer only counts in the browser that asked, once, for 15 minutes", async () => {
+  const sdk = await loadBrowserSdk("https://app.example/start");
+  const start = () =>
+    sdk.login.continueWithAtmosphere({ clientId: APP, returnUri: RETURN })
+      .state;
+  const read = () =>
+    sdk.login.consumeSelection({ clientId: APP, clearUrl: false });
+  const realNow = Date.now;
+  try {
+    // Someone else's link, while this browser has a login of its own going.
+    const mine = start();
+    globalThis.location.href = answer("made-up");
+    assertThrows(read, NOT_STARTED);
+
+    globalThis.location.href = answer(mine);
+    assertEquals(read()?.did, "did:plc:alice");
+    assertThrows(read, NOT_STARTED);
+    // Back from their host to the picker, and on with another account.
+    globalThis.location.href = answer(mine).replace(
+      "selection_token=token",
+      "selection_token=another",
+    );
+    assertEquals(read()?.did, "did:plc:alice");
+    assertThrows(read, NOT_STARTED);
+    // The first one stays used.
+    globalThis.location.href = answer(mine);
+    assertThrows(read, NOT_STARTED);
+
+    sdk.storage.clear();
+    globalThis.location.href = answer("made-up");
+    assertThrows(read, NOT_STARTED);
+    assertThrows(() => sdk.login.consumeSelection(), NOT_STARTED);
+
+    const slow = start();
+    globalThis.location.href = answer(slow);
+    Date.now = () => realNow() + 16 * 60 * 1000;
+    assertThrows(read, NOT_STARTED);
+  } finally {
+    Date.now = realNow;
+    sdk.cleanup();
+  }
+});
+
+Deno.test("an app that keeps the state itself can vouch for it", async () => {
+  const sdk = await loadBrowserSdk(answer("from-my-server"));
+  try {
+    sdk.storage.clear();
+    const selection = sdk.login.consumeSelection({
+      clientId: APP,
+      expectedState: "from-my-server",
+    });
+    assertEquals(selection?.did, "did:plc:alice");
+  } finally {
+    sdk.cleanup();
+  }
+});
+
+Deno.test("changing your mind is reported, and the address is tidied", async () => {
+  const sdk = await loadBrowserSdk("https://app.example/start");
+  let cancelled = 0;
+  const read = () =>
+    sdk.login.consumeSelection({ clientId: APP, onCancel: () => cancelled++ });
+  try {
+    const { state } = sdk.login.continueWithAtmosphere({
+      clientId: APP,
+      returnUri: RETURN,
+    });
+    const back = (state: string) =>
+      `${RETURN}?page=2&error=access_denied&state=${state}&client_id=${
+        encodeURIComponent(APP)
+      }`;
+    // This one is the app's own OAuth talking, so it's left alone.
+    globalThis.location.href = back("not-ours");
+    assertEquals(read(), null);
+    assertEquals(cancelled, 0);
+    assertEquals(sdk.replacedUrl(), null);
+
+    globalThis.location.href = back(state);
+    assertEquals(read(), null);
+    assertEquals(cancelled, 1);
+    assertEquals(sdk.replacedUrl(), "/callback?page=2");
+  } finally {
+    sdk.cleanup();
+  }
+});
+
+Deno.test("a client ID can come back tidied", async () => {
+  const clientId = "http://localhost?redirect_uri=http%3A%2F%2F127.0.0.1%2F";
+  const sdk = await loadBrowserSdk("https://app.example/start");
+  try {
+    for (const options of [{ clientId }, undefined]) {
+      const { state } = sdk.login.continueWithAtmosphere({
+        clientId,
+        returnUri: RETURN,
+      });
+      globalThis.location.href = answer(state, new URL(clientId).toString());
+      assertEquals(
+        sdk.login.consumeSelection(options)?.did,
+        "did:plc:alice",
+      );
+    }
+  } finally {
+    sdk.cleanup();
+  }
+});
+
+Deno.test("people go to the real picker wherever the script came from", async () => {
+  for (
+    const [attributes, picker] of [
+      [{}, "https://login.atmosphereaccount.com"],
+      [
+        { "data-atmosphere-origin": "http://127.0.0.1:5173" },
+        "http://127.0.0.1:5173",
+      ],
+    ] as const
+  ) {
+    const sdk = await loadBrowserSdk("https://app.example/start", {
+      document: {
+        currentScript: scriptTag(attributes),
+        readyState: "complete",
+        querySelectorAll: () => [],
+      },
+    });
+    try {
+      const { url } = sdk.login.continueWithAtmosphere({
+        clientId: APP,
+        returnUri: RETURN,
+      });
+      assertEquals(new URL(url).origin, picker);
+    } finally {
+      sdk.cleanup();
+    }
   }
 });
 

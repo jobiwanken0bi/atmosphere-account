@@ -1,34 +1,17 @@
 (function () {
   const script = document.currentScript;
-  const scriptOrigin = script && script.src
-    ? new URL(script.src, location.href).origin
-    : "https://login.atmosphereaccount.com";
-  const defaultOrigin = defaultAtmosphereOrigin(scriptOrigin);
+  const defaultOrigin =
+    script && script.getAttribute("data-atmosphere-origin") ||
+    "https://login.atmosphereaccount.com";
   const STATE_PREFIX = "atmosphere_login_state:";
   const STATE_MAX_AGE_MS = 15 * 60 * 1000;
   const MAX_STATE_STORAGE_ENTRIES = 40;
   const BUTTON_ENHANCED_ATTR = "data-atmosphere-login-enhanced";
   const BUTTON_SELECTOR = "[data-atmosphere-login]";
   const GIVE_UP_WAITING_MS = 10 * 1000;
-  const VERSION = "1.0.0";
+  const VERSION = "1.0.1";
   const MARK_PATH =
     "M22.383 16A6.383 6.383 0 1 0 21.328 19.515A5.915 5.915 0 0 0 32 16A6.42 6.42 0 0 0 29.046 10.596A6.42 6.42 0 0 0 21.404 2.954A6.42 6.42 0 0 0 10.596 2.954A6.42 6.42 0 0 0 2.954 10.596A6.42 6.42 0 0 0 2.954 21.404A6.42 6.42 0 0 0 10.596 29.046A6.42 6.42 0 0 0 21.793 28.347A1.106 1.106 0 0 0 19.797 27.393A4.207 4.207 0 0 1 12.153 27.283A1.106 1.106 0 0 0 10.742 26.699A4.207 4.207 0 0 1 5.301 21.258A1.106 1.106 0 0 0 4.717 19.847A4.207 4.207 0 0 1 4.717 12.153A1.106 1.106 0 0 0 5.301 10.742A4.207 4.207 0 0 1 10.742 5.301A1.106 1.106 0 0 0 12.153 4.717A4.207 4.207 0 0 1 19.847 4.717A1.106 1.106 0 0 0 21.258 5.301A4.207 4.207 0 0 1 26.699 10.742A1.106 1.106 0 0 0 27.283 12.153A4.207 4.207 0 0 1 29.787 16A3.702 3.702 0 0 1 22.383 16ZM20.17 16A4.17 4.17 0 1 1 11.83 16A4.17 4.17 0 1 1 20.17 16Z";
-
-  function defaultAtmosphereOrigin(origin) {
-    try {
-      const url = new URL(origin);
-      if (
-        url.protocol === "https:" &&
-        (url.hostname === "atmosphereaccount.com" ||
-          url.hostname === "www.atmosphereaccount.com")
-      ) {
-        return "https://login.atmosphereaccount.com";
-      }
-      return url.origin;
-    } catch {
-      return "https://login.atmosphereaccount.com";
-    }
-  }
 
   function randomState() {
     const bytes = new Uint8Array(24);
@@ -41,12 +24,23 @@
     );
   }
 
+  /** The picker answers with a tidied client ID, so compare them that way. */
+  function tidyClientId(clientId) {
+    try {
+      const url = new URL(clientId);
+      url.hash = "";
+      return url.toString();
+    } catch {
+      return clientId;
+    }
+  }
+
   function legacyStorageKey(clientId) {
-    return `${STATE_PREFIX}${clientId}`;
+    return `${STATE_PREFIX}${tidyClientId(clientId)}`;
   }
 
   function stateStorageKey(clientId, state) {
-    return `${STATE_PREFIX}${clientId}:${state}`;
+    return `${legacyStorageKey(clientId)}:${state}`;
   }
 
   function parseStoredState(raw) {
@@ -131,7 +125,7 @@
       );
       pruneStoredStates(now);
     } catch {
-      // State is still sent to the app; storage is just a convenience check.
+      // The app's own server may be the one checking the state.
     }
     if (options.popup) {
       console.info(
@@ -155,42 +149,61 @@
     };
   }
 
-  function consumeSelection(options) {
+  /** Whether this browser started that login lately. Each answer counts once,
+   * but the login stays open for a while, so someone can go Back from their
+   * host and choose another account. */
+  function startedHere(clientId, state, token) {
+    try {
+      const storage = globalThis.sessionStorage;
+      const key = stateStorageKey(clientId, state);
+      const stored = parseStoredState(
+        storage.getItem(key) || storage.getItem(legacyStorageKey(clientId)),
+      );
+      // The end of its signature is enough to know an answer again.
+      const mark = token && token.slice(-43);
+      if (
+        !stored || stored.state !== state ||
+        Date.now() - stored.createdAt > STATE_MAX_AGE_MS ||
+        (token && stored.used?.includes(mark))
+      ) return false;
+      if (token) {
+        const used = [...(stored.used || []), mark];
+        storage.setItem(key, JSON.stringify({ ...stored, used }));
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function consumeSelection(options = {}) {
     const params = new URL(globalThis.location.href).searchParams;
     const token = params.get("selection_token");
     const state = params.get("state");
     const paramClientId = params.get("client_id");
-    const expectedClientId = options && options.clientId;
-    const clientId = expectedClientId || paramClientId;
-    if (!token || !state || !clientId) return null;
+    const clientId = options.clientId || paramClientId;
+    if (!state || !clientId) return null;
+    if (!token) {
+      // The app's own OAuth can say this too. Leave its answer for the app.
+      if (
+        params.get("error") === "access_denied" && startedHere(clientId, state)
+      ) {
+        if (options.clearUrl !== false) clearSelectionFromUrl();
+        if (options.onCancel) options.onCancel();
+      }
+      return null;
+    }
     if (
-      expectedClientId && paramClientId && paramClientId !== expectedClientId
+      paramClientId && tidyClientId(paramClientId) !== tidyClientId(clientId)
     ) {
       throw new Error("Login with Atmosphere client_id mismatch");
     }
-    if (options && options.expectedState && options.expectedState !== state) {
+    if (options.expectedState && options.expectedState !== state) {
       throw new Error("Login with Atmosphere state mismatch");
     }
-    const exactKey = stateStorageKey(clientId, state);
-    const legacyKey = legacyStorageKey(clientId);
-    let stored = null;
-    try {
-      stored = JSON.parse(
-        globalThis.sessionStorage.getItem(exactKey) ||
-          globalThis.sessionStorage.getItem(legacyKey) ||
-          "null",
-      );
-    } catch {
-      stored = null;
-    }
-    if (stored && stored.state && stored.state !== state) {
-      throw new Error("Login with Atmosphere state mismatch");
-    }
-    try {
-      globalThis.sessionStorage.removeItem(exactKey);
-      globalThis.sessionStorage.removeItem(legacyKey);
-    } catch {
-      // Ignore storage failures.
+    // Without this, a link could choose the account for whoever opens it.
+    if (!startedHere(clientId, state, token) && !options.expectedState) {
+      throw new Error("login was not started in this browser");
     }
     const selection = {
       token,
@@ -200,9 +213,7 @@
       handle: params.get("handle"),
       issuer: params.get("iss"),
     };
-    if (!options || options.clearUrl !== false) {
-      clearSelectionFromUrl();
-    }
+    if (options.clearUrl !== false) clearSelectionFromUrl();
     return selection;
   }
 
@@ -218,6 +229,7 @@
           "did",
           "handle",
           "iss",
+          "error",
         ]
       ) {
         url.searchParams.delete(key);

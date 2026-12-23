@@ -1,7 +1,6 @@
+import SkyScreen from "../../components/SkyScreen.tsx";
 import type { JSX } from "preact";
 import { define, type State } from "../../utils.ts";
-import Nav from "../../components/Nav.tsx";
-import Footer from "../../components/Footer.tsx";
 import HostRegisterForm from "../../islands/HostRegisterForm.tsx";
 import { bskyCdnAvatarUrl } from "../../lib/avatar.ts";
 import { buildAccountMenuProps } from "../../lib/account-menu-props.ts";
@@ -668,44 +667,37 @@ function RegisterHostPage(
 ) {
   const user = account.user;
   return (
-    <div id="page-top">
-      <div class="content-layer">
-        <Nav account={account} active="hosts" />
-        <main class="page page-screen" id="main-content">
-          <article class="screen claim">
-            <div class="screen-bar">
-              <a href="/hosts" class="back">Hosts</a>
-              <span class="screen-title">New Host</span>
+    <SkyScreen
+      account={account}
+      active="hosts"
+      back={{ href: "/hosts", text: "Hosts" }}
+      class="claim"
+    >
+      <div class="screen-body">
+        {error && <p class="notice notice-bad" role="alert">{error}</p>}
+        <header class="screen-hero">
+          <h1>Register a Test Host</h1>
+          <p>
+            For local .test addresses only. Real hosts are found automatically,
+            then claimed with a DNS record.
+          </p>
+        </header>
+        <div class="list claim-facts">
+          {user && (
+            <div class="cell">
+              <span class="cell-main">Managed By</span>
+              <span class="cell-value">@{user.handle}</span>
             </div>
-            <div class="screen-body">
-              {error && <p class="notice notice-bad" role="alert">{error}</p>}
-              <header class="screen-hero">
-                <h1>Register a Test Host</h1>
-                <p>
-                  For local .test addresses only. Real hosts are found
-                  automatically, then claimed with a DNS record.
-                </p>
-              </header>
-              <div class="list claim-facts">
-                {user && (
-                  <div class="cell">
-                    <span class="cell-main">Managed By</span>
-                    <span class="cell-value">@{user.handle}</span>
-                  </div>
-                )}
-                <a class="cell cell-go" href="/hosts/claim">
-                  <span class="cell-main">Claim a Real Host</span>
-                </a>
-              </div>
-              <HostRegisterForm
-                values={values}
-                hasOAuthSession={hasOAuthSession}
-              />
-            </div>
-          </article>
-        </main>
-        <Footer variant="compact" />
+          )}
+          <a class="cell cell-go" href="/hosts/claim">
+            <span class="cell-main">Claim a Real Host</span>
+          </a>
+        </div>
+        <HostRegisterForm
+          values={values}
+          hasOAuthSession={hasOAuthSession}
+        />
       </div>
-    </div>
+    </SkyScreen>
   );
 }

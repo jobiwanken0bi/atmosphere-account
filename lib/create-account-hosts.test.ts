@@ -6,6 +6,7 @@ import {
   HOST_CAPABILITY_OAUTH_ACCOUNT_CREATION,
   hostSignupPage,
   isCreateAccountHostEligible as eligible,
+  listCreateAccountHostOptions,
   matchingPreviewSignups,
   sortCreateAccountHostOptions,
   supportsOAuthAccountCreation,
@@ -194,4 +195,36 @@ Deno.test("an unclaimed host can't choose where people are sent to sign up", () 
     "https://somewhere-else.com/join",
   );
   assertEquals(hostSignupPage({ ...host, signupStatus: "closed" }), null);
+});
+
+Deno.test("a crowd on the create page reads the directory once", async () => {
+  const before = Deno.env.get("TURSO_DATABASE_URL");
+  Deno.env.set("TURSO_DATABASE_URL", "file::memory:");
+  const realFetch = globalThis.fetch;
+  // Running on localhost, the list is filled in from the live site.
+  globalThis.fetch = () => Promise.resolve(Response.json({ hosts: [] }));
+  try {
+    const { migrate, withDb } = await import("./db.ts");
+    await migrate();
+    const db = await withDb((c) => Promise.resolve(c));
+    const { execute } = db;
+    let queries = 0;
+    db.execute = ((...args: Parameters<typeof execute>) => {
+      queries++;
+      return execute.apply(db, args);
+    }) as typeof execute;
+    await listCreateAccountHostOptions();
+    assertEquals(queries > 0, true);
+    queries = 0;
+    await Promise.all(
+      Array.from({ length: 50 }, () => listCreateAccountHostOptions()),
+    );
+    await listCreateAccountHostOptions({ query: "social" });
+    assertEquals(queries, 0);
+    db.execute = execute;
+  } finally {
+    globalThis.fetch = realFetch;
+    if (before === undefined) Deno.env.delete("TURSO_DATABASE_URL");
+    else Deno.env.set("TURSO_DATABASE_URL", before);
+  }
 });

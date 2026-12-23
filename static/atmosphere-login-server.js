@@ -1,5 +1,5 @@
 /**
- * Login with Atmosphere 1.0.0, for the server of an app that offers it.
+ * Login with Atmosphere 1.0.1, for the server of an app that offers it.
  *
  * Runs anywhere with web-standard `fetch` and `crypto`: Node 20 or later, Deno,
  * Bun and edge runtimes. It has no dependencies, so save a copy in your project.
@@ -20,10 +20,14 @@ const DEFAULT_JWKS_TIMEOUT_MS = 3000;
 const DEFAULT_JWKS_CACHE_TTL_MS = 5 * 60 * 1000;
 const DEFAULT_JWKS_MAX_BYTES = 64 * 1024;
 const MAX_SELECTION_TOKEN_BYTES = 8 * 1024;
-// Someone sending made-up tokens can't make us ask for the keys over and over.
+const CLOCK_ALLOWANCE_SEC = 30;
+// Neither made-up tokens nor an outage can make us ask for the keys over and
+// over.
 const MIN_JWKS_REFRESH_MS = 30 * 1000;
+// The keys rarely change, so old ones beat no login at all, for a while.
+const MAX_JWKS_AGE_MS = 24 * 60 * 60 * 1000;
+const JWKS_RETRY_MS = 200;
 const jwksCache = new Map();
-const jwksRequests = new Map();
 
 /**
  * @typedef {object} AtmosphereLoginOptions
@@ -43,9 +47,16 @@ const jwksRequests = new Map();
  * @property {string} handle A name to show. People can change it.
  * @property {string | null} pdsUrl
  *
+ * @typedef {"not_started" | "cancelled" | "expired" | "replayed"
+ *   | "clock_behind" | "wrong_client" | "wrong_return_uri" | "invalid_token"
+ *   | "invalid_request" | "keys_unavailable" | "store_unavailable"
+ * } AtmosphereLoginErrorCode
+ *
  * @typedef {{ ok: true, account: ChosenAccount, claims: any, cookie: string }
- *   | { ok: false, error: string, cancelled: boolean, cookie: string | null }
- * } AtmosphereLoginResult
+ *   | { ok: false, code: AtmosphereLoginErrorCode, error: string,
+ *       cancelled: boolean, cookie: string | null, cause?: unknown }
+ * } AtmosphereLoginResult Act on `code`, which never changes. `cause` is the
+ * error behind it, when there is one.
  */
 
 /** Everything an app's server needs for Login with Atmosphere.
@@ -64,8 +75,12 @@ export function createAtmosphereLogin(options) {
   const secure = new URL(returnUri).protocol === "https:";
   const cookieName = (state) =>
     `${secure ? "__Host-" : ""}${STATE_COOKIE}${state}`;
-  const cookieFlags = (maxAge) =>
-    `Path=/; Max-Age=${maxAge}; HttpOnly; SameSite=Lax${
+  // Lasts a while instead of being used up, so someone can go Back from their
+  // host and choose another account. Each answer still counts only once.
+  const stateCookie = (state) =>
+    `${
+      cookieName(state)
+    }=1; Path=/; Max-Age=${STATE_COOKIE_MAX_AGE_SEC}; HttpOnly; SameSite=Lax${
       secure ? "; Secure" : ""
     }`;
 
@@ -82,9 +97,7 @@ export function createAtmosphereLogin(options) {
       return {
         url: url.toString(),
         state,
-        cookie: `${cookieName(state)}=1; ${
-          cookieFlags(STATE_COOKIE_MAX_AGE_SEC)
-        }`,
+        cookie: stateCookie(state),
       };
     },
 
@@ -93,50 +106,43 @@ export function createAtmosphereLogin(options) {
      * @param {{ url: string, headers: any }} request
      * @returns {Promise<AtmosphereLoginResult>} */
     async finish(request) {
-      const fail = (error, cookie = null, cancelled = false) => ({
+      const fail = (code, error, cookie = null, cause) => ({
         ok: false,
+        code,
         error,
-        cancelled,
+        cancelled: code === "cancelled",
         cookie,
+        cause,
       });
       let params;
       try {
         params = new URL(request.url, returnUri).searchParams;
       } catch {
-        return fail("invalid callback URL");
+        return fail("invalid_request", "invalid callback URL");
       }
       const state = params.get("state") || "";
       if (
         !/^[A-Za-z0-9_-]{32}$/.test(state) ||
         !hasCookie(request.headers, cookieName(state))
-      ) return fail("login was not started in this browser");
-      const cookie = `${cookieName(state)}=; ${cookieFlags(0)}`;
+      ) return fail("not_started", "login was not started in this browser");
+      const cookie = stateCookie(state);
       if (params.has("error")) {
-        const cancelled = params.get("error") === "access_denied";
-        return fail(
-          cancelled ? "cancelled" : "login failed",
-          cookie,
-          cancelled,
-        );
+        return params.get("error") === "access_denied"
+          ? fail("cancelled", "cancelled", cookie)
+          : fail("invalid_request", "login failed", cookie);
       }
-      let result;
-      try {
-        result = await verifyAtmosphereLoginCallback({
-          url: `${returnUri.split("#")[0].split("?")[0]}?${params}`,
-          atmosphereOrigin,
-          expectedClientId: clientId,
-          expectedReturnUri: returnUri,
-          expectedState: state,
-          replayStore,
-          fetchImpl,
-        });
-      } catch (error) {
-        return fail(
-          error instanceof Error ? error.message : "login failed",
-          cookie,
-        );
+      const result = await verifyAtmosphereLoginCallback({
+        url: `${returnUri.split("#")[0].split("?")[0]}?${params}`,
+        atmosphereOrigin,
+        expectedClientId: clientId,
+        expectedReturnUri: returnUri,
+        expectedState: state,
+        replayStore,
+        fetchImpl,
+      });
+      if (!result.ok) {
+        return fail(result.code, result.error, cookie, result.cause);
       }
-      if (!result.ok) return fail(result.error, cookie);
       const { claims } = result;
       return {
         ok: true,
@@ -172,6 +178,11 @@ export function createMemoryReplayStore() {
 }
 const defaultReplayStore = createMemoryReplayStore();
 
+/** Always in fixed words, so nothing a visitor sent ends up in an app's logs. */
+function refuse(code, error, more) {
+  return { ok: false, code, error, ...more };
+}
+
 function hasCookie(headers, name) {
   const header = typeof headers?.get === "function"
     ? headers.get("cookie")
@@ -184,17 +195,22 @@ export async function fetchAtmosphereLoginPublicJwk(
   atmosphereOrigin = ATMOSPHERE_ORIGIN,
   options = {},
 ) {
+  return selectAtmosphereLoginPublicJwk(
+    await fetchJwksWithKey(atmosphereOrigin, options),
+    options.kid,
+  );
+}
+
+/** The keys, asking again if the one we need is newer than our copy. */
+async function fetchJwksWithKey(atmosphereOrigin, options) {
   const jwks = await fetchAtmosphereLoginJwks(atmosphereOrigin, options);
-  try {
-    return selectAtmosphereLoginPublicJwk(jwks, options.kid);
-  } catch (error) {
-    if (!options.kid || options.cache === false) throw error;
-    const refreshed = await fetchAtmosphereLoginJwks(atmosphereOrigin, {
-      ...options,
-      refresh: true,
-    });
-    return selectAtmosphereLoginPublicJwk(refreshed, options.kid);
+  if (!options.kid || options.cache === false || findKey(jwks, options.kid)) {
+    return jwks;
   }
+  return await fetchAtmosphereLoginJwks(atmosphereOrigin, {
+    ...options,
+    refresh: true,
+  });
 }
 
 export async function fetchAtmosphereLoginPublicJwkForToken(
@@ -224,44 +240,80 @@ export async function fetchAtmosphereLoginJwks(
     return await requestJwks(url, options);
   }
   const cacheKey = url.toString();
+  if (!jwksCache.has(cacheKey)) jwksCache.set(cacheKey, { askedAtMs: 0 });
   const cached = jwksCache.get(cacheKey);
-  if (cached) {
-    const age = Date.now() - cached.fetchedAtMs;
-    const maxAge = options.refresh
-      ? Math.min(MIN_JWKS_REFRESH_MS, cacheTtlMs)
-      : cacheTtlMs;
-    if (age < maxAge) return cached.jwks;
-  }
-  let request = jwksRequests.get(cacheKey);
-  if (!request) {
-    request = requestJwks(url, options).then((jwks) => {
-      jwksCache.set(cacheKey, { jwks, fetchedAtMs: Date.now() });
+  const nowMs = Date.now();
+  const age = cached.jwks ? nowMs - cached.fetchedAtMs : Infinity;
+  if (age < cacheTtlMs && !options.refresh) return cached.jwks;
+
+  const usable = age < MAX_JWKS_AGE_MS;
+  const timeoutMs = options.timeoutMs ?? DEFAULT_JWKS_TIMEOUT_MS;
+  const sinceAskedMs = nowMs - cached.askedAtMs;
+  // Logins share one download. On edge runtimes it can die with the visitor who
+  // started it, so nobody joins one that should have finished.
+  if (!cached.request || sinceAskedMs >= timeoutMs) {
+    if (usable && sinceAskedMs < Math.min(MIN_JWKS_REFRESH_MS, cacheTtlMs)) {
+      return cached.jwks;
+    }
+    cached.askedAtMs = nowMs;
+    const request = requestJwks(url, options, !usable).then((jwks) => {
+      cached.jwks = jwks;
+      cached.fetchedAtMs = Date.now();
       return jwks;
-    }).finally(() => jwksRequests.delete(cacheKey));
-    jwksRequests.set(cacheKey, request);
+    }).finally(() => {
+      if (cached.request === request) cached.request = null;
+    });
+    request.catch(() => {}); // Nobody may be waiting for it.
+    cached.request = request;
   }
+  // Nobody waits while there are keys that still work. The next login gets the
+  // new ones.
+  if (usable && !options.refresh) return cached.jwks;
+  let timer;
   try {
-    return await request;
+    return await Promise.race([
+      cached.request,
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(jwksTimeout()), timeoutMs);
+      }),
+    ]);
   } catch (error) {
-    // The keys rarely change, so the last ones beat no login at all.
-    if (cached) return cached.jwks;
+    if (usable) return cached.jwks;
     throw error;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
-async function requestJwks(url, options) {
-  const fetchImpl = options.fetchImpl || fetch;
-  const timeoutMs = options.timeoutMs ?? DEFAULT_JWKS_TIMEOUT_MS;
-  const controller = typeof AbortController === "function"
-    ? new AbortController()
-    : null;
-  const timeoutId = controller && Number.isFinite(timeoutMs) && timeoutMs > 0
-    ? setTimeout(() => controller.abort(), timeoutMs)
-    : null;
+function jwksTimeout() {
+  return new Error("Login with Atmosphere JWKS request timed out");
+}
+
+async function requestJwks(url, options, retry = false) {
+  const controller = new AbortController();
+  const { signal } = controller;
+  const timer = setTimeout(
+    () => controller.abort(),
+    options.timeoutMs ?? DEFAULT_JWKS_TIMEOUT_MS,
+  );
+  try {
+    return await downloadJwks(url, options, signal).catch(async (error) => {
+      if (!retry || signal.aborted) throw error;
+      await new Promise((resolve) => setTimeout(resolve, JWKS_RETRY_MS));
+      return await downloadJwks(url, options, signal);
+    });
+  } catch (error) {
+    throw signal.aborted ? jwksTimeout() : error;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function downloadJwks(url, options, signal) {
   let response;
   try {
-    response = await fetchImpl(url, {
-      signal: controller?.signal,
+    response = await (options.fetchImpl || fetch)(url, {
+      signal,
       headers: { accept: "application/json" },
       // Edge runtimes don't have "error". A redirect still fails as not ok.
       redirect: "manual",
@@ -269,16 +321,11 @@ async function requestJwks(url, options) {
       next: { revalidate: 0 },
     });
   } catch (error) {
-    if (error?.name === "AbortError") {
-      throw new Error("Login with Atmosphere JWKS request timed out");
-    }
     throw new Error(
       `Login with Atmosphere JWKS request failed: ${
         error instanceof Error ? error.message : String(error)
       }`,
     );
-  } finally {
-    if (timeoutId !== null) clearTimeout(timeoutId);
   }
   if (!response.ok) {
     throw new Error(
@@ -294,25 +341,11 @@ async function requestJwks(url, options) {
     await response.body?.cancel().catch(() => {});
     throw new Error("Login with Atmosphere JWKS response was not JSON");
   }
-  const bodyTimeoutId =
-    controller && Number.isFinite(timeoutMs) && timeoutMs > 0
-      ? setTimeout(() => controller.abort(), timeoutMs)
-      : null;
-  let text;
-  try {
-    text = await readBoundedResponseText(
-      response,
-      options.maxResponseBytes ?? DEFAULT_JWKS_MAX_BYTES,
-      controller?.signal,
-    );
-  } catch (error) {
-    if (controller?.signal.aborted) {
-      throw new Error("Login with Atmosphere JWKS request timed out");
-    }
-    throw error;
-  } finally {
-    if (bodyTimeoutId !== null) clearTimeout(bodyTimeoutId);
-  }
+  const text = await readBoundedResponseText(
+    response,
+    options.maxResponseBytes ?? DEFAULT_JWKS_MAX_BYTES,
+    signal,
+  );
   let jwks;
   try {
     jwks = JSON.parse(text);
@@ -327,16 +360,19 @@ async function requestJwks(url, options) {
 
 export function clearAtmosphereLoginJwksCache() {
   jwksCache.clear();
-  jwksRequests.clear();
 }
 
-export function selectAtmosphereLoginPublicJwk(jwks, kid = null) {
+function findKey(jwks, kid) {
   const keys = Array.isArray(jwks?.keys)
     ? jwks.keys.filter((key) =>
       key && typeof key === "object" && !Array.isArray(key)
     )
     : [];
-  const key = kid ? keys.find((candidate) => candidate.kid === kid) : keys[0];
+  return kid ? keys.find((candidate) => candidate.kid === kid) : keys[0];
+}
+
+export function selectAtmosphereLoginPublicJwk(jwks, kid = null) {
+  const key = findKey(jwks, kid);
   if (!key) {
     throw new Error(
       kid
@@ -377,41 +413,36 @@ export function readAtmosphereLoginTokenHeader(token) {
 }
 
 export async function verifyAtmosphereLoginCallback(options) {
-  let url;
+  let params;
   try {
-    url = typeof options.url === "string"
-      ? new URL(options.url)
-      : new URL(options.url);
+    // Node gives `/path?query`, without the origin.
+    params = new URL(options.url, options.expectedReturnUri).searchParams;
   } catch {
-    return {
-      ok: false,
-      error: "invalid callback URL",
+    return refuse("invalid_request", "invalid callback URL", {
       params: new URLSearchParams(),
-    };
+    });
   }
-  const params = url.searchParams;
+  const no = (code, error) => refuse(code, error, { params });
   if (
     ["selection_token", "client_id", "state"].some((key) =>
       params.getAll(key).length > 1
     )
   ) {
-    return { ok: false, error: "duplicate callback parameter", params };
+    return no("invalid_request", "duplicate callback parameter");
   }
   const token = params.get("selection_token");
-  const clientId = params.get("client_id");
-  const state = params.get("state");
-  if (!token) return { ok: false, error: "missing selection_token", params };
+  if (!token) return no("invalid_request", "missing selection_token");
   if (new TextEncoder().encode(token).byteLength > MAX_SELECTION_TOKEN_BYTES) {
-    return { ok: false, error: "selection_token is too large", params };
+    return no("invalid_token", "selection_token is too large");
   }
-  if (clientId !== options.expectedClientId) {
-    return { ok: false, error: "client_id parameter mismatch", params };
+  if (!sameUrl(params.get("client_id"), options.expectedClientId)) {
+    return no("wrong_client", "client_id parameter mismatch");
   }
   if (!options.expectedState) {
-    return { ok: false, error: "missing expected state", params };
+    return no("not_started", "missing expected state");
   }
-  if (state !== options.expectedState) {
-    return { ok: false, error: "state parameter mismatch", params };
+  if (params.get("state") !== options.expectedState) {
+    return no("not_started", "state parameter mismatch");
   }
 
   const result = await verifyAtmosphereSelectionToken({
@@ -427,16 +458,7 @@ export async function verifyAtmosphereLoginCallback(options) {
     nowSec: options.nowSec,
     maxTokenAgeSec: options.maxTokenAgeSec,
   });
-
-  if (!result.ok) {
-    return {
-      ok: false,
-      error: result.error,
-      claims: result.claims,
-      params,
-    };
-  }
-  return { ok: true, claims: result.claims, params };
+  return { ...result, params };
 }
 
 async function readBoundedResponseText(response, maxBytes, signal) {
@@ -489,10 +511,10 @@ async function readBoundedResponseText(response, maxBytes, signal) {
 export async function verifyAtmosphereSelectionToken(options) {
   // Leaving one of these out would accept a token meant for another app.
   if (!options.expectedAudience) {
-    return { ok: false, error: "missing expected audience" };
+    return refuse("wrong_client", "missing expected audience");
   }
   if (!options.expectedState) {
-    return { ok: false, error: "missing expected state" };
+    return refuse("not_started", "missing expected state");
   }
   if (!options.expectedReturnUri) {
     console.warn(
@@ -502,67 +524,81 @@ export async function verifyAtmosphereSelectionToken(options) {
   const origin = options.atmosphereOrigin || options.expectedIssuer ||
     ATMOSPHERE_ORIGIN;
   const expectedIssuer = options.expectedIssuer || new URL(origin).origin;
-  const publicJwk = options.publicJwk ||
-    await fetchAtmosphereLoginPublicJwkForToken(options.token, origin, {
-      fetchImpl: options.fetchImpl,
-    });
+  let publicJwk = options.publicJwk;
+  if (!publicJwk) {
+    let kid = null;
+    try {
+      kid = readAtmosphereLoginTokenKid(options.token);
+    } catch {
+      // Refused below, like one without a key ID.
+    }
+    if (!kid) return refuse("invalid_token", "malformed token");
+    let jwks;
+    try {
+      jwks = await fetchJwksWithKey(origin, {
+        fetchImpl: options.fetchImpl,
+        kid,
+      });
+    } catch (cause) {
+      return refuse("keys_unavailable", "JWKS unavailable", { cause });
+    }
+    publicJwk = findKey(jwks, kid);
+    if (!publicJwk) return refuse("invalid_token", "unknown key");
+  }
   const verified = await verifyEs256(options.token, publicJwk).catch(
     () => null,
   );
-  if (!verified) return { ok: false, error: "invalid signature" };
+  if (!verified) return refuse("invalid_token", "invalid signature");
   if (verified.header.typ !== "atmosphere-login+jwt") {
-    return {
-      ok: false,
-      error: "unexpected token type",
+    return refuse("invalid_token", "unexpected token type", {
       claims: verified.payload,
-    };
+    });
   }
 
   const claims = parseAtmosphereSelectionClaims(verified.payload);
   if (!claims) {
-    return { ok: false, error: "invalid claims", claims: verified.payload };
+    return refuse("invalid_token", "invalid claims", {
+      claims: verified.payload,
+    });
   }
 
+  const no = (code, error, cause) => refuse(code, error, { claims, cause });
   const now = options.nowSec || Math.floor(Date.now() / 1000);
-  if (claims.exp <= now) {
-    return { ok: false, error: "expired token", claims };
-  }
-  if (claims.iat > now + 30) {
-    return { ok: false, error: "token issued in the future", claims };
+  if (claims.exp <= now) return no("expired", "expired token");
+  if (claims.iat > now + CLOCK_ALLOWANCE_SEC) {
+    return no("clock_behind", "token issued in the future");
   }
   const maxAge = options.maxTokenAgeSec || DEFAULT_MAX_TOKEN_AGE_SEC;
-  if (claims.iat < now - maxAge) {
-    return { ok: false, error: "token is too old", claims };
-  }
+  if (claims.iat < now - maxAge) return no("expired", "token is too old");
   if (claims.iss !== expectedIssuer) {
-    return { ok: false, error: "issuer mismatch", claims };
+    return no("invalid_token", "issuer mismatch");
   }
-  if (claims.aud !== options.expectedAudience) {
-    return { ok: false, error: "audience mismatch", claims };
+  if (!sameUrl(claims.aud, options.expectedAudience)) {
+    return no("wrong_client", "audience mismatch");
   }
   if (claims.state !== options.expectedState) {
-    return { ok: false, error: "state mismatch", claims };
+    return no("not_started", "state mismatch");
   }
-  if (options.expectedReturnUri) {
-    const claimReturnUri = normalizeUrl(claims.return_uri);
-    const expectedReturnUri = normalizeUrl(options.expectedReturnUri);
-    if (!claimReturnUri || !expectedReturnUri) {
-      return { ok: false, error: "return URI mismatch", claims };
-    }
-    if (claimReturnUri !== expectedReturnUri) {
-      return { ok: false, error: "return URI mismatch", claims };
-    }
+  if (
+    options.expectedReturnUri &&
+    !sameUrl(claims.return_uri, options.expectedReturnUri)
+  ) {
+    return no("wrong_return_uri", "return URI mismatch");
   }
   const replayStore = options.replayStore || defaultReplayStore;
-  if (replayStore.consume) {
-    if (!await replayStore.consume(claims.jti, claims.exp)) {
-      return { ok: false, error: "replayed token", claims };
+  try {
+    if (replayStore.consume) {
+      if (!await replayStore.consume(claims.jti, claims.exp)) {
+        return no("replayed", "replayed token");
+      }
+    } else {
+      if (await replayStore.has(claims.jti)) {
+        return no("replayed", "replayed token");
+      }
+      await replayStore.add(claims.jti, claims.exp);
     }
-  } else {
-    if (await replayStore.has(claims.jti)) {
-      return { ok: false, error: "replayed token", claims };
-    }
-    await replayStore.add(claims.jti, claims.exp);
+  } catch (cause) {
+    return no("store_unavailable", "replay store unavailable", cause);
   }
   return { ok: true, claims };
 }
@@ -667,12 +703,16 @@ function isSafeAbsoluteUrl(value) {
     host === "::1" || host === "[::1]";
 }
 
-function normalizeUrl(value) {
-  try {
-    const url = new URL(value);
-    url.hash = "";
-    return url.toString();
-  } catch {
-    return null;
-  }
+/** The picker tidies addresses, so `https://a.example` comes back with a `/`. */
+function sameUrl(one, other) {
+  const [left, right] = [one, other].map((value) => {
+    try {
+      const url = new URL(value);
+      url.hash = "";
+      return url.toString();
+    } catch {
+      return null;
+    }
+  });
+  return left !== null && left === right;
 }

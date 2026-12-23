@@ -16,6 +16,7 @@ import {
   readExampleLoginState,
 } from "./example-atproto-oauth.ts";
 import { generateEs256KeyPair, signEs256 } from "./jose.ts";
+import { withEnv } from "./test-env.ts";
 
 function assert(
   condition: unknown,
@@ -173,4 +174,34 @@ Deno.test("example relying app retains state in a host-only signed cookie", asyn
     await readExampleLoginState(request, "x".repeat(32)),
     null,
   );
+});
+
+Deno.test("example cookies outlive the secret that signed them", async () => {
+  await withEnv({ SESSION_SECRET: "old" }, async () => {
+    const login = await buildExampleLoginState();
+    const session = await buildExampleAppSessionCookie({
+      did: "did:plc:example",
+      handle: "alice.example",
+      pdsUrl: "https://pds.example",
+    });
+    const request = new Request("https://atmosphereaccount.com", {
+      headers: {
+        cookie: [login.cookie, session].map((one) => one.split(";")[0])
+          .join("; "),
+      },
+    });
+    Deno.env.set("SESSION_SECRET", "new");
+    assertEquals(await readExampleLoginState(request, login.state), null);
+    assertEquals(await readExampleAppSession(request), null);
+    await withEnv({ SESSION_SECRET_PREVIOUS: "old" }, async () => {
+      assertEquals(
+        await readExampleLoginState(request, login.state),
+        login.state,
+      );
+      assertEquals(
+        (await readExampleAppSession(request))?.did,
+        "did:plc:example",
+      );
+    });
+  });
 });

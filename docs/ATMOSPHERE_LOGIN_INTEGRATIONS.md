@@ -1,16 +1,25 @@
 # Login with Atmosphere integration examples
 
-Atmosphere Account ships three integration levels:
+Atmosphere Account ships these examples:
 
 - **Fresh/Deno reference app:** `/examples/atmosphere-login/app` is executable
   and performs selection-token verification, replay consumption, AT Protocol
   OAuth start, callback completion, and an app-owned session.
-- **Plain HTML:** `/examples/atmosphere-login-plain.html` is the button for an
-  app without a server. The script keeps the `state` in the browser, and the
-  app's own OAuth decides who is signed in.
-- **Next.js App Router:** `examples/nextjs-atmosphere-login` holds the button,
-  the two Route Handlers and the helper's setup. A test puts it together the way
-  its README says and logs in with it.
+- **Node:** `examples/node-atmosphere-login/server.js` is a whole login in one
+  file, on the computer or online. A test runs it and logs in with it.
+- **Next.js App Router:** `examples/nextjs-atmosphere-login` is the same login
+  as Route Handlers. A test puts it together the way its README says.
+- **Python:** `examples/python-atmosphere-login/login.py` is the picker's half
+  for any framework, with nothing of ours to install.
+- **No server:** `/docs/add-button#javascript` has the button for an app that is
+  only a page. The script keeps the `state` in the browser, and the app's own
+  OAuth decides who is signed in.
+
+The public docs print the Node, Next.js and Python files as they are here. After
+changing one, run `deno task docs:examples`; a test fails if they differ.
+
+Every docs page is also Markdown for coding agents: add `.md` to its address, or
+ask for `text/markdown`. `/llms.txt` lists them all.
 
 For native mobile apps, open the same picker URL in the operating system's
 authentication browser (`ASWebAuthenticationSession` or an Android Custom Tab)

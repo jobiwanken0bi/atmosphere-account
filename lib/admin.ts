@@ -19,6 +19,17 @@ export function isAdmin(did: string | null | undefined): boolean {
   return ADMIN_DIDS.includes(did);
 }
 
+/** An admin can stop an app that millions of people log in to, so a login that
+ * was copied off some computer mustn't work there for a month. */
+const ADMIN_LOGIN_LASTS_MS = 12 * 60 * 60_000;
+
+export function adminLoginIsOld(
+  user: { loggedInAt?: number },
+  now = Date.now(),
+): boolean {
+  return now - (user.loggedInAt ?? 0) > ADMIN_LOGIN_LASTS_MS;
+}
+
 /** Are any admins configured at all? Useful for hiding admin links from
  *  navigation in deployments that haven't opted in. */
 export function adminConfigured(): boolean {
@@ -26,7 +37,7 @@ export function adminConfigured(): boolean {
 }
 
 interface AdminCtxLike {
-  state: { user: { did: string } | null };
+  state: { user: { did: string; loggedInAt?: number } | null };
   req: Request;
 }
 
@@ -64,6 +75,12 @@ export function requireAdminApi(
   }
   if (!isAdmin(user.did)) {
     return { ok: false, response: jsonResponse(403, { error: "forbidden" }) };
+  }
+  if (adminLoginIsOld(user)) {
+    return {
+      ok: false,
+      response: jsonResponse(401, { error: "login_too_old" }),
+    };
   }
   return { ok: true, did: user.did };
 }

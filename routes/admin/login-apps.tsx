@@ -1,6 +1,5 @@
+import SkyScreen from "../../components/SkyScreen.tsx";
 import { define } from "../../utils.ts";
-import Nav from "../../components/Nav.tsx";
-import Footer from "../../components/Footer.tsx";
 import { buildAccountMenuProps } from "../../lib/account-menu-props.ts";
 import {
   buildLoginAppProductionChecks,
@@ -118,57 +117,44 @@ export function LoginAppReviewPage(
   { account, rows, pagination, message, error }: PageProps,
 ) {
   return (
-    <div id="page-top">
-      <div class="content-layer">
-        <Nav account={account} />
-        <main id="main-content" class="page page-screen">
-          <div class="screen screen-wide">
-            <div class="screen-bar">
-              <a href="/admin" class="back">Admin</a>
-              <h1>Login App Reviews</h1>
-            </div>
-            <div class="screen-body">
-              {message && (
-                <p role="status" class="notice notice-good">{message}</p>
-              )}
-              {error && <p role="alert" class="notice notice-bad">{error}</p>}
-              <p class="list-note">
-                Check who the app is, its return URLs and its notes before
-                marking it Trusted. {reviewRangeLabel(pagination)}
+    <SkyScreen account={account} back={{ href: "/admin", text: "Admin" }} wide>
+      <div class="screen-body">
+        <h1>Login App Reviews</h1>
+        {message && <p role="status" class="notice notice-good">{message}</p>}
+        {error && <p role="alert" class="notice notice-bad">{error}</p>}
+        <p class="screen-intro">
+          Check who the app is, its return URLs and its notes before marking it
+          Trusted. {reviewRangeLabel(pagination)}
+        </p>
+        <div class="list">
+          <a class="cell cell-go" href="/admin/login-apps/all">
+            <span class="cell-main">
+              All Login Apps
+              <small>Find any app, and block or unblock it.</small>
+            </span>
+          </a>
+        </div>
+        {rows.length === 0
+          ? (
+            <div class="list acct-apart">
+              <p class="cell acct-empty">
+                {pagination.total === 0
+                  ? "Nothing to review. Requests from developers show up here."
+                  : "The list changed while this page loaded. Go to the previous page to carry on."}
               </p>
-              <div class="list">
-                <a class="cell cell-go" href="/admin/login-apps/all">
-                  <span class="cell-main">
-                    All Login Apps
-                    <small>Find any app, and block or unblock it.</small>
-                  </span>
-                </a>
-              </div>
-              {rows.length === 0
-                ? (
-                  <div class="list acct-apart">
-                    <p class="cell acct-empty">
-                      {pagination.total === 0
-                        ? "Nothing to review. Requests from developers show up here."
-                        : "The list changed while this page loaded. Go to the previous page to carry on."}
-                    </p>
-                  </div>
-                )
-                : rows.map(({ app, checks }) => (
-                  <ReviewCard
-                    key={app.clientId}
-                    app={app}
-                    checks={checks}
-                    page={pagination.page}
-                  />
-                ))}
-              <LoginAppReviewPaginationNav pagination={pagination} />
             </div>
-          </div>
-        </main>
-        <Footer variant="compact" />
+          )
+          : rows.map(({ app, checks }) => (
+            <ReviewCard
+              key={app.clientId}
+              app={app}
+              checks={checks}
+              page={pagination.page}
+            />
+          ))}
+        <LoginAppReviewPaginationNav pagination={pagination} />
       </div>
-    </div>
+    </SkyScreen>
   );
 }
 
@@ -398,7 +384,7 @@ export function LoginAppReviewPaginationNav(
       {pagination.page > 1
         ? (
           <a
-            class="back"
+            class="gel gel-silver gel-sm"
             href={loginAppReviewPageHref(pagination.page - 1)}
             rel="prev"
           >
@@ -410,7 +396,7 @@ export function LoginAppReviewPaginationNav(
       {pagination.page < pagination.pageCount
         ? (
           <a
-            class="back back-forward"
+            class="gel gel-silver gel-sm"
             href={loginAppReviewPageHref(pagination.page + 1)}
             rel="next"
           >

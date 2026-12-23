@@ -20,6 +20,7 @@ import {
 import { normalizeSignInHandleHint } from "../../lib/signin-handle.ts";
 import {
   appendSelectionToReturnUri,
+  getLoginAppForPicker,
   type LoginRequest,
   LoginRequestError,
   loginRequestToPath,
@@ -30,8 +31,19 @@ import {
 import { proxyAppviewPageResponse } from "../../lib/appview-client.ts";
 import { loginPickerOriginForRequest } from "../../lib/atmosphere-origins.ts";
 import { isOAuthConfigured } from "../../lib/oauth.ts";
-import type { RememberedAccount } from "../../lib/remembered-accounts.ts";
+import {
+  refreshRememberedAccountCookies,
+  type RememberedAccount,
+  resignRememberedAccounts,
+} from "../../lib/remembered-accounts.ts";
 import { checkProxyAwareRateLimit } from "../../lib/rate-limit.ts";
+import { within } from "../../lib/short-memory.ts";
+import { lookUpIdentity } from "../../lib/login-lookup.ts";
+import {
+  countLogin,
+  failureCode,
+  type LoginStage,
+} from "../../lib/login-metrics.ts";
 import {
   createLoginSelectionIntent,
   readLoginSelectionIntent,
@@ -39,6 +51,10 @@ import {
 
 const MAX_PICKER_QUERY_BYTES = 16_384;
 const PICKER_SELECTION_PARAM = "selection";
+const CHECKED_FOR_SEC = 24 * 60 * 60;
+/** How long a handle we knew still counts while it can't be looked up. */
+const LAST_KNOWN_SEC = 7 * CHECKED_FOR_SEC;
+const LOOKUP_MS = 1_500;
 
 interface PickerContext {
   req: Request;
@@ -56,16 +72,18 @@ export const handler = define.handlers({
     );
     if (proxied) return proxied;
 
+    const choice = ctx.url.searchParams.get(PICKER_SELECTION_PARAM);
+    const stage = choice ? "choose" : "open";
     try {
-      const choice = ctx.url.searchParams.get(PICKER_SELECTION_PARAM);
       // Whole offices and phone networks share an address, so this only stops
       // floods. Neither step writes anything, so counting in memory is enough.
       const limited = await checkProxyAwareRateLimit(ctx.req, {
         scope: choice ? "login-picker-selection" : "login-picker-open",
-        capacity: choice ? 120 : 240,
+        capacity: choice ? 300 : 600,
         refillMs: 60_000,
       });
       if (!limited.ok) {
+        countLogin(stage, "rate_limited");
         return await loginMessageResponse(tooManyLogins(ctx.url), 429, {
           "retry-after": String(limited.retryAfter),
         });
@@ -73,9 +91,11 @@ export const handler = define.handlers({
       if (ctx.url.search.length > MAX_PICKER_QUERY_BYTES) {
         return await loginMessageResponse(EXPIRED_LOGIN, 414);
       }
-      return choice ? await finishChoice(ctx, choice) : await showPicker(ctx);
+      return choice
+        ? await finishChoice(ctx, choice)
+        : await resignRememberedAccounts(ctx.req, await showPicker(ctx));
     } catch (error) {
-      const { message, status } = pickerFailure(error, ctx.url);
+      const { message, status } = pickerFailure(error, ctx.url, stage);
       return await loginMessageResponse(message, status);
     }
   },
@@ -88,6 +108,7 @@ async function finishChoice(
 ): Promise<Response> {
   const selection = await readLoginSelectionIntent(choice);
   if (!selection) {
+    countLogin("choose", "link_unreadable");
     return await loginMessageResponse({ ...EXPIRED_LOGIN, goBack: true }, 403);
   }
   const { request, did, expired } = selection;
@@ -98,32 +119,76 @@ async function finishChoice(
   );
   if (!selected) return pickerRedirect(request, "account_missing");
 
-  const { app, returnUri } = await resolveLoginAppForRequest(request);
+  const { app, returnUri } = await resolveLoginAppForRequest(request, {
+    getLoginApp: getLoginAppForPicker,
+  });
+  const account = await checkedAccount(selected);
   const issuer = loginPickerOriginForRequest(ctx.url, ctx.req.headers);
   const { token } = await signLoginSelection({
     app,
-    did: selected.did,
-    handle: selected.handle,
+    did,
+    handle: account.handle,
     issuer,
-    pdsUrl: selected.pdsUrl,
+    pdsUrl: account.pdsUrl,
     returnUri: returnUri.toString(),
     state: request.state,
     scope: request.scope,
   });
-  return redirect(appendSelectionToReturnUri({
+  const response = redirect(appendSelectionToReturnUri({
     returnUri,
     clientId: app.clientId,
-    did: selected.did,
-    handle: selected.handle,
+    did,
+    handle: account.handle,
     issuer,
     state: request.state,
     token,
   }));
+  // Last used goes first, so a full list drops the one nobody uses. Signing it
+  // again also gives the list another year. Without a working handle, it keeps
+  // the name they know it by.
+  const saved = getPickerAccounts(ctx.state);
+  const lookedUp = account !== selected && account.checkedAt !== undefined &&
+    account.handle !== did;
+  if (lookedUp || saved[0] !== selected) {
+    const accounts = [
+      lookedUp ? account : selected,
+      ...saved.filter((other) => other !== selected),
+    ];
+    for (const cookie of await refreshRememberedAccountCookies(accounts)) {
+      response.headers.append("set-cookie", cookie);
+    }
+  }
+  countLogin("choose", account.handle === did ? "ok_no_handle" : "ok");
+  return response;
+}
+
+/** An account can stay saved for a year, and apps are told its handle has been
+ * checked. While lookups are down, the last one we knew does for a week. After
+ * that its DID stands in, as it does for any account without a working handle. */
+async function checkedAccount(
+  saved: RememberedAccount,
+): Promise<RememberedAccount> {
+  const now = Math.floor(Date.now() / 1000);
+  const age = now - (saved.checkedAt ?? 0);
+  if (age < CHECKED_FOR_SEC) return saved;
+  const found = await within(lookUpIdentity(saved.did), LOOKUP_MS)
+    .catch(() => null);
+  if (found?.uncheckedHandle === saved.handle && age < LAST_KNOWN_SEC) {
+    return { did: saved.did, handle: saved.handle, pdsUrl: found.pdsUrl };
+  }
+  return found
+    ? { ...saved, handle: found.handle, pdsUrl: found.pdsUrl, checkedAt: now }
+    : {
+      did: saved.did,
+      handle: age < LAST_KNOWN_SEC ? saved.handle : saved.did,
+    };
 }
 
 async function showPicker(ctx: PickerContext): Promise<Response> {
   const request = readLoginRequest(ctx.url);
-  const { app, returnUri } = await resolveLoginAppForRequest(request);
+  const { app, returnUri } = await resolveLoginAppForRequest(request, {
+    getLoginApp: getLoginAppForPicker,
+  });
   const accounts: PickerAccount[] = await Promise.all(
     getPickerAccounts(ctx.state).map(async (account) => ({
       ...account,
@@ -132,7 +197,7 @@ async function showPicker(ctx: PickerContext): Promise<Response> {
   );
   const search = ctx.url.searchParams;
   const notice = pickerNotice(search.get("login_error"));
-  return await renderLoginPage(
+  const response = await renderLoginPage(
     <AccountPicker
       app={loginAppView(app, returnUri)}
       path={loginRequestToPath(request)}
@@ -145,6 +210,8 @@ async function showPicker(ctx: PickerContext): Promise<Response> {
       available={isOAuthConfigured()}
     />,
   );
+  countLogin("open", "ok");
+  return response;
 }
 
 function redirect(location: string): Response {
@@ -155,6 +222,7 @@ function redirect(location: string): Response {
 }
 
 function pickerRedirect(request: LoginRequest, error: string): Response {
+  countLogin("choose", error);
   return redirect(
     `${loginRequestToPath(request)}&${new URLSearchParams({
       login_error: error,
@@ -165,19 +233,22 @@ function pickerRedirect(request: LoginRequest, error: string): Response {
 function pickerFailure(
   error: unknown,
   url: URL,
+  stage: LoginStage,
 ): { message: LoginMessage; status: number } {
   if (!(error instanceof LoginRequestError)) {
+    const code = failureCode(error);
+    countLogin(stage, `unavailable_${code}`);
     console.error(
       `[login] picker request failed: ${
         error instanceof Error ? error.name : typeof error
-      }`,
+      } ${code}`,
     );
     return { message: unavailableLogin(url), status: 503 };
   }
-  const blocked = error.message.toLowerCase().includes("blocked");
+  countLogin(stage, error.reason, error.registeredClientId);
   return {
     status: error.status,
-    message: blocked
+    message: error.reason === "app_blocked"
       ? {
         title: "App Unavailable",
         message: "This app can’t use Login with Atmosphere.",

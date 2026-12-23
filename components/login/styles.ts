@@ -3,6 +3,9 @@
  * rest of the site on purpose: any app's login leads here, so they're plain,
  * follow the device's light or dark setting, and use its own font.
  *
+ * The journey at the top is centered, so this page sits in the middle of it.
+ * Everything under that starts from the same left edge.
+ *
  * They travel inside the page, so there's nothing else to fetch before it can
  * be shown.
  */
@@ -65,8 +68,8 @@ body {
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
 }
-h1, h2, p, ul { margin: 0; padding: 0; }
-ul { list-style: none; }
+h1, h2, p, ul, ol { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
 a { color: inherit; }
 button, input, summary { font: inherit; color: inherit; touch-action: manipulation; }
 a { touch-action: manipulation; }
@@ -96,7 +99,7 @@ img, svg { display: block; }
   align-items: center;
   gap: 8px;
   min-height: 52px;
-  padding: 0 8px 0 20px;
+  padding: 0 12px 0 24px;
   border-bottom: 1px solid var(--line);
   color: var(--soft);
   font-size: 13px;
@@ -118,22 +121,33 @@ img, svg { display: block; }
 .bar .text { margin-left: auto; }
 .body { padding: 28px 24px 24px; }
 
-.head { text-align: center; }
-.icon {
+/* The app, this page, then the host. This page is the round one, on the sky. */
+.route { display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 20px; }
+.journey { text-align: center; }
+.journey .to { text-wrap: balance; }
+.journey .site { justify-content: center; }
+.hop {
+  width: 18px;
+  height: 3px;
+  background: radial-gradient(circle, var(--edge) 1.4px, transparent 1.6px) 0 0 / 6px 3px;
+}
+.icon, .here {
   display: grid;
   place-items: center;
-  width: 56px;
-  height: 56px;
-  margin: 0 auto 16px;
+  flex: none;
+  width: 44px;
+  height: 44px;
   overflow: hidden;
-  border-radius: 14px;
+  border-radius: 12px;
   background: var(--wash);
   color: var(--soft);
-  font-size: 24px;
+  font-size: 19px;
   font-weight: 600;
 }
-.icon > *, .face > *, .logo > * { grid-area: 1 / 1; }
-.icon img, .face img, .logo img { width: 100%; height: 100%; object-fit: cover; }
+.here { border-radius: 50%; background: #1f6bdc; color: #ffffff; }
+.icon svg, .here svg { width: 24px; height: 24px; }
+.icon > *, .here > *, .face > *, .logo > * { grid-area: 1 / 1; }
+.icon img, .here img, .face img, .logo img { width: 100%; height: 100%; object-fit: cover; }
 /* A dark logo with a see-through background still shows in the dark. */
 .icon img, .logo img { background: #ffffff; }
 h1 {
@@ -147,13 +161,12 @@ h1 {
   margin-top: 4px;
   color: var(--soft);
   overflow-wrap: anywhere;
-  text-wrap: balance;
+  text-wrap: pretty;
 }
 .to b { color: var(--ink); font-weight: 600; }
 .site {
   display: flex;
   align-items: center;
-  justify-content: center;
   gap: 5px;
   margin-top: 2px;
   color: var(--soft);
@@ -226,33 +239,35 @@ form.row { cursor: default; }
 .who { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .who strong { display: block; font-weight: 600; line-height: 1.3; }
 .who span { display: block; color: var(--soft); font-size: 13px; }
+.who b { font-weight: inherit; }
 .go { flex: none; width: 16px; height: 16px; color: var(--edge); }
-/* Lines up with the name above it. */
-.apps {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-height: 44px;
-  margin-top: -8px;
-  padding: 0 14px 6px 66px;
-  border-radius: 0 0 13px 13px;
-  font-size: 13px;
-  font-weight: 600;
-  text-decoration: none;
-}
-.apps svg { flex: none; width: 14px; height: 14px; color: var(--soft); }
-.apps:focus-visible { outline-offset: -2px; }
+section { margin-top: 28px; }
+h2 { font-size: 16px; font-weight: 600; line-height: 1.3; }
+section > .to { margin-top: 2px; font-size: 14px; }
+section > .list { margin-top: 12px; }
+section + .main { margin-top: 24px; }
 
 details > summary { list-style: none; }
 details > summary::-webkit-details-marker { display: none; }
 details[open] > summary .go { transform: rotate(90deg); }
 .entry { padding: 4px 14px 16px; }
 
-form.ask { position: relative; margin-top: 24px; }
+form.ask { margin-top: 20px; }
 .entry form.ask { margin-top: 0; }
 label { display: block; margin-bottom: 6px; font-size: 13px; font-weight: 600; }
+/* Underneath, not beside: handles are long, and this is a narrow card. */
+.ask > .main { margin-top: 10px; }
 .field { position: relative; }
+.field > .face {
+  position: absolute;
+  z-index: 1;
+  top: 11px;
+  left: 10px;
+  width: 26px;
+  height: 26px;
+  font-size: 12px;
+}
+.field > .face + svg { visibility: hidden; }
 .field > svg {
   position: absolute;
   top: 15px;
@@ -278,11 +293,18 @@ input::placeholder { color: var(--soft); opacity: 1; }
 input:focus-visible { outline: 2px solid var(--focus); outline-offset: -1px; border-color: var(--focus); }
 input[aria-invalid="true"] { border-color: var(--bad); }
 .wrong { margin-top: 6px; color: var(--bad); font-size: 13px; }
-.hint { margin-top: 8px; color: var(--soft); font-size: 13px; }
-.hint > span { display: block; }
+.hint { margin-top: 10px; color: var(--soft); font-size: 13px; }
 .hint b { color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
-.hint img { display: inline-block; margin: 0 5px 0 1px; vertical-align: -3px; }
-.hint img, .main img { flex: none; width: 16px; height: 16px; border-radius: 4px; background: #ffffff; object-fit: cover; }
+.hint img, .main img {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  margin: 0 5px 0 1px;
+  border-radius: 4px;
+  background: #ffffff;
+  object-fit: cover;
+  vertical-align: -3px;
+}
 
 .main {
   display: flex;
@@ -314,10 +336,33 @@ input[aria-invalid="true"] { border-color: var(--bad); }
   cursor: pointer;
 }
 .head + .main { margin-top: 24px; }
-.after { margin-top: 16px; text-align: center; font-size: 14px; color: var(--soft); }
+.after { margin-top: 16px; font-size: 14px; color: var(--soft); }
 .after a { display: inline-block; padding: 4px 0; color: var(--ink); font-weight: 600; text-underline-offset: 3px; }
-.fine { margin-top: 16px; text-align: center; color: var(--soft); font-size: 13px; text-wrap: pretty; overflow-wrap: anywhere; }
-.links { display: flex; justify-content: center; margin-top: 4px; }
+.fine { margin-top: 12px; color: var(--soft); font-size: 13px; text-wrap: pretty; overflow-wrap: anywhere; }
+.fine a, .out { color: var(--ink); font-weight: 600; text-underline-offset: 3px; }
+.fine a { display: inline-block; padding: 6px 0; }
+
+.how { margin: 20px -24px -24px; border-top: 1px solid var(--line); color: var(--soft); font-size: 14px; }
+.how > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 52px;
+  padding: 0 24px;
+  border-radius: 0 0 19px 19px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.how > summary:focus-visible { outline-offset: -2px; }
+.how > :not(summary) { margin: 0 24px; }
+.how strong { color: var(--ink); font-weight: 600; }
+.how bdi { overflow-wrap: anywhere; }
+.how li { display: flex; gap: 12px; margin-top: 16px; }
+.how li > p { min-width: 0; }
+.how li > span { width: 32px; height: 32px; border-radius: 9px; font-size: 14px; }
+.how li > .here { border-radius: 50%; }
+.how li > span svg { width: 18px; height: 18px; }
+.how > .out { display: flex; width: fit-content; align-items: center; gap: 4px; min-height: 44px; margin: 8px 24px 12px 68px; text-decoration: none; }
 
 .found {
   position: absolute;
@@ -373,8 +418,9 @@ details > .list { margin-top: 0; border: 0; border-radius: 0; }
 .foot {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
-  padding-top: 12px;
+  width: 100%;
+  max-width: 408px;
+  padding: 12px 13px 0;
 }
 
 /* Waiting: what was chosen turns, and the rest steps back. */
@@ -399,7 +445,9 @@ details > .list { margin-top: 0; border: 0; border-radius: 0; }
 }
 
 @media (hover: hover) {
-  .apps:hover { text-decoration: underline; text-underline-offset: 3px; }
+  .out:hover { text-decoration: underline; }
+  :is(.fine, .after) a:hover { text-decoration-thickness: 2px; }
+  .how > summary:hover { color: var(--ink); }
   .text:hover, a.row:hover, summary.row:hover, .small:hover { background: var(--wash); color: var(--ink); }
   a.row:hover { --under: var(--wash); }
   .main:hover { background: var(--button-over); }
@@ -411,10 +459,17 @@ a.row:active, summary.row:active, .small:active, .text:active { background: var(
 @media (max-width: 480px) {
   body { padding: env(safe-area-inset-top) env(safe-area-inset-right) max(12px, env(safe-area-inset-bottom)) env(safe-area-inset-left); background: var(--card); }
   .card { max-width: none; margin: 0 0 auto; border: 0; border-radius: 0; box-shadow: none; }
-  .body { padding: 28px 20px 20px; }
+  .bar { padding: 0 8px 0 20px; }
+  .body { padding: 24px 20px 20px; }
+  .how { margin: 20px -20px 0; border-bottom: 1px solid var(--line); }
+  .how > summary { padding: 0 20px; border-radius: 0; }
+  .how > :not(summary) { margin: 0 20px; }
+  .how > .out { margin: 8px 20px 12px 64px; }
+  .foot { max-width: none; padding: 4px 8px 0; }
 }
 @media (forced-colors: active) {
   .card, .main, .found, .small { border: 1px solid; }
+  .here { forced-color-adjust: none; }
   .found [aria-selected="true"] { outline: 2px solid; }
 }
 `;

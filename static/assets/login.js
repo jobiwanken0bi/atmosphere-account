@@ -26,26 +26,18 @@ for (const image of all("img[data-spares]")) {
 // One thing at a time: say where they're going and hold everything else until
 // the next page comes, it takes too long, or they come back.
 let waiting;
-function wait(control, message, picture) {
-  const label = find("[data-busy-label]", control);
-  const logo = picture?.cloneNode();
-  if (logo) control.prepend(logo);
-  const before = label?.textContent;
+function wait(control, label, ...message) {
+  const before = [...label.childNodes];
   control.setAttribute("aria-busy", "true");
-  if (label) {
-    label.setAttribute("role", "status");
-    label.textContent = message;
-  }
+  label.setAttribute("role", "status");
+  label.replaceChildren(...message);
   document.body.dataset.waiting = "";
   waiting = {
     timer: setTimeout(stopWaiting, GIVE_UP_MS),
     undo() {
       control.removeAttribute("aria-busy");
-      logo?.remove();
-      if (label) {
-        label.textContent = before;
-        label.removeAttribute("role");
-      }
+      label.removeAttribute("role");
+      label.replaceChildren(...before);
       delete document.body.dataset.waiting;
     },
   };
@@ -65,7 +57,7 @@ document.addEventListener("click", (event) => {
     event.ctrlKey || event.metaKey || event.shiftKey
   ) return;
   if (waiting) event.preventDefault();
-  else wait(link, link.dataset.busy);
+  else wait(link, find("[data-busy-label]", link), link.dataset.busy);
 });
 
 const back = find("[data-go-back]");
@@ -84,13 +76,17 @@ function findHandles(form) {
   const host = find("[data-host]", form);
   const anyHost = host.textContent;
   const button = find("button", form);
+  const field = find(".field", form);
+  // The last stop in the row of pictures at the top.
+  const ahead = find("[data-host-picture]");
+  const aheadAtFirst = find("img", ahead);
   const list = document.createElement("ul");
   list.id = "handles";
   list.className = "found";
   list.hidden = true;
   list.setAttribute("role", "listbox");
   list.setAttribute("aria-label", "Matching accounts");
-  find(".field", form).append(list);
+  field.append(list);
   for (
     const [name, value] of Object.entries({
       role: "combobox",
@@ -134,10 +130,7 @@ function findHandles(form) {
     point(-1);
   }
 
-  function option(match, at) {
-    const item = document.createElement("li");
-    item.id = `handle-${at}`;
-    item.setAttribute("role", "option");
+  function faceOf(match) {
     const face = document.createElement("span");
     face.className = "face";
     face.setAttribute("aria-hidden", "true");
@@ -152,6 +145,20 @@ function findHandles(form) {
       picture.src = match.avatarUrl.replace("/avatar/", "/avatar_thumbnail/");
       face.append(picture);
     }
+    return face;
+  }
+
+  // Their picture takes the place of the @ once it's clear who they mean.
+  function recognize(match) {
+    // The list is in there too, with pictures of its own.
+    find(":scope > .face", field)?.remove();
+    if (match) field.prepend(faceOf(match));
+  }
+
+  function option(match, at) {
+    const item = document.createElement("li");
+    item.id = `handle-${at}`;
+    item.setAttribute("role", "option");
     const who = document.createElement("span");
     who.className = "who";
     const name = document.createElement("strong");
@@ -162,7 +169,7 @@ function findHandles(form) {
       called.textContent = match.displayName;
       who.append(called);
     }
-    item.append(face, who);
+    item.append(faceOf(match), who);
     return item;
   }
 
@@ -172,16 +179,22 @@ function findHandles(form) {
   function nameHost(known) {
     const name = known ? known.name ?? known.address : anyHost;
     if (host.textContent === name) return;
-    host.replaceChildren(name);
-    if (known?.picture) {
-      const logo = new Image(16, 16);
-      logo.alt = "";
-      logo.dataset.spares = "";
-      logo.src = known.picture;
-      host.prepend(logo);
-    }
+    const logo = (size) => {
+      const picture = new Image(size, size);
+      picture.alt = "";
+      picture.dataset.spares = "";
+      picture.src = known.picture;
+      return picture;
+    };
+    host.translate = !known;
+    host.replaceChildren(...known?.picture ? [logo(16)] : [], name);
+    find("img", ahead)?.remove();
+    const shown = known?.picture ? logo(44) : !known && aheadAtFirst;
+    if (shown) ahead.append(shown);
     if (known && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      host.animate([{ opacity: 0 }, { opacity: 1 }], 180);
+      for (const changed of [host, ahead]) {
+        changed.animate([{ opacity: 0 }, { opacity: 1 }], 180);
+      }
     }
   }
 
@@ -189,15 +202,17 @@ function findHandles(form) {
   async function settleOn({ handle, did }) {
     try {
       const [exact] = await preview(handle, "&resolve=login");
-      if (typed() === handle && exact && (!did || exact.did === did)) {
-        nameHost(exact.loginHost);
-      }
+      if (typed() !== handle || !exact) return;
+      if (!did || exact.did === did) nameHost(exact.loginHost);
+      // The handle is someone else's now, so that isn't their picture.
+      else recognize(null);
     } catch { /* Nice to know, but nothing waits for it. */ }
   }
 
   function choose(match) {
     clearTimeout(timer);
     input.value = match.handle;
+    recognize(match);
     show([]);
     input.focus();
     settleOn(match);
@@ -207,6 +222,7 @@ function findHandles(form) {
     clearTimeout(timer);
     looking?.abort();
     nameHost(null);
+    recognize(null);
     input.removeAttribute("aria-invalid");
     find(".wrong", form)?.remove();
     const handle = typed();
@@ -216,7 +232,9 @@ function findHandles(form) {
         const found = (await preview(handle)).slice(0, 5);
         if (typed() !== handle || document.activeElement !== input) return;
         const exact = found.find((match) => match.handle === handle);
-        show(found.length === 1 && exact ? [] : found);
+        // Once it's all there, the list is only in the way of the button.
+        show(exact ? [] : found);
+        recognize(exact);
         if (exact) settleOn(exact);
       } catch { /* They can always type the whole thing. */ }
     }, 160);
@@ -249,7 +267,8 @@ function findHandles(form) {
     show([]);
     const query = new URLSearchParams(new FormData(form));
     query.set("handle", typed());
-    wait(button, `Opening ${host.textContent}…`, find("img", host));
+    const logo = find("img", host)?.cloneNode() ?? "";
+    wait(button, find("span", button), logo, `Opening ${host.textContent}…`);
     location.assign(`/oauth/login?${query}`);
   });
 

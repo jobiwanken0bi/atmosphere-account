@@ -4,6 +4,7 @@ import {
   csrfExpectedOriginForTest,
   isCrossOriginReadonlyRequest,
   isCsrfSafeMarkedLoginStartRequest,
+  isPrivateNetworkHostname,
   isPrivateNetworkUrl,
   isSafeRelativePath,
   isSameOriginUnsafeRequest,
@@ -222,6 +223,27 @@ Deno.test("safe relative paths reject ambiguous redirects", () => {
     assertEquals(isSafeRelativePath(path), false);
   }
   assertEquals(isSafeRelativePath("/apps/a?next=//b#c"), true);
+});
+
+Deno.test("a link can't send someone on to a login it chose for them", () => {
+  for (
+    const path of [
+      "/oauth/login?handle=stranger.example",
+      "/oauth",
+      "/x/../oauth/login",
+      "/./oauth/login",
+      "/a/%2e%2e/oauth/login",
+      "/oauth//login",
+    ]
+  ) assertEquals(isSafeRelativePath(path), false);
+  assertEquals(isSafeRelativePath("/hosts/oauth.example"), true);
+  assertEquals(isSafeRelativePath("/hosts/100%"), true);
+  assertEquals(
+    isSafeRelativePath(
+      "/login/select?client_id=https%3A%2F%2Fa.example%2Foauth",
+    ),
+    true,
+  );
 });
 
 Deno.test("private network URL detection covers common IP literal forms", () => {
@@ -537,5 +559,20 @@ Deno.test("every page, the picker included, is cut off from other windows", () =
   for (const pathname of ["/apps", "/login/select"]) {
     const headers = applySecurityHeadersForTest(pathname);
     assertEquals(headers.get("cross-origin-opener-policy"), "same-origin");
+  }
+});
+
+Deno.test("addresses that carry another address inside them aren't public", () => {
+  for (
+    const address of [
+      "64:ff9b::a00:1",
+      "64:ff9b:1::a00:1",
+      "2002:a00:1::1",
+      "2001:0:4136:e378:8000:63bf:3fff:fdd2",
+      "::ffff:0:7f00:1",
+    ]
+  ) assertEquals(isPrivateNetworkHostname(address), true);
+  for (const address of ["2001:4860:4860::8888", "2606:4700::1111"]) {
+    assertEquals(isPrivateNetworkHostname(address), false);
   }
 });

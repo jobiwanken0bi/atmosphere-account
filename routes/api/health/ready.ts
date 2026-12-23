@@ -1,6 +1,10 @@
 import { define } from "../../../utils.ts";
 import { appviewBaseUrl } from "../../../lib/appview-client.ts";
 import { checkDbHealth } from "../../../lib/db.ts";
+import {
+  type LoginProblem,
+  loginProblem,
+} from "../../../lib/login-self-check.ts";
 import { type RuntimeRelease, runtimeRelease } from "../../../lib/release.ts";
 import {
   getWorkerLeaseStatus,
@@ -14,6 +18,7 @@ import { readResponseTextWithLimit } from "../../../lib/security.ts";
 
 const INDEXER_LEASE = "jetstream-indexer";
 const READINESS_SUCCESS_CACHE_MS = 2_000;
+const CHECK_TIMEOUT_MS = 3_000;
 const MAX_APPVIEW_READINESS_BYTES = 256 * 1024;
 
 interface ReadinessResult {
@@ -63,20 +68,38 @@ export const handler = define.handlers({
   },
 });
 
-async function computeReadiness(): Promise<ReadinessResult> {
+export async function computeReadiness(): Promise<ReadinessResult> {
   const appview = appviewBaseUrl();
   if (appview) return await appviewReadiness(appview);
 
-  const [database, indexer, pdsInventory] = await Promise.all([
-    checkDbHealth(),
-    getWorkerLeaseStatus(INDEXER_LEASE).catch(() => null),
-    getPdsInventoryFreshness().catch(() => null),
+  const [database, login, indexer, pdsInventory] = await Promise.all([
+    inTime(checkDbHealth()),
+    loginProblem(),
+    inTime(getWorkerLeaseStatus(INDEXER_LEASE)).catch(() => null),
+    inTime(getPdsInventoryFreshness()).catch(() => null),
   ]);
-  return localReadiness({ database, indexer, pdsInventory });
+  return localReadiness({ database, login, indexer, pdsInventory });
+}
+
+/** Monitors stop listening long before a stuck database query gives up. */
+async function inTime<T>(check: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const tooLate = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error("health check timed out")),
+      CHECK_TIMEOUT_MS,
+    );
+  });
+  try {
+    return await Promise.race([check, tooLate]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export function localReadinessForTest(input: {
   database: DatabaseHealth;
+  login: LoginProblem | null;
   indexer: WorkerLeaseStatus | null;
   pdsInventory: PdsInventoryFreshness | null;
   release?: RuntimeRelease;
@@ -86,6 +109,7 @@ export function localReadinessForTest(input: {
 
 function localReadiness(input: {
   database: DatabaseHealth;
+  login: LoginProblem | null;
   indexer: WorkerLeaseStatus | null;
   pdsInventory: PdsInventoryFreshness | null;
   release?: RuntimeRelease;
@@ -94,11 +118,11 @@ function localReadiness(input: {
   const indexerReady = input.indexer?.isFresh === true;
   const inventoryReady = input.pdsInventory?.present === true &&
     input.pdsInventory.fresh === true;
-  // Railway uses this endpoint as the web deployment healthcheck. A stale
-  // background feed must alert operators, but must not roll back a healthy web
+  // A new copy only takes over once this has passed (see `serving`). A stale
+  // background feed must alert operators, but must not hold back a healthy web
   // repair deploy. The hourly production verifier enforces every freshness
-  // signal below; HTTP readiness is the web/DB serving boundary.
-  const ready = databaseReady;
+  // signal below; HTTP readiness is the web/DB/login serving boundary.
+  const ready = databaseReady && input.login === null;
   return {
     status: ready ? 200 : 503,
     body: {
@@ -106,6 +130,7 @@ function localReadiness(input: {
       service: "atmosphere-account-web",
       release: input.release ?? runtimeRelease(),
       database: input.database,
+      login: input.login ? { ok: false, error: input.login } : { ok: true },
       indexer: input.indexer
         ? {
           present: true,

@@ -14,6 +14,7 @@ import {
   listPublicAccountHosts,
   loadStagingDirectory,
   proxiedHeadersForTest,
+  publishedHostClaim,
   rewriteAppviewApiUrlForTest,
   rewriteAppviewHtmlForTest,
   rewriteAppviewUrlForTest,
@@ -22,6 +23,8 @@ import {
   shouldProxyActiveSessionDocument,
   shouldProxyAppviewAssetForTest,
   shouldProxyAppviewBeforeSession,
+  stagingHostDetail,
+  stagingManagedHosts,
 } from "./appview-client.ts";
 import { assertRejects, assertThrows } from "jsr:@std/assert@1";
 import { readProxyClientKey } from "./proxy-client-key.ts";
@@ -112,10 +115,23 @@ Deno.test("staging previews new bios without changing operator text or signup ro
     host: "pds.clear.community",
     verificationStatus: "claimed" as const,
   };
+  const written = { ...claimed, description: "The operator's own words" };
+  const moved = {
+    ...row,
+    profileHandle: "someone.example",
+    profileDid: "did:plc:someone",
+    avatarUrl: "https://cdn.bsky.app/img/avatar/plain/did:plc:someone/me",
+  };
   const hosts = await loadStagingDirectory(() =>
     Promise.resolve({
-      hosts: [row, operator, claimed],
-      total: 3,
+      hosts: [
+        row,
+        operator,
+        claimed,
+        { ...written, host: "sprk.so" },
+        { ...moved, host: "pds.postgame.at" },
+      ],
+      total: 5,
       page: 1,
       pageSize: 72,
       sort: DEFAULT_ACCOUNT_HOST_SORT,
@@ -130,7 +146,59 @@ Deno.test("staging previews new bios without changing operator text or signup ro
   assertEquals(hosts[1].displayName, operator.displayName);
   assertEquals(hosts[1].description, operator.description);
   assertEquals(hosts[1].dataLocation, operator.dataLocation);
-  assertEquals(hosts[2], claimed);
+  // Our stand-in sentence was never the operator's, so it can go.
+  assertEquals(
+    hosts[2].description,
+    hostCatalogEntry(claimed.host)!.description,
+  );
+  assertEquals(hosts[2].displayName, claimed.displayName);
+  assertEquals(hosts[3].description, written.description);
+  assertEquals(hosts[3].profileHandle, written.profileHandle);
+  assertEquals(hosts[1].profileHandle, operator.profileHandle);
+  assertEquals(hosts[4].profileHandle, "postgame.at");
+  assertEquals(hosts[4].profileDid, null);
+  assertEquals(hosts[4].avatarUrl, null);
+});
+
+Deno.test("a published host says who runs it, and nothing else does", () => {
+  const seeded = listSeededAccountHostFallback()[0];
+  const claimed = {
+    ...seeded,
+    verificationStatus: "claimed" as const,
+    claimDid: "did:plc:operator",
+    claimHandle: "operator.example",
+    serviceRecordUri: "at://did:plc:operator/com.example.host/self",
+  };
+  const claim = publishedHostClaim(claimed);
+  assertEquals(claim?.host, claimed.host);
+  assertEquals(claim?.claimantDid, "did:plc:operator");
+  assertEquals(claim?.claimantHandle, "operator.example");
+  // The method that still has a curated host's own handle checked again.
+  assertEquals(claim?.method, "oauth_atproto_account");
+
+  assertEquals(
+    publishedHostClaim({ ...claimed, verificationStatus: "observed" }),
+    null,
+  );
+  assertEquals(publishedHostClaim({ ...claimed, claimDid: null }), null);
+  assertEquals(publishedHostClaim({ ...claimed, claimHandle: null }), null);
+  assertEquals(
+    publishedHostClaim({ ...claimed, serviceRecordUri: null }),
+    null,
+  );
+  // Someone else's record doesn't make them the operator.
+  assertEquals(
+    publishedHostClaim({
+      ...claimed,
+      serviceRecordUri: "at://did:plc:stranger/com.example.host/self",
+    }),
+    null,
+  );
+});
+
+Deno.test("only staging borrows production's owners", async () => {
+  assertEquals(await stagingHostDetail("sprk.so"), null);
+  assertEquals((await stagingManagedHosts("did:plc:operator")).length, 0);
 });
 
 Deno.test("failed staging refresh rejects incomplete listings", async () => {
@@ -550,6 +618,7 @@ Deno.test("early appview proxy leaves static, docs, and health routes on the Den
       "/privacy",
       "/signin",
       "/api/health/ready",
+      "/api/health/serving",
       "/oauth/client-metadata.json",
       "/oauth/jwks.json",
       "/assets/client-entry.js",

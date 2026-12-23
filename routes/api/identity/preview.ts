@@ -17,6 +17,7 @@ import {
   lookUpHost,
   lookUpIdentity,
 } from "../../../lib/login-lookup.ts";
+import { shortMemory } from "../../../lib/short-memory.ts";
 import { knownAccountHostForPicker } from "../../../lib/account-hosts.ts";
 import { bskyCdnAvatarUrl } from "../../../lib/avatar.ts";
 import { getBskyProfile } from "../../../lib/pds.ts";
@@ -32,6 +33,8 @@ const MAX_QUERY_LENGTH = 253;
 const SEARCH_LIMIT = "8";
 const SEARCH_TIMEOUT_MS = 4_000;
 const MAX_SEARCH_RESPONSE_BYTES = 256 * 1024;
+const SEARCH_MEMORY_MS = 60_000;
+const SEARCH_REST_MS = 30_000;
 
 export interface PreviewMatch {
   did: string;
@@ -115,7 +118,10 @@ function rankMatches(query: string, matches: PreviewMatch[]): PreviewMatch[] {
   });
 }
 
+let searchAgainAt = 0;
+
 async function searchActors(query: string): Promise<PreviewMatch[]> {
+  if (Date.now() < searchAgainAt) throw new Error("searchActors is resting");
   const url = new URL(BSKY_SEARCH);
   url.searchParams.set("q", query);
   url.searchParams.set("limit", SEARCH_LIMIT);
@@ -124,6 +130,7 @@ async function searchActors(query: string): Promise<PreviewMatch[]> {
     redirect: "manual",
     headers: { accept: "application/json" },
   });
+  if (res.status === 429) searchAgainAt = Date.now() + SEARCH_REST_MS;
   if (!res.ok) {
     throw new Error(`searchActors HTTP ${res.status}`);
   }
@@ -145,6 +152,10 @@ async function searchActors(query: string): Promise<PreviewMatch[]> {
   }
   return out;
 }
+
+/** Everyone's typing goes to Bluesky from this one address, and most people
+ * start with the same few letters. */
+const search = shortMemory(searchActors, SEARCH_MEMORY_MS);
 
 export function parsePreviewActorForTest(value: unknown): PreviewMatch | null {
   return parseActor(value);
@@ -170,7 +181,9 @@ async function resolvePreview(identifier: string, hostOnly = false) {
   getHostReady(identity.pdsUrl);
   const match = resolvedPreviewMatch(identity);
   if (hostOnly) return match;
-  const profile = await getBskyProfile(identity.pdsUrl, identity.did);
+  // Not everyone has one, and the account is right without it.
+  const profile = await getBskyProfile(identity.pdsUrl, identity.did)
+    .catch(() => null);
   const cid = profile?.avatar?.ref?.$link;
   match.displayName = profile?.displayName;
   if (cid) match.avatarUrl = bskyCdnAvatarUrl(identity.did, cid);
@@ -218,27 +231,18 @@ export const handler = define.handlers({
       }
     }
 
-    try {
-      const normalizedHandle = raw.toLowerCase();
-      let matches = rankMatches(raw, await searchActors(raw));
-      const exact = matches.some((m) =>
-        m.handle.toLowerCase() === normalizedHandle
-      );
-      if (!exact && isHandle(normalizedHandle)) {
-        try {
-          const resolved = await resolvePreview(raw);
-          matches = rankMatches(raw, [
-            resolved,
-            ...matches.filter((m) => m.did !== resolved.did),
-          ]);
-        } catch {
-          /* keep search-only results */
-        }
-      }
-      return json({ found: true, matches });
-    } catch {
-      return json({ found: false, reason: "not_found" });
-    }
+    const typed = raw.toLowerCase();
+    const found = await search(typed).catch(() => null);
+    // A whole handle can be looked up even when search is down.
+    const resolved = isHandle(typed) && !found?.some((m) => m.handle === typed)
+      ? await resolvePreview(typed).catch(() => null)
+      : null;
+    if (!found && !resolved) return json({ found: false, reason: "not_found" });
+    const others = (found ?? []).filter((m) => m.did !== resolved?.did);
+    return json({
+      found: true,
+      matches: rankMatches(typed, resolved ? [resolved, ...others] : others),
+    });
   }, {
     scope: "identity-preview",
     capacity: 300,

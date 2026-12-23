@@ -1,6 +1,7 @@
 import { assertEquals } from "jsr:@std/assert@1";
 import {
   atHost,
+  DatabaseUnavailableError,
   logOAuthFailure,
   oauthFailureReason,
   signInProblem,
@@ -46,6 +47,27 @@ Deno.test("a failure gets a short reason without anyone's details", () => {
       new TypeError("error sending request for url (https://maya.example/)"),
       "host_unreachable",
       "host",
+    ],
+    [
+      new Error("hostname has no public address, or has a private one"),
+      "host_unsafe",
+      "host",
+    ],
+    [
+      new Error("pinned HTTPS request failed (Error)"),
+      "host_unreachable",
+      "host",
+    ],
+    [new DatabaseUnavailableError(), "database", "ours"],
+    [
+      new Error("OAUTH_PRIVATE_JWK could not be parsed as JSON: Unexpected x"),
+      "not_configured",
+      "ours",
+    ],
+    [
+      new DOMException("invalid b64 coordinate", "DataError"),
+      "not_configured",
+      "ours",
     ],
     [new Error("eyJhbGciOi.secret for maya.example"), "unknown", null],
     ["not an error", "unknown", null],

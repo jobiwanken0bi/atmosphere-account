@@ -1,5 +1,6 @@
 import {
   generateEs256KeyPair,
+  hmacSign,
   hmacVerify,
   parseJwkEnv,
   publicJwkOnly,
@@ -15,6 +16,13 @@ function assertEquals(actual: unknown, expected: unknown): void {
 
 Deno.test("HMAC verification fails closed for malformed signatures", async () => {
   assertEquals(await hmacVerify("secret", "payload", "%%%"), false);
+});
+
+Deno.test("HMAC verification takes any of several secrets", async () => {
+  const signature = await hmacSign("old", "payload");
+  assertEquals(await hmacVerify(["new", "old"], "payload", signature), true);
+  assertEquals(await hmacVerify(["new"], "payload", signature), false);
+  assertEquals(await hmacVerify([], "payload", signature), false);
 });
 
 Deno.test("public JWK projection never exposes private key material", () => {

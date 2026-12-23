@@ -136,7 +136,9 @@ Deno.test("typing a handle works without the script and keeps the app's request"
   assertStringIncludes(html, 'name="continuation" value="login_selection"');
   assertStringIncludes(html, 'name="capability" value="identity"');
   assertStringIncludes(html, 'value="alice.example"');
-  assertStringIncludes(html, '<label for="handle">Handle</label>');
+  // The title says what to type, unless the box is under a list of accounts.
+  assertStringIncludes(html, '<label for="handle" class="sr">Handle</label>');
+  assert(/<label for="handle" ?>Handle</.test(picker({ accounts: saved })));
   assertStringIncludes(html, 'spellcheck="false"');
   const create = html.match(/href="(\/signin\?[^"]+)"/)![1]
     .replaceAll("&amp;", "&");
@@ -171,17 +173,61 @@ Deno.test("removing an account comes back to the same request", () => {
   assertStringIncludes(picker({ editing: true }), "Continue");
 });
 
-Deno.test("managing accounts leads to each one's connected apps", () => {
-  const accounts = [...saved, account("me.example", "https://pds.me.example")];
-  const html = picker({ accounts, editing: true });
-  const links: string[] = html.match(/<a class="apps"[^]*?<\/a>/g) ?? [];
-  // The second host is one nobody has checked, so there's nowhere to send them.
+Deno.test("each host is offered once, apart from the saved accounts", () => {
+  const accounts = [
+    ...saved,
+    account("alice.bsky.social", "https://bsky.social"),
+    account("me.example", "https://pds.me.example"),
+  ];
+  const manage = (accounts: PickerView["accounts"]) => {
+    const html = picker({ accounts, editing: true });
+    const links: string[] = html.match(/<a class="row"[^]*?<\/a>/g) ?? [];
+    return { html, links };
+  };
+  const { html, links } = manage(accounts);
+  // Two accounts share a host. The third is somewhere nobody has checked, so
+  // there's nowhere to send them.
   assertEquals(links.length, 1);
   assertStringIncludes(links[0], 'href="https://bsky.social/account"');
+  assertStringIncludes(links[0], ">bsky.social</b>");
   // Following it mustn't lose the login they're in the middle of.
   assertStringIncludes(links[0], 'target="_blank" rel="noopener noreferrer"');
-  assertStringIncludes(links[0], "for example.com at Bluesky, in a new tab");
-  assertEquals(picker({ accounts }).includes("Connected Apps"), false);
+  assertStringIncludes(links[0], "(opens in a new tab)");
+  assert(html.lastIndexOf("Remove") < html.indexOf("At Your Host"));
+  assertStringIncludes(html, "At Your Host<");
+  const two = manage([
+    ...saved,
+    account("you.eurosky.social", "https://eurosky.social"),
+  ]);
+  assertEquals(two.links.length, 2);
+  assertStringIncludes(two.html, "At Your Hosts<");
+  assertEquals(manage([accounts[2]]).html.includes("At Your Host"), false);
+  assertEquals(picker({ accounts }).includes("At Your Host"), false);
+});
+
+Deno.test("the page shows where it sits between the app and the host", () => {
+  const route = (html: string) =>
+    html.slice(html.indexOf('<div class="route"'), html.indexOf("<h1"));
+  // The words say it too, so the pictures are left out for a reader.
+  assertStringIncludes(route(picker()), 'aria-hidden="true"');
+  assertStringIncludes(route(picker()), 'src="/assets/login-sky.webp');
+  assertEquals(route(picker()).includes("bluesky.jpg"), false);
+  const alice = account("alice.bsky.social", "https://bsky.social");
+  assertStringIncludes(
+    route(picker({ accounts: [...saved, alice] })),
+    "bluesky.jpg",
+  );
+  // With more than one it could be, it doesn't guess.
+  for (const other of ["https://eurosky.social", "https://pds.me.example"]) {
+    const accounts = [...saved, account("me.example", other)];
+    const [, ahead] = route(picker({ accounts })).split("data-host-picture");
+    assertEquals(ahead.includes("<img"), false);
+  }
+  for (const html of [picker(), picker({ accounts: saved })]) {
+    assertStringIncludes(html, "How This Works");
+    assertStringIncludes(html, "isn’t another account");
+    assertStringIncludes(html, '/#how-sign-in-works"');
+  }
 });
 
 Deno.test("new accounts can be made at open hosts first", () => {

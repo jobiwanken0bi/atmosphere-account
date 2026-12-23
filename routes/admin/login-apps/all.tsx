@@ -1,8 +1,8 @@
 /** Every app registered for Login with Atmosphere, so an admin can find a bad
  * one and stop it straight away, or let it back in. */
+import SkyScreen from "../../../components/SkyScreen.tsx";
+import Switch from "../../../components/Switch.tsx";
 import { define } from "../../../utils.ts";
-import Nav from "../../../components/Nav.tsx";
-import Footer from "../../../components/Footer.tsx";
 import { buildAccountMenuProps } from "../../../lib/account-menu-props.ts";
 import {
   type LoginApp,
@@ -54,6 +54,8 @@ export const handler = define.handlers({
     return await show(ctx, view, {
       message: saved === "block"
         ? "App blocked. It can’t start a login from now on."
+        : saved === "block-all"
+        ? "Blocked, along with this account’s other apps. None of them can start a login from now on."
         : saved === "unblock"
         ? "App unblocked. It’s back as an unverified app."
         : null,
@@ -69,6 +71,7 @@ export const handler = define.handlers({
     };
     const view = readLoginAppsView(text);
     const action = text("action");
+    const allApps = action === "block" && text("all_apps") === "1";
     try {
       if (action !== "block" && action !== "unblock") {
         throw new LoginRequestError("Unknown action.");
@@ -79,10 +82,13 @@ export const handler = define.handlers({
         adminDid: ctx.state.user.did,
         action,
         reason: text("reason"),
+        allApps,
       });
       return new Response(null, {
         status: 303,
-        headers: { location: loginAppsHref(view, action) },
+        headers: {
+          location: loginAppsHref(view, allApps ? "block-all" : action),
+        },
       });
     } catch (error) {
       if (!(error instanceof LoginRequestError)) return unavailable();
@@ -145,95 +151,91 @@ export function LoginAppsPage(
   },
 ) {
   return (
-    <div id="page-top">
-      <div class="content-layer">
-        <Nav account={account} />
-        <main id="main-content" class="page page-screen">
-          <div class="screen screen-wide">
-            <div class="screen-bar">
-              <a href="/admin/login-apps" class="back">Reviews</a>
-              <h1>All Login Apps</h1>
-            </div>
-            <div class="screen-body">
-              {message && (
-                <p role="status" class="notice notice-good">{message}</p>
-              )}
-              {error && <p role="alert" class="notice notice-bad">{error}</p>}
-              <form method="get" action={PATH} role="search" class="list">
-                <label class="cell cell-stack">
-                  <span class="cell-main">Find an App</span>
-                  <input
-                    type="search"
-                    name="q"
-                    value={view.query}
-                    autoComplete="off"
-                    autoCapitalize="none"
-                    spellcheck={false}
-                    placeholder="Name, website, client ID or owner…"
-                  />
-                </label>
-                <label class="cell">
-                  <span class="cell-main">Blocked Apps Only</span>
-                  <input
-                    type="checkbox"
-                    name="show"
-                    value="blocked"
-                    checked={view.blockedOnly}
-                  />
-                </label>
-                <div class="cell">
-                  <button type="submit" class="gel gel-block">Search</button>
-                </div>
-              </form>
-              <p class="list-note" role="status">
-                {pagination.total === 0
-                  ? "No apps match."
-                  : `Showing ${pagination.first}–${pagination.last} of ${pagination.total}.`}
-              </p>
-              {apps.map((app) => (
-                <AppCard key={app.clientId} app={app} view={view} />
-              ))}
-              {pagination.pageCount > 1 && (
-                <nav class="pages" aria-label="App pages">
-                  {pagination.page > 1
-                    ? (
-                      <a
-                        class="back"
-                        rel="prev"
-                        href={loginAppsHref({
-                          ...view,
-                          page: pagination.page - 1,
-                        })}
-                      >
-                        Previous
-                      </a>
-                    )
-                    : <span />}
-                  <span>
-                    Page {pagination.page} of {pagination.pageCount}
-                  </span>
-                  {pagination.page < pagination.pageCount
-                    ? (
-                      <a
-                        class="back back-forward"
-                        rel="next"
-                        href={loginAppsHref({
-                          ...view,
-                          page: pagination.page + 1,
-                        })}
-                      >
-                        Next
-                      </a>
-                    )
-                    : <span />}
-                </nav>
-              )}
-            </div>
+    <SkyScreen
+      account={account}
+      back={{ href: "/admin/login-apps", text: "Reviews" }}
+      wide
+    >
+      <div class="screen-body">
+        <h1>All Login Apps</h1>
+        {message && <p role="status" class="notice notice-good">{message}</p>}
+        {error && <p role="alert" class="notice notice-bad">{error}</p>}
+        <form method="get" action={PATH} role="search" class="list">
+          <label class="cell cell-stack">
+            <span class="cell-main">Find an App</span>
+            <input
+              type="search"
+              name="q"
+              value={view.query}
+              autoComplete="off"
+              autoCapitalize="none"
+              spellcheck={false}
+              placeholder="Name, website, client ID or owner…"
+            />
+          </label>
+          <label class="cell">
+            <span class="cell-main">Blocked Apps Only</span>
+            <input
+              type="checkbox"
+              name="show"
+              value="blocked"
+              checked={view.blockedOnly}
+            />
+            <Switch />
+          </label>
+          <div class="cell">
+            <button type="submit" class="gel gel-block">Search</button>
           </div>
-        </main>
-        <Footer variant="compact" />
+        </form>
+        <p class="list-note" role="status">
+          {pagination.total === 0
+            ? "No apps match."
+            : `Showing ${pagination.first}–${pagination.last} of ${pagination.total}.`}
+        </p>
+        {apps.map((app) => (
+          <AppCard
+            key={app.clientId}
+            app={app}
+            view={view}
+          />
+        ))}
+        {pagination.pageCount > 1 && (
+          <nav class="pages" aria-label="App pages">
+            {pagination.page > 1
+              ? (
+                <a
+                  class="gel gel-silver gel-sm"
+                  rel="prev"
+                  href={loginAppsHref({
+                    ...view,
+                    page: pagination.page - 1,
+                  })}
+                >
+                  Previous
+                </a>
+              )
+              : <span />}
+            <span>
+              Page {pagination.page} of {pagination.pageCount}
+            </span>
+            {pagination.page < pagination.pageCount
+              ? (
+                <a
+                  class="gel gel-silver gel-sm"
+                  rel="next"
+                  href={loginAppsHref({
+                    ...view,
+                    page: pagination.page + 1,
+                  })}
+                >
+                  Next
+                </a>
+              )
+              : <span />}
+          </nav>
+        )}
       </div>
-    </div>
+    </SkyScreen>
   );
 }
 
@@ -292,6 +294,15 @@ function AppCard({ app, view }: { app: LoginApp; view: LoginAppsView }) {
                   rows={3}
                   placeholder="Optional. The developer sees this…"
                 />
+              </label>
+            )}
+            {!blocked && (app.appDid ?? app.contactDid) && (
+              <label class="cell">
+                <span class="cell-main">
+                  Block This Account’s Other Apps Too
+                </span>
+                <input type="checkbox" name="all_apps" value="1" />
+                <Switch />
               </label>
             )}
             <div class="cell">

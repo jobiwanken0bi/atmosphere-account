@@ -28,6 +28,7 @@ export interface ReadinessSummary {
 }
 
 const DEFAULT_SITE_ORIGIN = "https://atmosphereaccount.com";
+const DEFAULT_LOGIN_ORIGIN = "https://login.atmosphereaccount.com";
 
 function readFlag(args: string[], flag: string): string | null {
   const prefixed = args.find((arg) => arg.startsWith(`${flag}=`));
@@ -155,11 +156,24 @@ export function validateReadinessPayload(
   };
 }
 
+/** Apps send people to an address of its own. Its name or certificate can fail
+ * while the site is fine. */
+export async function checkLoginAddress(origin: string): Promise<void> {
+  const url = new URL("/api/health", origin);
+  const response = await fetch(url, {
+    headers: { "user-agent": "atmosphere-readiness-smoke/1.0" },
+    redirect: "manual",
+    signal: AbortSignal.timeout(10_000),
+  });
+  await response.body?.cancel();
+  if (!response.ok) throw new Error(`${url} returned HTTP ${response.status}`);
+}
+
 export async function main(): Promise<void> {
   const args = Deno.args.filter((arg) => arg !== "--");
   if (args.includes("--help") || args.includes("-h")) {
     console.log(
-      "Usage: deno task smoke:readiness [--site-origin=URL] [--public-hosting=deno-deploy|railway] --expected-artifact-digest=DIGEST [--expected-appview-sha=FULL_SHA | --allowed-appview-shas=FULL_SHA,...]",
+      "Usage: deno task smoke:readiness [--site-origin=URL] [--login-origin=URL] [--public-hosting=deno-deploy|railway] --expected-artifact-digest=DIGEST [--expected-appview-sha=FULL_SHA | --allowed-appview-shas=FULL_SHA,...]",
     );
     return;
   }
@@ -200,6 +214,9 @@ export async function main(): Promise<void> {
       "--expected-appview-sha or --allowed-appview-shas is required",
     );
   }
+  const loginOrigin = readFlag(args, "--login-origin") ??
+    (origin.origin === DEFAULT_SITE_ORIGIN ? DEFAULT_LOGIN_ORIGIN : null);
+  if (loginOrigin) await checkLoginAddress(loginOrigin);
   const url = new URL("/api/health/ready", origin);
   const response = await fetch(url, {
     headers: {

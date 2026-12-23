@@ -60,6 +60,25 @@ Deno.test("verifyAtmosphereSelectionToken accepts a valid signed selection", asy
   assertEquals(result.claims.pds_url, "https://pds.example");
 });
 
+Deno.test("verifyAtmosphereSelectionToken compares client IDs as addresses", async () => {
+  const { token, publicJwk } = await signedSelection({
+    aud: "https://app.example/",
+  });
+  const check = async (expectedAudience: string) => {
+    const result = await verifyAtmosphereSelectionToken({
+      token,
+      publicJwk,
+      expectedAudience,
+      nowSec: 1_010,
+    });
+    return result.ok ? "ok" : result.error;
+  };
+
+  assertEquals(await check("https://APP.example:443"), "ok");
+  assertEquals(await check("https://other.example"), "audience mismatch");
+  assertEquals(await check("app.example"), "audience mismatch");
+});
+
 Deno.test("verifyAtmosphereSelectionToken rejects oversized tokens before verification", async () => {
   const { publicJwk } = await signedSelection();
   const result = await verifyAtmosphereSelectionToken({

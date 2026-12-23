@@ -22,8 +22,8 @@ interface FooterProps {
   /**
    * Compact footer for the explore section: drops the wordmark, badges,
    * tagline and quote (those belong on the homepage) but keeps the logo,
-   * link rail, locale switcher, and back-to-top affordance so the page still
-   * has a proper foot.
+   * link rail, locale switcher, host login and the way back up, so the page
+   * still has a proper foot.
    */
   variant?: "default" | "compact";
 }
@@ -49,28 +49,36 @@ export default function Footer({ variant = "default" }: FooterProps = {}) {
       )}
       <a href="/docs">{t.nav.docs}</a>
       <a href="/account/developer/apps">{t.footer.links.developers}</a>
-      <a href={HOST_LOGIN_HREF} rel="nofollow">{t.footer.links.hostLogin}</a>
       <a href="/terms">{t.footer.links.terms}</a>
       <a href="/privacy">{t.footer.links.privacy}</a>
     </nav>
   );
-  const backToTop = (
-    <a href="#page-top" class="gel gel-silver gel-sm back-to-top mt-4">
-      {t.footer.backToTop}
-      <svg
-        width="18"
-        height="18"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        aria-hidden="true"
+  const actions = (
+    <div class="footer-actions">
+      <a
+        href={HOST_LOGIN_HREF}
+        rel="nofollow"
+        class="gel gel-silver gel-sm"
       >
-        <path d="M12 20V4M5 11l7-7 7 7" />
-      </svg>
-    </a>
+        {t.footer.links.hostLogin}
+      </a>
+      <a href="#page-top" class="gel gel-silver gel-sm">
+        {t.footer.backToTop}
+        <svg
+          width="18"
+          height="18"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M12 20V4M5 11l7-7 7 7" />
+        </svg>
+      </a>
+    </div>
   );
 
   if (compact) {
@@ -79,7 +87,7 @@ export default function Footer({ variant = "default" }: FooterProps = {}) {
         <div class="container text-center">
           {logo}
           {links}
-          {backToTop}
+          {actions}
           <LocaleSwitcher />
         </div>
       </footer>
@@ -124,7 +132,7 @@ export default function Footer({ variant = "default" }: FooterProps = {}) {
           <summary>{t.footer.artCredits}</summary>
           <div class="art-sources">{t.footer.artSources()}</div>
         </details>
-        {backToTop}
+        {actions}
       </div>
       <LocaleSwitcher />
     </footer>

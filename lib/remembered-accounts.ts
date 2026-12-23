@@ -10,7 +10,13 @@
  * Cookie name:   `atmo_accounts`
  */
 import { hmacSign, hmacVerify } from "./jose.ts";
-import { IS_DEV, loginOrigin, sessionSecret, siteOrigin } from "./env.ts";
+import {
+  IS_DEV,
+  loginOrigin,
+  sessionSecret,
+  sessionSecrets,
+  siteOrigin,
+} from "./env.ts";
 
 export interface RememberedAccount {
   did: string;
@@ -18,6 +24,8 @@ export interface RememberedAccount {
   pdsUrl?: string | null;
   /** Which picture to show beside it, so we don't have to remember people. */
   avatarCid?: string | null;
+  /** When the handle and host were last looked up, in seconds. */
+  checkedAt?: number;
 }
 
 const COOKIE_NAME = "atmo_accounts";
@@ -80,6 +88,23 @@ export async function refreshRememberedAccountCookies(
   return withLegacyHostOnlyClear(await buildCookie(next));
 }
 
+/** Sign the list again if it took an old secret to read it, so it's still here
+ * once that secret is gone. */
+export async function resignRememberedAccounts(
+  req: Request,
+  response: Response,
+): Promise<Response> {
+  const values = readCookieValues(req.headers.get("cookie"));
+  const saved = await parseSignedValues(values);
+  const current = await parseSignedValues(values, sessionSecret());
+  if (saved.length > current.length) {
+    for (const cookie of await refreshRememberedAccountCookies(saved)) {
+      response.headers.append("set-cookie", cookie);
+    }
+  }
+  return response;
+}
+
 /** Build a Set-Cookie header that removes `did` from the remembered
  *  list. If the resulting list is empty, the cookie is cleared
  *  outright instead of being signed-empty. */
@@ -130,11 +155,12 @@ function readCookieValues(cookieHeader: string | null): string[] {
 
 async function parseSignedValues(
   values: string[],
+  secrets: string | string[] = sessionSecrets(),
 ): Promise<RememberedAccount[]> {
   const out: RememberedAccount[] = [];
   const seen = new Set<string>();
   for (const value of values) {
-    const accounts = await parseSignedValue(value);
+    const accounts = await parseSignedValue(value, secrets);
     for (const account of accounts) {
       if (seen.has(account.did)) continue;
       seen.add(account.did);
@@ -145,14 +171,17 @@ async function parseSignedValues(
   return out;
 }
 
-async function parseSignedValue(value: string): Promise<RememberedAccount[]> {
+async function parseSignedValue(
+  value: string,
+  secrets: string | string[],
+): Promise<RememberedAccount[]> {
   const dot = value.lastIndexOf(".");
   if (dot < 0) return [];
   const payload = value.slice(0, dot);
   const sig = value.slice(dot + 1);
   if (!payload || !sig) return [];
 
-  const ok = await hmacVerify(sessionSecret(), payload, sig).catch(() => false);
+  const ok = await hmacVerify(secrets, payload, sig).catch(() => false);
   if (!ok) return [];
 
   let parsed: unknown;
@@ -171,6 +200,7 @@ async function parseSignedValue(value: string): Promise<RememberedAccount[]> {
     const handle = (item as Record<string, unknown>).handle;
     const pdsUrl = (item as Record<string, unknown>).pdsUrl;
     const avatarCid = (item as Record<string, unknown>).avatarCid;
+    const checkedAt = (item as Record<string, unknown>).checkedAt;
     if (typeof did !== "string" || typeof handle !== "string") continue;
     if (!did.startsWith("did:")) continue;
     if (seen.has(did)) continue;
@@ -182,6 +212,7 @@ async function parseSignedValue(value: string): Promise<RememberedAccount[]> {
       ...(typeof avatarCid === "string" && CID.test(avatarCid)
         ? { avatarCid }
         : {}),
+      ...(typeof checkedAt === "number" ? { checkedAt } : {}),
     });
     if (out.length >= MAX_ACCOUNTS) break;
   }
@@ -214,6 +245,7 @@ async function signAccounts(accounts: RememberedAccount[]): Promise<string> {
       ...(a.avatarCid && CID.test(a.avatarCid)
         ? { avatarCid: a.avatarCid }
         : {}),
+      ...(a.checkedAt ? { checkedAt: a.checkedAt } : {}),
     })),
   );
   const payload = b64uEncodeBytes(new TextEncoder().encode(json));
