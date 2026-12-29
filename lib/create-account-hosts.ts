@@ -119,12 +119,13 @@ export async function listCreateAccountHostOptions(
     seen.add(host.host);
     const recommended = preferred?.host === host.host;
     const [avatarUrl = null, ...spareAvatarUrls] = hostPictures(host);
+    const handleEndings = otherHandleEndings(host);
     return [
       {
         name: host.displayName,
         host: host.host,
         href: signupUrl,
-        handleEndings: otherHandleEndings(host),
+        ...(handleEndings.length ? { handleEndings } : {}),
         description: hostSummary(host),
         location: host.dataLocation ?? host.inferredLocation,
         avatarUrl,
@@ -171,7 +172,12 @@ export function hostSignupPage(
     : hostCatalogEntry(host.host)?.signupUrl ?? null;
 }
 
-/** Open signup first, then hosts that say who they're for, then size. */
+/** A host for anyone leads the list once this many people have an account
+ * there. One that began last week can wait its turn. */
+const ESTABLISHED_ACCOUNTS = 100;
+
+/** Open signup first, then established hosts that are for anyone, then the
+ * ones that say who they're for, then size. */
 export function sortCreateAccountHostOptions(
   choices: CreateAccountHostOption[],
   hosts: AccountHost[],
@@ -182,11 +188,16 @@ export function sortCreateAccountHostOptions(
   const ranks = new Map(
     hosts.map((host) => [host.host, introducedHostRank(host)]),
   );
+  const accounts = ({ host }: CreateAccountHostOption) =>
+    accountCounts.get(host) ?? 0;
+  const isForAnyone = (choice: CreateAccountHostOption) =>
+    choice.kind === "general" && accounts(choice) >= ESTABLISHED_ACCOUNTS;
   return [...choices].sort((a, b) =>
     Number(a.signupStatus === "invite_required") -
       Number(b.signupStatus === "invite_required") ||
+    Number(isForAnyone(b)) - Number(isForAnyone(a)) ||
     (ranks.get(a.host) ?? 1) - (ranks.get(b.host) ?? 1) ||
-    (accountCounts.get(b.host) ?? 0) - (accountCounts.get(a.host) ?? 0) ||
+    accounts(b) - accounts(a) ||
     a.host.localeCompare(b.host)
   );
 }

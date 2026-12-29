@@ -1,5 +1,8 @@
 import type { AccountHost } from "./account-hosts.ts";
-import { hostSummary, isPlaceholderHostDescription } from "./host-friendly.ts";
+import {
+  isPlaceholderHostDescription,
+  NO_HOST_DESCRIPTION,
+} from "./host-friendly.ts";
 import { ALSO_FINDS, SAME_MEANING } from "./host-search-words.ts";
 
 /** What there is to search about a host. Runs on the server and in the page,
@@ -30,7 +33,6 @@ const FILLER = new Set(
   "a an and are at by for from in into is it its my near not of on only or our people some somewhere that the their to with you your account accounts host hosts pds server servers"
     .split(" "),
 );
-const NO_DESCRIPTION = hostSummary({ description: "" });
 
 export function accountHostSearchText(
   host: Pick<
@@ -280,7 +282,7 @@ function index(text: HostSearchText): IndexedHost {
   };
   add(name);
   if (
-    text.description !== NO_DESCRIPTION &&
+    text.description !== NO_HOST_DESCRIPTION &&
     !isPlaceholderHostDescription(text.description)
   ) add(words(text.description));
   for (const place of text.places ?? []) add(words(place ?? ""));

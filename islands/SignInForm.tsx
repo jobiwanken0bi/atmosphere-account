@@ -21,6 +21,7 @@ import {
   useState,
 } from "preact/hooks";
 import type { CreateAccountHostOption } from "../lib/create-account-hosts.ts";
+import { NO_HOST_DESCRIPTION } from "../lib/host-friendly.ts";
 import { type HostSearchText, searchHosts } from "../lib/host-search.ts";
 import type { OAuthCapability } from "../lib/oauth-scopes.ts";
 import {
@@ -744,6 +745,7 @@ function CreateAccountHostChooser(
                       role="link"
                       aria-disabled="true"
                       aria-label={label}
+                      aria-describedby={aboutHostId(host)}
                     >
                       <CreateAccountHostRow host={host} lazy={index > 7} />
                     </div>
@@ -753,6 +755,7 @@ function CreateAccountHostChooser(
                       class="signin-host-row"
                       href={href}
                       aria-label={label}
+                      aria-describedby={aboutHostId(host)}
                       data-opening={`Opening ${host.name}…`}
                       rel="nofollow"
                       onClick={(event) => {
@@ -851,9 +854,17 @@ function SignupHostFacts(
   );
 }
 
+/** Where a host's row says what it is, if it does. */
+function aboutHostId(host: CreateAccountHostOption): string | undefined {
+  return host.description === NO_HOST_DESCRIPTION
+    ? undefined
+    : `about-${host.host}`;
+}
+
 function CreateAccountHostRow(
   { host, lazy }: { host: CreateAccountHostOption; lazy: boolean },
 ) {
+  const aboutId = aboutHostId(host);
   return (
     <>
       <SignupHostPicture host={host} lazy={lazy} />
@@ -877,6 +888,9 @@ function CreateAccountHostRow(
             <span class="signin-host-domain">{breakAtDots(host.host)}</span>
           )}
       </span>
+      {aboutId && (
+        <span class="signin-host-about" id={aboutId}>{host.description}</span>
+      )}
       <SignupHostFacts host={host} />
       <span class="signin-host-arrow" aria-hidden="true" />
     </>
