@@ -47,9 +47,21 @@
   text-shadow: 0 1px 3px #02327a8c;
   text-wrap: balance;
 }
-.page-sky .search {
-  /* Right under the bar, to leave a phone's keyboard as much list as it can. */
+/* Right under the bar, to leave a phone's keyboard as much list as it can. */
+.page .search {
   scroll-margin-top: -0.75rem;
+}
+/* And the filters make way for it too, except one that's in use. */
+@media (pointer: coarse) {
+  [data-typing]
+    > .segments:has(
+      > [aria-current]:first-child, > :first-child > :checked
+    ),
+  [data-typing] > .host-count > .segments {
+    display: none;
+  }
+}
+.page-sky .search {
   width: min(100%, 34rem);
   padding-right: 0.3rem;
   border-color: #0c3f8d;

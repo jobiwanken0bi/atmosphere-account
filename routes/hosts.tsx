@@ -2,18 +2,14 @@ import { define } from "../utils.ts";
 import Nav from "../components/Nav.tsx";
 import Footer from "../components/Footer.tsx";
 import HostMark from "../components/hosts/HostMark.tsx";
+import { hostResults } from "../components/hosts/host-results.tsx";
+import HostSearch from "../islands/HostSearch.tsx";
 import { buildAccountMenuProps } from "../lib/account-menu-props.ts";
 import type {
   AccountHost,
-  AccountHostDirectoryOptions,
   AccountHostDirectoryResult,
-  AccountHostSort,
-  HostSignupStatus,
 } from "../lib/account-hosts.ts";
-import {
-  accountHostAvailability,
-  DEFAULT_ACCOUNT_HOST_SORT,
-} from "../lib/account-hosts.ts";
+import { accountHostAvailability } from "../lib/account-hosts.ts";
 import { listHostsFromAppview } from "../lib/appview-client.ts";
 import { hostApps } from "../lib/host-catalog.ts";
 import {
@@ -21,7 +17,14 @@ import {
   hostSummary,
   isPlaceholderHostDescription,
 } from "../lib/host-friendly.ts";
-import { hostDetailHref } from "../lib/host-directory-navigation.ts";
+import {
+  hostDetailHref,
+  hostDirectoryHref,
+  type HostDirectoryView,
+  HOSTS_PER_PAGE,
+  readHostDirectoryView,
+} from "../lib/host-directory-navigation.ts";
+import { accountHostSearchText } from "../lib/host-search.ts";
 import { checkProxyAwareRateLimit } from "../lib/rate-limit.ts";
 import { warmPdsServerDescriptions } from "../lib/pds-server-description.ts";
 import { getMessages } from "../i18n/mod.ts";
@@ -29,9 +32,8 @@ import Sky from "../components/Sky.tsx";
 
 /** Written out, as a plain `spellcheck={false}` never reaches the page. */
 const SPELLCHECK_OFF: object = { spellcheck: "false" };
-const PAGE_SIZE = 24;
 /** The most the directory hands over at once, in whole pages. */
-const BATCH_SIZE = PAGE_SIZE * 8;
+const BATCH_SIZE = HOSTS_PER_PAGE * 8;
 
 export default define.page(async function HostsPage(ctx) {
   // Every search asks the database, which logins need too.
@@ -64,9 +66,11 @@ export default define.page(async function HostsPage(ctx) {
   });
   // Their pages say what their servers say. Ask before anyone opens one.
   void warmPdsServerDescriptions(
-    result.hosts.slice(-PAGE_SIZE).map((host) => host.serviceEndpoint),
+    result.hosts.map((host) => host.serviceEndpoint),
   );
-  const left = result.total - result.page * PAGE_SIZE;
+  // The page keeps all of them to search as you type, so say what's in each.
+  const isEveryHost = !input.query &&
+    result.page * HOSTS_PER_PAGE >= result.total;
   const returnTo = hostDirectoryHref(input, result.page);
   const account = buildAccountMenuProps(ctx.state);
   return (
@@ -117,136 +121,31 @@ export default define.page(async function HostsPage(ctx) {
           <div class="page-body">
             {/* What the list came to, read out as it changes while you type. */}
             <p id="host-status" class="sr-only" role="status" />
-            {/* static/hosts.js swaps this part, so the page stays where it is. */}
+            {/* The page swaps this part, so it stays where it is. */}
             <div id="host-results">
-              {input.signupStatus !== "all" && (
-                <input
-                  type="hidden"
-                  name="signup"
-                  value={input.signupStatus}
-                  form="host-search"
-                />
-              )}
-              {input.sort !== DEFAULT_ACCOUNT_HOST_SORT && (
-                <input
-                  type="hidden"
-                  name="sort"
-                  value={input.sort}
-                  form="host-search"
-                />
-              )}
-              <nav class="segments host-scope" aria-label={copy.signupLabel}>
-                {([
-                  ["all", copy.signupAll],
-                  ["open", copy.signupOpen],
-                  ["invite_required", copy.signupInvite],
-                ] as const).map(([value, label]) => (
-                  <a
-                    key={value}
-                    href={hostDirectoryHref(
-                      { ...input, signupStatus: value },
-                      1,
-                    )}
-                    aria-current={input.signupStatus === value
-                      ? "true"
-                      : undefined}
-                  >
-                    {label}
-                  </a>
-                ))}
-              </nav>
-
-              {!loadFailed && result.total > 0 && (
-                <div class="host-count">
-                  <h2 class="list-title">
-                    {input.query
-                      ? (result.close ? copy.closeMatches : copy.matches)(
-                        result.total,
-                        input.query,
-                      )
-                      : copy.count(result.total)}
-                  </h2>
-                  {input.query && (
-                    <a href={hostDirectoryHref({ ...input, query: "" }, 1)}>
-                      {copy.clearSearch}
-                    </a>
-                  )}
-                  {result.total > 1 && (
-                    <nav
-                      class="segments segments-sm"
-                      aria-label={copy.sortLabel}
-                    >
-                      {([
-                        [
-                          DEFAULT_ACCOUNT_HOST_SORT,
-                          input.query ? copy.sortBest : copy.sortRecommended,
-                        ],
-                        ["name", copy.sortName],
-                      ] as const).map(([value, label]) => (
-                        <a
-                          key={value}
-                          href={hostDirectoryHref({ ...input, sort: value }, 1)}
-                          aria-current={(input.sort === "name") ===
-                              (value === "name")
-                            ? "true"
-                            : undefined}
-                        >
-                          {label}
-                        </a>
-                      ))}
-                    </nav>
-                  )}
-                </div>
-              )}
-
-              {result.hosts.length === 0
-                ? (
-                  <div class="empty" role={loadFailed ? "alert" : undefined}>
-                    <p>
-                      {loadFailed
-                        ? copy.loadError
-                        : input.query
-                        ? copy.noQueryMatch(input.query)
-                        : copy.noFilterMatch}
-                    </p>
-                    <a
-                      class="gel gel-silver"
-                      href={loadFailed ? returnTo : "/hosts"}
-                    >
-                      {loadFailed ? copy.retry : copy.showAll}
-                    </a>
-                  </div>
-                )
-                : (
-                  <ul class="host-list">
-                    {result.hosts.map((host, index) => (
-                      <HostRow
-                        key={host.host}
-                        host={host}
-                        copy={copy}
-                        returnTo={returnTo}
-                        newest={index > 0 &&
-                          index === (result.page - 1) * PAGE_SIZE}
-                        lazy={index >= 8}
-                      />
-                    ))}
-                  </ul>
-                )}
-              {left > 0 && (
-                <p class="host-more">
-                  <a
-                    href={`${hostDirectoryHref(input, result.page + 1)}#more`}
-                    rel="next"
-                    data-loading={copy.loadingMore}
-                  >
-                    {copy.showMore(Math.min(left, PAGE_SIZE))}
-                  </a>
-                  <span>
-                    {copy.showing(result.page * PAGE_SIZE, result.total)}
-                  </span>
-                </p>
-              )}
+              {hostResults({
+                view: input,
+                copy,
+                // The count can include hosts that a later check left out.
+                total: result.hosts.length && result.total,
+                page: result.page,
+                close: result.close,
+                failed: loadFailed,
+                rows: result.hosts.map((host, index) => (
+                  <HostRow
+                    key={host.host}
+                    host={host}
+                    copy={copy}
+                    returnTo={returnTo}
+                    newest={index > 0 &&
+                      index === (result.page - 1) * HOSTS_PER_PAGE}
+                    lazy={index >= 8}
+                    searchable={isEveryHost}
+                  />
+                )),
+              })}
             </div>
+            <HostSearch />
 
             <aside class="list missing-host">
               <div class="cell">
@@ -267,25 +166,15 @@ export default define.page(async function HostsPage(ctx) {
   );
 });
 
-interface HostDirectoryInput extends AccountHostDirectoryOptions {
-  query: string;
-  sort: AccountHostSort;
-  signupStatus: HostSignupStatus | "all";
+interface HostDirectoryInput extends HostDirectoryView {
   page: number;
-  pageSize: number;
 }
 
 function readDirectoryInput(search: URLSearchParams): HostDirectoryInput {
-  const signup = search.get("signup");
   const page = Number(search.get("page") || 1);
   return {
-    query: search.get("q")?.trim() ?? "",
-    sort: search.get("sort") === "name" ? "name" : DEFAULT_ACCOUNT_HOST_SORT,
-    signupStatus: signup === "open" || signup === "invite_required"
-      ? signup
-      : "all",
+    ...readHostDirectoryView(search),
     page: Number.isFinite(page) ? Math.max(1, Math.floor(page)) : 1,
-    pageSize: PAGE_SIZE,
   };
 }
 
@@ -293,7 +182,7 @@ function readDirectoryInput(search: URLSearchParams): HostDirectoryInput {
 async function listUpToPage(
   input: HostDirectoryInput,
 ): Promise<AccountHostDirectoryResult> {
-  const wanted = input.page * PAGE_SIZE;
+  const wanted = input.page * HOSTS_PER_PAGE;
   const batch = (page: number) =>
     listHostsFromAppview({
       ...input,
@@ -308,8 +197,11 @@ async function listUpToPage(
   return {
     ...first,
     hosts: [first, ...rest].flatMap(({ hosts }) => hosts).slice(0, wanted),
-    page: Math.max(1, Math.min(input.page, Math.ceil(first.total / PAGE_SIZE))),
-    pageSize: PAGE_SIZE,
+    page: Math.max(
+      1,
+      Math.min(input.page, Math.ceil(first.total / HOSTS_PER_PAGE)),
+    ),
+    pageSize: HOSTS_PER_PAGE,
   };
 }
 
@@ -320,25 +212,15 @@ function emptyHostResult(
     hosts: [],
     total: 0,
     page: input.page,
-    pageSize: input.pageSize,
+    pageSize: HOSTS_PER_PAGE,
     sort: input.sort,
   };
-}
-
-function hostDirectoryHref(input: HostDirectoryInput, page: number): string {
-  const params = new URLSearchParams();
-  if (input.query) params.set("q", input.query);
-  if (input.sort !== DEFAULT_ACCOUNT_HOST_SORT) params.set("sort", input.sort);
-  if (input.signupStatus !== "all") params.set("signup", input.signupStatus);
-  if (page > 1) params.set("page", String(page));
-  const query = params.toString();
-  return `/hosts${query ? `?${query}` : ""}`;
 }
 
 type HostsDirectoryCopy = ReturnType<typeof getMessages>["hostsDirectory"];
 
 function HostRow(
-  { host, copy, returnTo, newest, lazy }: {
+  { host, copy, returnTo, newest, lazy, searchable }: {
     host: AccountHost;
     copy: HostsDirectoryCopy;
     returnTo: string;
@@ -346,6 +228,8 @@ function HostRow(
     newest: boolean;
     /** Whether its logo can wait until it's scrolled to. */
     lazy: boolean;
+    /** Whether the page will look for it in here, with every other host. */
+    searchable: boolean;
   },
 ) {
   const href = hostDetailHref(host.host, returnTo);
@@ -355,7 +239,12 @@ function HostRow(
   // Every card keeps each of these in the same place, whatever it's missing.
   const down = accountHostAvailability(host) === "grace";
   return (
-    <li class="host-row">
+    <li
+      class="host-row"
+      data-search={searchable
+        ? JSON.stringify(accountHostSearchText(host))
+        : undefined}
+    >
       {newest && <i id="more" />}
       <HostMark host={host} size="3.5rem" lazy={lazy} small />
       <h3>

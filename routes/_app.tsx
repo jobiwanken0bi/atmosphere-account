@@ -230,9 +230,6 @@ export default define.page(function App(ctx) {
             <script type="module" src={asset("/handle-wheel.js")} />
           </>
         )}
-        {url.pathname === "/hosts" && (
-          <script type="module" src={asset("/hosts.js")} />
-        )}
         {/^\/(hosts|account|admin|examples)\//.test(url.pathname) && (
           <script type="module" src={asset("/host-details.js")} />
         )}

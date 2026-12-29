@@ -14,6 +14,7 @@ import HostPicture from "../components/hosts/HostPicture.tsx";
 import AccountEntryDisclosure from "../components/AccountEntryDisclosure.tsx";
 import { useIslandT } from "../i18n/island.ts";
 import {
+  useEffect,
   useId,
   useLayoutEffect,
   useMemo,
@@ -30,6 +31,7 @@ import {
   type OAuthAction,
 } from "../lib/oauth-action.ts";
 import { isPlainLinkActivation } from "../lib/link-activation.ts";
+import { makeRoomToType } from "../lib/room-to-type.ts";
 import { useDialog } from "../lib/use-dialog.ts";
 import { savedAccountPicture } from "../lib/avatar.ts";
 import { WELCOME_PATH } from "../lib/welcome.ts";
@@ -528,9 +530,14 @@ function CreateAccountHostChooser(
   const { accountHostChooser: t, hostsDirectory: directory } = useIslandT();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(!!initialError);
+  const chooser = useRef<HTMLDivElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const filterName = useId();
+
+  useEffect(() => {
+    makeRoomToType(searchInput.current!, chooser.current!, ".signin-host-list");
+  }, []);
 
   // Coming back from a host's page finds the list as it was left.
   useLayoutEffect(() => {
@@ -597,7 +604,7 @@ function CreateAccountHostChooser(
   }
 
   return (
-    <div class="signin-host-chooser">
+    <div class="signin-host-chooser" ref={chooser}>
       <label class="search">
         <span class="sr-only">Search account hosts</span>
         <svg
@@ -618,10 +625,17 @@ function CreateAccountHostChooser(
             setQuery(event.currentTarget.value);
             setShown(FIRST_HOSTS);
           }}
+          onKeyDown={(event) => {
+            // Put a phone's keyboard away, so the results are in view.
+            if (event.key === "Enter" && !event.isComposing) {
+              event.currentTarget.blur();
+            }
+          }}
           ref={searchInput}
           placeholder={t.query}
           autocomplete="off"
           autocapitalize="none"
+          enterkeyhint="search"
           spellcheck={false}
         />
       </label>

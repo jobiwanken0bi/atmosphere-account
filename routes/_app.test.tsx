@@ -242,7 +242,6 @@ Deno.test("the explainer loads the app wave and homepage styles only on home", (
     assertOmits(html, "/grab.js");
     assertOmits(html, "/spaces.js");
     assertOmits(html, "/handle-wheel.js");
-    assertEquals(html.includes("/hosts.js"), route === "/hosts");
   }
 });
 
