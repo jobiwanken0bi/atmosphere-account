@@ -41,6 +41,7 @@ const en = {
   },
 
   hero: {
+    create: "Create an account",
     learn: "How it works",
     headline: (): VNode => (
       <>

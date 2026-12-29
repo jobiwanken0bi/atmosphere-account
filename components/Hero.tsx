@@ -12,8 +12,14 @@ export default function Hero() {
       <div class="hero-story">
         <h1 class="text-hero">{t.hero.headline()}</h1>
         <p class="hero-subhead">{t.hero.subhead}</p>
-        <span class="hero-cta">
-          <a class="gel gel-silver scroll-indicator" href="#about">
+        <div class="hero-cta">
+          <span>
+            <a class="gel gel-silver hero-create" href="/signin?mode=create">
+              {t.hero.create}
+            </a>
+            <Trinket name="pointer" />
+          </span>
+          <a class="gel scroll-indicator" href="#about">
             {t.hero.learn}
             <svg
               aria-hidden="true"
@@ -29,8 +35,7 @@ export default function Hero() {
               <path d="M12 4v16M5 13l7 7 7-7" />
             </svg>
           </a>
-          <Trinket name="pointer" />
-        </span>
+        </div>
       </div>
     </section>
   );
