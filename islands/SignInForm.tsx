@@ -808,6 +808,7 @@ function createAccountSearchText(
   return {
     name: host.name,
     domains: [host.host],
+    endings: host.handleEndings,
     description: host.description,
     places: [host.location],
     inviteOnly: host.signupStatus === "invite_required",

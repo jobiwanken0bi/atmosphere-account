@@ -26,7 +26,11 @@ import {
 import { hostCatalogEntry, type HostKind } from "./host-catalog.ts";
 import { hostSummary } from "./host-friendly.ts";
 import { hostPictures } from "./host-pictures.ts";
-import { accountHostSearchText, searchHosts } from "./host-search.ts";
+import {
+  accountHostSearchText,
+  otherHandleEndings,
+  searchHosts,
+} from "./host-search.ts";
 import { shortMemory } from "./short-memory.ts";
 
 export const HOST_CAPABILITY_OAUTH_ACCOUNT_CREATION =
@@ -40,6 +44,8 @@ export interface CreateAccountHostOption {
   name: string;
   host: string;
   href: string;
+  /** What else handles there can end in, so people can search for one. */
+  handleEndings?: string[];
   description: string;
   location: string | null;
   avatarUrl: string | null;
@@ -118,6 +124,7 @@ export async function listCreateAccountHostOptions(
         name: host.displayName,
         host: host.host,
         href: signupUrl,
+        handleEndings: otherHandleEndings(host),
         description: hostSummary(host),
         location: host.dataLocation ?? host.inferredLocation,
         avatarUrl,

@@ -8,6 +8,8 @@ export interface HostSearchText {
   name: string;
   /** Its own domain, then any others its handles end in. */
   domains: readonly (string | null | undefined)[];
+  /** What its server says its handles can end in. Nobody has checked that. */
+  endings?: readonly string[];
   description: string;
   places?: readonly (string | null | undefined)[];
   inviteOnly?: boolean;
@@ -38,6 +40,7 @@ export function accountHostSearchText(
     | "description"
     | "profileHandle"
     | "matchPatterns"
+    | "publicIntentEvidenceJson"
     | "dataLocation"
     | "inferredLocation"
     | "signupStatus"
@@ -46,10 +49,38 @@ export function accountHostSearchText(
   return {
     name: host.displayName,
     domains: [host.host, ...host.matchPatterns, host.profileHandle],
+    endings: hostHandleEndings(host),
     description: host.description,
     places: [host.dataLocation, host.inferredLocation],
     inviteOnly: host.signupStatus === "invite_required",
   };
+}
+
+/** The endings a host's server offered for handles when we last asked it. */
+function hostHandleEndings(
+  host: Pick<AccountHost, "publicIntentEvidenceJson">,
+): string[] {
+  try {
+    const { availableUserDomains: endings } = JSON.parse(
+      host.publicIntentEvidenceJson ?? "{}",
+    );
+    return Array.isArray(endings)
+      ? endings.filter((ending) => typeof ending === "string")
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Everything handles there can end in, besides the host's own address. */
+export function otherHandleEndings(
+  host: Pick<
+    AccountHost,
+    "host" | "matchPatterns" | "publicIntentEvidenceJson"
+  >,
+): string[] {
+  return plainDomains([...host.matchPatterns, ...hostHandleEndings(host)])
+    .filter((ending) => !`.${ending}`.endsWith(`.${host.host}`));
 }
 
 export interface HostSearchResult<Host> {
@@ -64,6 +95,9 @@ interface IndexedHost {
   /** Those, the words in the name, and the parts of its domains. */
   names: string[];
   domains: string[];
+  endings: string[];
+  /** The parts of those endings. */
+  offered: string[];
   /** Every word it's described with, by its root. */
   said: Map<string, string>;
 }
@@ -188,7 +222,10 @@ function nameFit(host: IndexedHost, term: string): number {
     ? (name: string) => name.includes(term)
     : (name: string) =>
       term.length === 3 && name.length > 5 && name.endsWith(term);
-  return host.names.some(inside) ? PART_OF_NAME : NO;
+  if (host.names.some(inside) || host.offered.includes(term)) {
+    return PART_OF_NAME;
+  }
+  return host.offered.some((name) => name.startsWith(term)) ? GUESS : NO;
 }
 
 function saidFit(host: IndexedHost, term: string): number {
@@ -213,25 +250,25 @@ function guessFit(host: IndexedHost, roots: ReadonlySet<string>): number {
 }
 
 function domainFit(host: IndexedHost, domain: string): number {
+  const isIn = (known: string) => domain.endsWith(`.${known}`);
   if (host.domains.includes(domain)) return EXACT;
-  if (host.domains.some((known) => domain.endsWith(`.${known}`))) return NAMED;
-  return host.domains.some((known) => known.includes(domain))
+  if (host.domains.some(isIn)) return NAMED;
+  // A server can say anything, so whoever has that domain comes first.
+  if (host.endings.includes(domain) || host.endings.some(isIn)) return SAID;
+  return [...host.domains, ...host.endings].some((known) =>
+      known.includes(domain)
+    )
     ? PART_OF_NAME
     : NO;
 }
 
 function index(text: HostSearchText): IndexedHost {
-  const domains = [
-    ...new Set(
-      text.domains.flatMap((domain) =>
-        domain ? [domain.toLowerCase().replace(/^\*\./, "")] : []
-      ),
-    ),
-  ];
+  const domains = plainDomains(text.domains);
+  const endings = plainDomains(text.endings ?? []);
   // Every ".social" isn't what someone looking for "social" means.
-  const labels = domains.flatMap((domain) =>
-    words(domain.split(".").slice(0, -1).join(" "))
-  );
+  const labelsIn = (domain: string) =>
+    words(domain.split(".").slice(0, -1).join(" "));
+  const labels = domains.flatMap(labelsIn);
   const name = words(text.name.toLowerCase() === domains[0] ? "" : text.name);
   const said = new Map<string, string>();
   const add = (written: string[]) => {
@@ -254,8 +291,23 @@ function index(text: HostSearchText): IndexedHost {
     whole,
     names: [...new Set([...whole, ...name, ...labels])],
     domains,
+    endings,
+    offered: endings.flatMap(labelsIn),
     said,
   };
+}
+
+/** Each domain once, without the "*." or "." that says others go before it. */
+function plainDomains(
+  domains: readonly (string | null | undefined)[],
+): string[] {
+  return [
+    ...new Set(
+      domains.flatMap((domain) =>
+        domain ? [domain.toLowerCase().replace(/^\*?\./, "")] : []
+      ),
+    ),
+  ];
 }
 
 interface Vocabulary {
