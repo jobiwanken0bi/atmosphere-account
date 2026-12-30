@@ -117,7 +117,9 @@ export function accountCreationErrorMessage(
 ): string | null {
   switch (error) {
     case "authorization_cancelled":
-      return "Sign-up canceled. No account was created.";
+      // Hosts make the account before they ask about approving, so there may be
+      // one even if someone said no then, or was too slow for the host.
+      return "Sign-up wasn’t finished. If you did make an account, log in with it.";
     case "host_unavailable":
       return "That host can no longer start account creation here. Choose another host to continue.";
     case "creation_unavailable":

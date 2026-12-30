@@ -90,7 +90,7 @@ Deno.test("account creation is limited to actions a new DID can complete", () =>
 Deno.test("account-creation errors map to safe retry copy", () => {
   assertEquals(
     accountCreationErrorMessage("authorization_cancelled"),
-    "Sign-up canceled. No account was created.",
+    "Sign-up wasn’t finished. If you did make an account, log in with it.",
   );
   assertEquals(accountCreationErrorMessage(null), null);
 });
