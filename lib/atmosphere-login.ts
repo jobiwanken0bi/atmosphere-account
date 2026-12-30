@@ -5,11 +5,14 @@ import {
   oauthSelectionPublicKey,
 } from "./oauth-public-jwks.ts";
 import {
+  type AtmosphereAnswerClaims,
   type AtmosphereSelectionClaims,
   type AtmosphereSelectionReplayStore,
   type AtmosphereSelectionVerificationResult,
   type AtmosphereSignupClaims,
+  type VerifyAtmosphereSelectionOptions,
   verifyAtmosphereSelectionToken,
+  verifyAtmosphereSignupToken,
 } from "./atmosphere-login-sdk.ts";
 import {
   clientId as atmosphereClientId,
@@ -3096,23 +3099,36 @@ async function signForApp<Chosen extends Record<string, string>>(
   return { token, payload };
 }
 
-export async function verifyLoginSelectionToken(
-  token: string,
-): Promise<LoginSelectionPayload | null> {
-  const result = await verifyLoginSelectionTokenDetailed(token);
-  return result.ok ? result.claims : null;
+interface ExpectedAnswer {
+  expectedIssuer?: string;
+  expectedAudience?: string;
+  expectedState?: string;
+  expectedReturnUri?: string;
+  replayStore?: AtmosphereSelectionReplayStore;
 }
 
 export async function verifyLoginSelectionTokenDetailed(
   token: string,
-  expected?: {
-    expectedIssuer?: string;
-    expectedAudience?: string;
-    expectedState?: string;
-    expectedReturnUri?: string;
-    replayStore?: AtmosphereSelectionReplayStore;
-  },
+  expected?: ExpectedAnswer,
 ): Promise<AtmosphereSelectionVerificationResult> {
+  return await verifyOurAnswer(token, verifyAtmosphereSelectionToken, expected);
+}
+
+/** The same checks, for the host an app was sent instead of an account. */
+export async function verifySignupHostToken(
+  token: string,
+  expected?: ExpectedAnswer,
+): Promise<AtmosphereSelectionVerificationResult<AtmosphereSignupClaims>> {
+  return await verifyOurAnswer(token, verifyAtmosphereSignupToken, expected);
+}
+
+async function verifyOurAnswer<Claims extends AtmosphereAnswerClaims>(
+  token: string,
+  verify: (
+    options: VerifyAtmosphereSelectionOptions,
+  ) => Promise<AtmosphereSelectionVerificationResult<Claims>>,
+  expected?: ExpectedAnswer,
+): Promise<AtmosphereSelectionVerificationResult<Claims>> {
   if (!OAUTH_PUBLIC_JWK) {
     return {
       ok: false,
@@ -3134,7 +3150,7 @@ export async function verifyLoginSelectionTokenDetailed(
   }
   if (!publicJwk) return { ok: false, error: "invalid signature" };
   const replayStore = expected?.replayStore;
-  const result = await verifyAtmosphereSelectionToken({
+  const result = await verify({
     token,
     publicJwk,
     expectedIssuer: expected?.expectedIssuer,

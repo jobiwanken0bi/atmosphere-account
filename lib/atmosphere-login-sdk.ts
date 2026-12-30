@@ -1,7 +1,7 @@
 import { verifyEs256 } from "./jose.ts";
 
 /** What the picker says in every answer. */
-interface AtmosphereAnswerClaims {
+export interface AtmosphereAnswerClaims {
   iss: string;
   aud: string;
   return_uri: string;

@@ -25,12 +25,13 @@ export async function smokeLoginScreens(browser, page, origins) {
   await smokeOldLinks(page, picker);
   await smokeManage(page, picker);
   await smokeHostSearch(page, origins);
+  await smokeCreateButton(page, origins);
   await smokeWithoutScript(browser, origins);
   await page.setViewportSize({ width: 1280, height: 844 });
   await page.goto(picker);
   assert.deepEqual(errors, []);
   console.log(
-    "[e2e:login] ok login screens: weight, saved accounts, typing a handle, waiting, problems, managing, host search and no script",
+    "[e2e:login] ok login screens: weight, saved accounts, typing a handle, waiting, problems, managing, host search, an app's Create an Account button and no script",
   );
 }
 
@@ -416,6 +417,31 @@ async function smokeManage(page, picker) {
       new URL(picker).searchParams.get(key),
     );
   }
+}
+
+/** An app's button for people who are new opens on the hosts. They can still
+ * say they have an account, and the app's request comes along. */
+async function smokeCreateButton(page, { ORIGIN }) {
+  await page.goto(`${ORIGIN}/examples/atmosphere-login/app`);
+  await page.getByRole("link", { name: "Create an Account", exact: true })
+    .click();
+  await page.getByRole("heading", { level: 1, name: "Create an Account" })
+    .waitFor();
+  const asked = new URL(
+    new URL(page.url()).searchParams.get("next"),
+    ORIGIN,
+  ).searchParams;
+  await assertFits(page, "an app's Create an Account");
+  await page.getByRole("link", { name: "Log In", exact: true }).click();
+  await page.getByRole("combobox", { name: "Handle" }).waitFor();
+  const now = new URL(page.url()).searchParams;
+  assert.equal(now.get("signup"), "host");
+  for (const key of ["client_id", "return_uri", "state", "signup"]) {
+    assert(asked.get(key), `the button lost ${key}`);
+    assert.equal(now.get(key), asked.get(key), key);
+  }
+  // Asked for once, so Back and Log In don't end up here again.
+  assert.equal(now.get("prompt"), null);
 }
 
 // This browser has no directory of hosts, so stand in for one. The names here

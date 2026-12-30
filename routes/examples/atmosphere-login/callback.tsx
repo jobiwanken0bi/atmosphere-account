@@ -7,15 +7,26 @@ import AtmosphereHandle from "../../../components/AtmosphereHandle.tsx";
 import { buildAccountMenuProps } from "../../../lib/account-menu-props.ts";
 import {
   decodeSelectionTokenUnsafe,
-  verifyLoginSelectionToken,
   verifyLoginSelectionTokenDetailed,
+  verifySignupHostToken,
 } from "../../../lib/atmosphere-login.ts";
+import type {
+  AtmosphereSelectionClaims,
+  AtmosphereSignupClaims,
+} from "../../../lib/atmosphere-login-sdk.ts";
 import {
   buildExampleOAuthStartPath,
+  EXAMPLE_NOT_SIGNED_IN_PATH,
   exampleAtmosphereLoginVerifiedReturnUri,
   exampleSelectionReplayStore,
+  isExampleOAuthConfigured,
   readExampleLoginState,
+  startExampleSignup,
 } from "../../../lib/example-atproto-oauth.ts";
+import { buildOAuthFlowBindingCookie } from "../../../lib/oauth-flow-binding.ts";
+
+/** The account someone chose, or the host for a new one. */
+type Claims = AtmosphereSelectionClaims | AtmosphereSignupClaims;
 
 interface Check {
   label: string;
@@ -27,7 +38,7 @@ interface CallbackProps {
   account: ReturnType<typeof buildAccountMenuProps>;
   token: string | null;
   decoded: unknown;
-  verified: Awaited<ReturnType<typeof verifyLoginSelectionToken>>;
+  verified: Claims | null;
   checks: Check[];
   expectedReturnUri: string;
   clientId: string | null;
@@ -62,7 +73,11 @@ export const handler = define.handlers({
       ? await readExampleLoginState(ctx.req, state).catch(() => null)
       : null;
     const expectedReturnUri = exampleAtmosphereLoginVerifiedReturnUri(ctx.url);
-    const verified = token ? await verifyLoginSelectionToken(token) : null;
+    const verify = ctx.url.searchParams.has("signup_host")
+      ? verifySignupHostToken
+      : verifyLoginSelectionTokenDetailed;
+    const answer = token ? await verify(token) : null;
+    const verified = answer?.ok ? answer.claims : null;
     const decoded = token ? decodeSelectionTokenUnsafe(token) : null;
     const checks = buildChecks({
       verified,
@@ -74,7 +89,7 @@ export const handler = define.handlers({
     const allPassed = checks.length > 0 && checks.every((check) => check.ok);
     const inspect = ctx.url.searchParams.get("inspect") === "1";
     if (token && allPassed && verified && expectedState && !inspect) {
-      const consumed = await verifyLoginSelectionTokenDetailed(token, {
+      const consumed = await verify(token, {
         expectedAudience: clientId ?? undefined,
         expectedState,
         expectedReturnUri,
@@ -103,6 +118,9 @@ export const handler = define.handlers({
             continueHref={null}
           />,
         );
+      }
+      if ("signup_host" in consumed.claims) {
+        return await startSignup(ctx.url.origin, consumed.claims.signup_host);
       }
       return new Response(null, {
         status: 303,
@@ -136,6 +154,35 @@ export const handler = define.handlers({
   },
 });
 
+/** Nobody has an account yet, so ask the host they chose for one. */
+async function startSignup(
+  origin: string,
+  signupHost: string,
+): Promise<Response> {
+  if (!isExampleOAuthConfigured(origin)) {
+    return new Response("Example OAuth is not configured on this deployment.", {
+      status: 503,
+    });
+  }
+  const headers = new Headers({ "cache-control": "no-store" });
+  try {
+    const { redirectUrl, state, browserBinding } = await startExampleSignup(
+      origin,
+      signupHost,
+    );
+    headers.set("location", redirectUrl);
+    headers.append(
+      "set-cookie",
+      buildOAuthFlowBindingCookie(state, browserBinding, { signup: true }),
+    );
+  } catch {
+    // OAuth errors can retain private client-key material in their causes.
+    console.warn("[example-oauth] signup failed to start");
+    headers.set("location", EXAMPLE_NOT_SIGNED_IN_PATH);
+  }
+  return new Response(null, { status: 303, headers });
+}
+
 function CallbackPage(props: CallbackProps) {
   const {
     account,
@@ -149,8 +196,10 @@ function CallbackPage(props: CallbackProps) {
     continueHref,
   } = props;
   const allPassed = checks.length > 0 && checks.every((check) => check.ok);
-  const handle = verified?.handle ?? readString(decoded, "handle");
-  const did = verified?.sub ?? readString(decoded, "sub");
+  const handle = readString(verified, "handle");
+  const did = readString(verified, "sub");
+  const signupHost = readString(verified, "signup_host");
+  const hostName = signupHost && new URL(signupHost).hostname;
   return (
     <SkyScreen
       account={account}
@@ -174,9 +223,11 @@ function CallbackPage(props: CallbackProps) {
                 class={allPassed ? "notice notice-good" : "notice notice-bad"}
                 role={allPassed ? "status" : "alert"}
               >
-                {allPassed
-                  ? `Everything checks out. Selected account: @${handle}`
-                  : "This selection can’t be trusted. The list shows what didn’t match."}
+                {!allPassed
+                  ? "This selection can’t be trusted. The list shows what didn’t match."
+                  : hostName
+                  ? `Everything checks out. Host for a new account: ${hostName}`
+                  : `Everything checks out. Selected account: @${handle}`}
               </p>
               <div class="list">
                 {checks.map((check) => (
@@ -195,6 +246,11 @@ function CallbackPage(props: CallbackProps) {
                   </div>
                 ))}
               </div>
+              {hostName && continueHref && (
+                <a class="gel gel-block" href={continueHref}>
+                  <span class="acct-handle-button">Sign Up at {hostName}</span>
+                </a>
+              )}
               {allPassed && handle && (
                 <a
                   class="gel gel-block"
@@ -248,7 +304,7 @@ function CallbackPage(props: CallbackProps) {
 }
 
 function buildChecks(input: {
-  verified: Awaited<ReturnType<typeof verifyLoginSelectionToken>>;
+  verified: Claims | null;
   clientId: string | null;
   state: string | null;
   expectedState: string | null;

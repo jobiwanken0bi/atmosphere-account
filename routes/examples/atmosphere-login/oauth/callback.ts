@@ -3,6 +3,7 @@ import {
   buildExampleAppSessionCookie,
   cancelExampleAtprotoOAuth,
   completeExampleAtprotoOAuthCallback,
+  EXAMPLE_NOT_SIGNED_IN_PATH,
 } from "../../../../lib/example-atproto-oauth.ts";
 import {
   InvalidOAuthRequestInputError,
@@ -51,10 +52,7 @@ export const handler = define.handlers({
         ctx.url.origin,
         browserBinding,
       ).catch(() => false);
-      return clearFlowCookie(
-        new Response("example authorization denied", { status: 400 }),
-        state,
-      );
+      return clearFlowCookie(notSignedIn(), state);
     }
     if (!code || !iss) {
       return clearFlowCookie(
@@ -92,16 +90,20 @@ export const handler = define.handlers({
       ).catch(() => false);
       // OAuth errors can retain private keys and token exchange payloads.
       console.warn("[example-oauth] callback failed");
-      return clearFlowCookie(
-        new Response("example callback failed", {
-          status: 400,
-          headers: { "cache-control": "no-store" },
-        }),
-        state,
-      );
+      return clearFlowCookie(notSignedIn(), state);
     }
   },
 });
+
+function notSignedIn(): Response {
+  return new Response(null, {
+    status: 303,
+    headers: {
+      location: EXAMPLE_NOT_SIGNED_IN_PATH,
+      "cache-control": "no-store",
+    },
+  });
+}
 
 function clearFlowCookie(response: Response, state: string): Response {
   const cookie = clearOAuthFlowBindingCookie(state);

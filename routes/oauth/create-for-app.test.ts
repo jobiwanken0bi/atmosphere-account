@@ -16,6 +16,16 @@ const before = new Map(
 for (const [name, value] of Object.entries(env)) Deno.env.set(name, value);
 const { handler } = await import("./create.ts");
 const { handler: checker } = await import("../api/login/selection.ts");
+const { handler: exampleStart } = await import(
+  "../examples/atmosphere-login/start.ts"
+);
+const { handler: exampleCallback } = await import(
+  "../examples/atmosphere-login/callback.tsx"
+);
+const { handler: exampleOAuthCallback } = await import(
+  "../examples/atmosphere-login/oauth/callback.ts"
+);
+const { signSignupHost } = await import("../../lib/atmosphere-login.ts");
 const { verifyAtmosphereSelectionToken, verifyAtmosphereSignupToken } =
   await import("../../lib/atmosphere-login-sdk.ts");
 const { getAccountHost } = await import("../../lib/account-hosts.ts");
@@ -29,11 +39,21 @@ const HOST = "https://host.example.com";
 const APP = "http://127.0.0.1:3000/client.json";
 const BACK = "http://127.0.0.1:3000/callback";
 
-type Handler = (ctx: { req: Request; url: URL }) => Promise<Response>;
+type Handler = (ctx: {
+  req: Request;
+  url: URL;
+  state?: Record<string, unknown>;
+  render?: (page: { props: Record<string, unknown> }) => Response;
+}) => Promise<Response>;
 
 /** A host that lets apps start a signup, until a test changes that. */
 function pretendHost() {
-  const state = { down: false, prompts: ["login", "create"], signups: 0 };
+  const state = {
+    down: false,
+    prompts: ["login", "create"],
+    signups: 0,
+    lastApp: "",
+  };
   return {
     state,
     fetch: ((input: string | URL | Request, init: RequestInit = {}) => {
@@ -70,6 +90,7 @@ function pretendHost() {
         case "/oauth/par": {
           const form = new URLSearchParams(String(init.body));
           if (form.get("prompt") === "create") state.signups++;
+          state.lastApp = form.get("client_id") ?? "";
           return Promise.resolve(Response.json(
             { request_uri: "urn:request", expires_in: 60 },
             { status: 201, headers: { "dpop-nonce": "one" } },
@@ -236,6 +257,91 @@ Deno.test("choosing a host for an app's new account", async (t) => {
         assertEquals(to.searchParams.get("selection_token"), null);
       },
     );
+
+    await t.step("our example app asks that host for the account", async () => {
+      const example = `${SITE}/examples/atmosphere-login`;
+      /** Someone opens one of its addresses in their browser. */
+      const visit = async (route: unknown, address: string, cookie = "") => {
+        let checks: { label: string; ok: boolean }[] = [];
+        const url = new URL(address, SITE);
+        const response = await (route as { GET: Handler }).GET({
+          url,
+          req: new Request(url, { headers: { cookie } }),
+          state: {},
+          render: ({ props }) => {
+            checks = props.checks as typeof checks;
+            return new Response();
+          },
+        });
+        return {
+          to: response.headers.get("location"),
+          cookie: response.headers.getSetCookie()[0],
+          failed: checks.filter(({ ok }) => !ok).map(({ label }) => label),
+        };
+      };
+      const pressed = await visit(exampleStart, `${example}/start?create=1`);
+      const asked = new URL(pressed.to!).searchParams;
+      assertEquals(asked.get("prompt"), "create");
+      assertEquals(asked.get("signup"), "host");
+      assertMatch(pressed.cookie, /; Max-Age=3600;/);
+
+      const clientId = asked.get("client_id")!;
+      const returnUri = asked.get("return_uri")!;
+      const answer = async (signupHost: string) => {
+        const { token } = await signSignupHost({
+          app: {
+            clientId,
+            appName: "Example",
+            identityAvailable: true,
+            loginAvailability: "available",
+          } as Parameters<typeof signSignupHost>[0]["app"],
+          signupHost,
+          issuer: SITE,
+          returnUri,
+          state: asked.get("state")!,
+        });
+        return `${returnUri}?${new URLSearchParams({
+          client_id: clientId,
+          signup_host: signupHost,
+          state: asked.get("state")!,
+          selection_token: token,
+        })}`;
+      };
+      const mine = pressed.cookie.split(";")[0];
+      const back = await answer(HOST);
+      const stranger = await visit(exampleCallback, back);
+      assertEquals([stranger.to, stranger.failed], [null, ["State"]]);
+
+      host.state.signups = 0;
+      const sent = await visit(exampleCallback, back, mine);
+      assertEquals(new URL(sent.to!).origin, HOST);
+      assertEquals(host.state.signups, 1);
+      assertEquals(
+        host.state.lastApp,
+        `${example}/oauth/client-metadata.json`,
+      );
+      assertMatch(sent.cookie, /; Max-Age=3600;/);
+      const again = await visit(exampleCallback, back, mine);
+      assertEquals([again.to, again.failed], [null, ["Replay key"]]);
+      assertEquals(host.state.signups, 1);
+
+      // They might have an account by now, so the page has to say so.
+      const flow = sent.cookie.split(";")[0];
+      const flowState = flow.split("=")[0].slice(-32);
+      const no = await visit(
+        exampleOAuthCallback,
+        `${example}/oauth/callback?state=${flowState}&error=access_denied`,
+        flow,
+      );
+      assertEquals(no.to, "/examples/atmosphere-login/app?signed_in=0");
+      assertMatch(no.cookie, /; Max-Age=0;/);
+      const down = await visit(
+        exampleCallback,
+        await answer("https://down.example.com"),
+        mine,
+      );
+      assertEquals(down.to, "/examples/atmosphere-login/app?signed_in=0");
+    });
   } finally {
     globalThis.fetch = real.fetch;
     console.warn = real.warn;
