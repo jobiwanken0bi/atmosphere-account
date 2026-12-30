@@ -11,6 +11,7 @@ import {
   loginAppStatusAfterProfileIdentityChange,
   loginEnvironmentMatchesRegistrationForTest,
   LoginRequestError,
+  loginRequestToPath,
   normalizeLoginEnvironmentUrlForTest,
   readLoginRequest,
   resolveLoginAppForRequest,
@@ -534,6 +535,29 @@ Deno.test("readLoginRequest rejects ambiguous security parameters", () => {
       if (!(err instanceof LoginRequestError)) throw err;
     }
   }
+});
+
+Deno.test("an app that starts signups itself is remembered as one", () => {
+  const url = new URL("https://login.atmosphereaccount.com/login/select");
+  url.searchParams.set("client_id", "https://app.example.com/client.json");
+  url.searchParams.set("return_uri", "https://app.example.com/callback");
+  url.searchParams.set("state", "a");
+  const kept = () => {
+    try {
+      const path = loginRequestToPath(readLoginRequest(url));
+      return new URL(path, url).searchParams.get("signup");
+    } catch (err) {
+      if (!(err instanceof LoginRequestError)) throw err;
+      return err.message;
+    }
+  };
+  assertEquals(kept(), null);
+  url.searchParams.set("signup", "host");
+  assertEquals(kept(), "host");
+  url.searchParams.append("signup", "host");
+  assertEquals(kept(), "duplicate signup");
+  url.searchParams.set("signup", "anything");
+  assertEquals(kept(), "signup can only be host");
 });
 
 Deno.test("readLoginRequest rejects oversized return URIs", () => {

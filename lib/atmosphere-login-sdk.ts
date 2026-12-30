@@ -1,18 +1,27 @@
 import { verifyEs256 } from "./jose.ts";
 
-export interface AtmosphereSelectionClaims {
+/** What the picker says in every answer. */
+export interface AtmosphereAnswerClaims {
   iss: string;
   aud: string;
-  sub: string;
-  handle: string;
   return_uri: string;
   state: string;
   scope?: string;
-  pds_url?: string;
   app_name: string;
   iat: number;
   exp: number;
   jti: string;
+}
+
+export interface AtmosphereSelectionClaims extends AtmosphereAnswerClaims {
+  sub: string;
+  handle: string;
+  pds_url?: string;
+}
+
+/** They want a new account, at this host. */
+export interface AtmosphereSignupClaims extends AtmosphereAnswerClaims {
+  signup_host: string;
 }
 
 export interface AtmosphereSelectionReplayStore {
@@ -26,8 +35,10 @@ export interface AtmosphereSelectionReplayStore {
   consume?(jti: string, expiresAtSec: number): boolean | Promise<boolean>;
 }
 
-export type AtmosphereSelectionVerificationResult =
-  | { ok: true; claims: AtmosphereSelectionClaims }
+export type AtmosphereSelectionVerificationResult<
+  Claims = AtmosphereSelectionClaims,
+> =
+  | { ok: true; claims: Claims }
   | { ok: false; error: string; claims?: unknown };
 
 export interface VerifyAtmosphereSelectionOptions {
@@ -45,14 +56,12 @@ export interface VerifyAtmosphereSelectionOptions {
 const DEFAULT_MAX_TOKEN_AGE_SEC = 5 * 60;
 const MAX_SELECTION_TOKEN_BYTES = 8 * 1024;
 
-export function parseAtmosphereSelectionClaims(
+function parseAnswerClaims(
   value: Record<string, unknown>,
-): AtmosphereSelectionClaims | null {
+): AtmosphereAnswerClaims | null {
   if (
     typeof value.iss !== "string" ||
     typeof value.aud !== "string" ||
-    typeof value.sub !== "string" ||
-    typeof value.handle !== "string" ||
     typeof value.return_uri !== "string" ||
     typeof value.state !== "string" ||
     typeof value.app_name !== "string" ||
@@ -62,8 +71,6 @@ export function parseAtmosphereSelectionClaims(
   ) {
     return null;
   }
-  if (!value.sub.startsWith("did:")) return null;
-  if (!value.handle.trim() || value.handle.startsWith("@")) return null;
   if (!value.state.trim()) return null;
   if (value.exp <= value.iat) return null;
   if (value.jti.length < 12) return null;
@@ -73,16 +80,61 @@ export function parseAtmosphereSelectionClaims(
   if (value.scope !== undefined && typeof value.scope !== "string") {
     return null;
   }
+  return value as unknown as AtmosphereAnswerClaims;
+}
+
+export function parseAtmosphereSelectionClaims(
+  value: Record<string, unknown>,
+): AtmosphereSelectionClaims | null {
+  if (typeof value.sub !== "string" || !value.sub.startsWith("did:")) {
+    return null;
+  }
+  if (typeof value.handle !== "string") return null;
+  if (!value.handle.trim() || value.handle.startsWith("@")) return null;
   if (value.pds_url !== undefined) {
     if (typeof value.pds_url !== "string") return null;
     if (!isSafeAbsoluteUrl(value.pds_url)) return null;
   }
-  return value as unknown as AtmosphereSelectionClaims;
+  return parseAnswerClaims(value) as AtmosphereSelectionClaims | null;
+}
+
+function parseAtmosphereSignupClaims(
+  value: Record<string, unknown>,
+): AtmosphereSignupClaims | null {
+  if (
+    typeof value.signup_host !== "string" ||
+    !isSafeAbsoluteUrl(value.signup_host)
+  ) return null;
+  return parseAnswerClaims(value) as AtmosphereSignupClaims | null;
 }
 
 export async function verifyAtmosphereSelectionToken(
   options: VerifyAtmosphereSelectionOptions,
 ): Promise<AtmosphereSelectionVerificationResult> {
+  return await verifyAnswer(
+    options,
+    "atmosphere-login+jwt",
+    parseAtmosphereSelectionClaims,
+  );
+}
+
+/** An app that didn't ask for these never gets one, and refuses it if it does:
+ * it says it's another kind of token. */
+export async function verifyAtmosphereSignupToken(
+  options: VerifyAtmosphereSelectionOptions,
+): Promise<AtmosphereSelectionVerificationResult<AtmosphereSignupClaims>> {
+  return await verifyAnswer(
+    options,
+    "atmosphere-signup+jwt",
+    parseAtmosphereSignupClaims,
+  );
+}
+
+async function verifyAnswer<Claims extends AtmosphereAnswerClaims>(
+  options: VerifyAtmosphereSelectionOptions,
+  type: string,
+  parse: (value: Record<string, unknown>) => Claims | null,
+): Promise<AtmosphereSelectionVerificationResult<Claims>> {
   if (
     typeof options.token !== "string" ||
     new TextEncoder().encode(options.token).byteLength >
@@ -94,7 +146,7 @@ export async function verifyAtmosphereSelectionToken(
     () => null,
   );
   if (!verified) return { ok: false, error: "invalid signature" };
-  if (verified.header.typ !== "atmosphere-login+jwt") {
+  if (verified.header.typ !== type) {
     return {
       ok: false,
       error: "unexpected token type",
@@ -102,7 +154,7 @@ export async function verifyAtmosphereSelectionToken(
     };
   }
 
-  const claims = parseAtmosphereSelectionClaims(verified.payload);
+  const claims = parse(verified.payload);
   if (!claims) {
     return { ok: false, error: "invalid claims", claims: verified.payload };
   }
@@ -162,12 +214,18 @@ export function buildAtmosphereLoginUrl(options: {
   returnUri: string;
   state: string;
   scope?: string | null;
+  /** Opens on creating an account. */
+  prompt?: "create";
+  /** The app starts signups itself, so it only needs the host's address. */
+  signup?: "host";
 }): string {
   const url = new URL("/login/select", options.atmosphereOrigin);
   url.searchParams.set("client_id", options.clientId);
   url.searchParams.set("return_uri", options.returnUri);
   url.searchParams.set("state", options.state);
   if (options.scope) url.searchParams.set("scope", options.scope);
+  if (options.prompt) url.searchParams.set("prompt", options.prompt);
+  if (options.signup) url.searchParams.set("signup", options.signup);
   return url.toString();
 }
 

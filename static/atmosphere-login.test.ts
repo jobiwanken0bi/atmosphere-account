@@ -18,6 +18,8 @@ type AtmosphereLoginGlobal = {
     returnUri: string;
     state?: string;
     scope?: string;
+    create?: boolean;
+    signup?: boolean;
     atmosphereOrigin?: string;
     popup?: boolean;
   }): { state: string; url: string };
@@ -32,6 +34,7 @@ type AtmosphereLoginGlobal = {
     clientId: string;
     did: string | null;
     handle: string | null;
+    signupHost: string | null;
     issuer: string | null;
   } | null;
 };
@@ -158,6 +161,7 @@ Deno.test("browser SDK consumeSelection clears token-bearing URL params by defau
     const selection = sdk.login.consumeSelection({ clientId });
     assertEquals(selection?.token, "token-123");
     assertEquals(selection?.handle, "alice.example");
+    assertEquals(selection?.signupHost, null);
     assertEquals(sdk.replacedUrl(), "/callback?existing=1#done");
   } finally {
     sdk.cleanup();
@@ -168,10 +172,8 @@ Deno.test("the button has its full name and needs nothing from our server", asyn
   const source = await Deno.readTextFile(
     new URL("./atmosphere-login.js", import.meta.url),
   );
-  assertEquals(
-    source.includes('label.textContent = "Login with Atmosphere";'),
-    true,
-  );
+  assertEquals(source.includes(': "Login with Atmosphere";'), true);
+  assertEquals(source.includes('? "Create an Account"'), true);
   assertEquals(/<img|createElement\("img"\)|union\.svg/.test(source), false);
   // The mark is drawn from a copy, so it has to follow the real one.
   const logo = await Deno.readTextFile(
@@ -304,14 +306,14 @@ Deno.test("browser SDK prunes stale Atmosphere state before storing a new attemp
       `atmosphere_login_state:${clientId}:stale`,
       JSON.stringify({
         state: "stale",
-        createdAt: Date.now() - 16 * 60 * 1000,
+        createdAt: Date.now() - 61 * 60 * 1000,
       }),
     );
     sdk.storage.set(
       "unrelated_state",
       JSON.stringify({
         state: "leave-me-alone",
-        createdAt: Date.now() - 16 * 60 * 1000,
+        createdAt: Date.now() - 61 * 60 * 1000,
       }),
     );
 
@@ -405,7 +407,42 @@ function answer(state: string, clientId = APP): string {
   })}`;
 }
 
-Deno.test("an answer only counts in the browser that asked, once, for 15 minutes", async () => {
+Deno.test("an app without a server can offer a new account too", async () => {
+  const sdk = await loadBrowserSdk("https://app.example/start");
+  try {
+    const start = (how: { create?: boolean; signup?: boolean } = {}) =>
+      sdk.login.continueWithAtmosphere({
+        clientId: APP,
+        returnUri: RETURN,
+        ...how,
+      });
+    const asks = (how?: { create?: boolean; signup?: boolean }) => {
+      const asked = new URL(start(how).url).searchParams;
+      return `${asked.get("prompt")} ${asked.get("signup")}`;
+    };
+    assertEquals(asks(), "null null");
+    assertEquals(asks({ create: false, signup: false }), "null null");
+    assertEquals(asks({ create: true }), "create null");
+    assertEquals(asks({ create: true, signup: true }), "create host");
+
+    const { state } = start({ signup: true });
+    globalThis.location.href = `${RETURN}?${new URLSearchParams({
+      iss: "https://login.atmosphereaccount.com",
+      client_id: APP,
+      signup_host: "https://host.example",
+      state,
+      selection_token: "token-123",
+    })}`;
+    const selection = sdk.login.consumeSelection({ clientId: APP });
+    assertEquals(selection?.signupHost, "https://host.example");
+    assertEquals(selection?.did, null);
+    assertEquals(sdk.replacedUrl(), "/callback");
+  } finally {
+    sdk.cleanup();
+  }
+});
+
+Deno.test("an answer only counts in the browser that asked, once, for an hour", async () => {
   const sdk = await loadBrowserSdk("https://app.example/start");
   const start = () =>
     sdk.login.continueWithAtmosphere({ clientId: APP, returnUri: RETURN })
@@ -438,9 +475,13 @@ Deno.test("an answer only counts in the browser that asked, once, for 15 minutes
     assertThrows(read, NOT_STARTED);
     assertThrows(() => sdk.login.consumeSelection(), NOT_STARTED);
 
+    // Time enough to make an account on the way.
     const slow = start();
     globalThis.location.href = answer(slow);
-    Date.now = () => realNow() + 16 * 60 * 1000;
+    Date.now = () => realNow() + 59 * 60 * 1000;
+    assertEquals(read()?.did, "did:plc:alice");
+    globalThis.location.href = answer(slow).replace("token-123", "token-456");
+    Date.now = () => realNow() + 61 * 60 * 1000;
     assertThrows(read, NOT_STARTED);
   } finally {
     Date.now = realNow;

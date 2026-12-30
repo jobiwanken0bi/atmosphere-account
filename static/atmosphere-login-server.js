@@ -1,5 +1,5 @@
 /**
- * Login with Atmosphere 1.0.1, for the server of an app that offers it.
+ * Login with Atmosphere 1.1.0, for the server of an app that offers it.
  *
  * Runs anywhere with web-standard `fetch` and `crypto`: Node 20 or later, Deno,
  * Bun and edge runtimes. It has no dependencies, so save a copy in your project.
@@ -8,12 +8,16 @@
  *   const { url, cookie } = login.start();        // send the person to `url`
  *   const result = await login.finish(request);   // when they come back
  *
+ * With `signup: true`, a result can also be the host they chose for a new
+ * account. Start your OAuth there with `prompt=create`.
+ *
  * A result only says which account the person chose. It isn't proof that the
  * account is theirs: always finish with your own AT Protocol OAuth.
  */
 const ATMOSPHERE_ORIGIN = "https://login.atmosphereaccount.com";
 const STATE_COOKIE = "atmosphere_login_";
-const STATE_COOKIE_MAX_AGE_SEC = 15 * 60;
+// Long enough to make an account on the way.
+const STATE_COOKIE_MAX_AGE_SEC = 60 * 60;
 const MAX_REMEMBERED_TOKENS = 10_000;
 const DEFAULT_MAX_TOKEN_AGE_SEC = 5 * 60;
 const DEFAULT_JWKS_TIMEOUT_MS = 3000;
@@ -52,22 +56,34 @@ const jwksCache = new Map();
  *   | "invalid_request" | "keys_unavailable" | "store_unavailable"
  * } AtmosphereLoginErrorCode
  *
- * @typedef {{ ok: true, account: ChosenAccount, claims: any, cookie: string }
+ * @typedef {{ ok: true, account: ChosenAccount, signupHost: null, claims: any,
+ *       cookie: string }
  *   | { ok: false, code: AtmosphereLoginErrorCode, error: string,
  *       cancelled: boolean, cookie: string | null, cause?: unknown }
  * } AtmosphereLoginResult Act on `code`, which never changes. `cause` is the
  * error behind it, when there is one.
+ *
+ * @typedef {AtmosphereLoginResult
+ *   | { ok: true, account: null, signupHost: `https://${string}`, claims: any,
+ *       cookie: string }
+ * } AtmosphereSignupResult There's no account yet when `signupHost` is set.
  */
 
 /** Everything an app's server needs for Login with Atmosphere.
- * @param {AtmosphereLoginOptions} options */
+ *
+ * Set `signup` once your app can start a signup itself: a new account then comes
+ * back as its host, for your own OAuth to ask with `prompt=create`. Without it,
+ * people make the account first and come back with it, but approve twice.
+ * @template {boolean} [Signup=false]
+ * @param {AtmosphereLoginOptions & { signup?: Signup }} options */
 export function createAtmosphereLogin(options) {
   for (const key of ["clientId", "returnUri"]) {
     if (!options?.[key] || !isSafeAbsoluteUrl(options[key])) {
       throw new Error(`Login with Atmosphere needs a full ${key} address`);
     }
   }
-  const { clientId, returnUri, scope, replayStore, fetchImpl } = options;
+  const { clientId, returnUri, scope, signup, replayStore, fetchImpl } =
+    options;
   const atmosphereOrigin = new URL(
     options.atmosphereOrigin || ATMOSPHERE_ORIGIN,
   ).origin;
@@ -85,15 +101,19 @@ export function createAtmosphereLogin(options) {
     }`;
 
   return {
-    /** Send the person to `url`, and set `cookie` on the same response.
+    /** Send the person to `url`, and set `cookie` on the same response. With
+     * `create`, it opens on making a new account.
+     * @param {{ create?: boolean }} [how]
      * @returns {{ url: string, cookie: string, state: string }} */
-    start() {
+    start({ create = false } = {}) {
       const state = b64uEncode(crypto.getRandomValues(new Uint8Array(24)));
       const url = new URL("/login/select", atmosphereOrigin);
       url.searchParams.set("client_id", clientId);
       url.searchParams.set("return_uri", returnUri);
       url.searchParams.set("state", state);
       if (scope) url.searchParams.set("scope", scope);
+      if (create) url.searchParams.set("prompt", "create");
+      if (signup) url.searchParams.set("signup", "host");
       return {
         url: url.toString(),
         state,
@@ -104,7 +124,8 @@ export function createAtmosphereLogin(options) {
     /** Check the request that came back to `returnUri`. Takes a web `Request`,
      * or a Node one (`{ url, headers }`). Set `cookie` on your response.
      * @param {{ url: string, headers: any }} request
-     * @returns {Promise<AtmosphereLoginResult>} */
+     * @returns {Promise<Signup extends true ? AtmosphereSignupResult
+     *   : AtmosphereLoginResult>} */
     async finish(request) {
       const fail = (code, error, cookie = null, cause) => ({
         ok: false,
@@ -137,6 +158,7 @@ export function createAtmosphereLogin(options) {
         expectedClientId: clientId,
         expectedReturnUri: returnUri,
         expectedState: state,
+        signup,
         replayStore,
         fetchImpl,
       });
@@ -144,13 +166,15 @@ export function createAtmosphereLogin(options) {
         return fail(result.code, result.error, cookie, result.cause);
       }
       const { claims } = result;
+      const signupHost = claims.signup_host || null;
       return {
         ok: true,
-        account: {
+        account: signupHost ? null : {
           did: claims.sub,
           handle: claims.handle,
           pdsUrl: claims.pds_url || null,
         },
+        signupHost,
         claims,
         cookie,
       };
@@ -454,6 +478,7 @@ export async function verifyAtmosphereLoginCallback(options) {
     expectedAudience: options.expectedClientId,
     expectedState: options.expectedState,
     expectedReturnUri: options.expectedReturnUri,
+    signup: options.signup,
     replayStore: options.replayStore,
     nowSec: options.nowSec,
     maxTokenAgeSec: options.maxTokenAgeSec,
@@ -549,13 +574,16 @@ export async function verifyAtmosphereSelectionToken(options) {
     () => null,
   );
   if (!verified) return refuse("invalid_token", "invalid signature");
-  if (verified.header.typ !== "atmosphere-login+jwt") {
+  // An app that didn't ask for signups could take one for a login.
+  const isSignup = options.signup &&
+    verified.header.typ === "atmosphere-signup+jwt";
+  if (!isSignup && verified.header.typ !== "atmosphere-login+jwt") {
     return refuse("invalid_token", "unexpected token type", {
       claims: verified.payload,
     });
   }
 
-  const claims = parseAtmosphereSelectionClaims(verified.payload);
+  const claims = parseClaims(verified.payload, isSignup);
   if (!claims) {
     return refuse("invalid_token", "invalid claims", {
       claims: verified.payload,
@@ -603,13 +631,11 @@ export async function verifyAtmosphereSelectionToken(options) {
   return { ok: true, claims };
 }
 
-function parseAtmosphereSelectionClaims(value) {
+function parseClaims(value, isSignup) {
   if (
     !value ||
     typeof value.iss !== "string" ||
     typeof value.aud !== "string" ||
-    typeof value.sub !== "string" ||
-    typeof value.handle !== "string" ||
     typeof value.return_uri !== "string" ||
     typeof value.state !== "string" ||
     typeof value.app_name !== "string" ||
@@ -619,8 +645,7 @@ function parseAtmosphereSelectionClaims(value) {
   ) {
     return null;
   }
-  if (!value.sub.startsWith("did:")) return null;
-  if (!value.handle.trim() || value.handle.startsWith("@")) return null;
+  if (!(isSignup ? namesHost(value) : namesAccount(value))) return null;
   if (!value.state.trim()) return null;
   if (value.exp <= value.iat) return null;
   if (value.jti.length < 12) return null;
@@ -630,11 +655,19 @@ function parseAtmosphereSelectionClaims(value) {
   if (value.scope !== undefined && typeof value.scope !== "string") {
     return null;
   }
-  if (value.pds_url !== undefined) {
-    if (typeof value.pds_url !== "string") return null;
-    if (!isSafeAbsoluteUrl(value.pds_url)) return null;
-  }
   return value;
+}
+
+function namesHost({ signup_host }) {
+  return typeof signup_host === "string" && isSafeAbsoluteUrl(signup_host);
+}
+
+function namesAccount({ sub, handle, pds_url }) {
+  return typeof sub === "string" && sub.startsWith("did:") &&
+    typeof handle === "string" && handle.trim() !== "" &&
+    !handle.startsWith("@") &&
+    (pds_url === undefined ||
+      typeof pds_url === "string" && isSafeAbsoluteUrl(pds_url));
 }
 
 async function verifyEs256(jwt, publicJwk) {

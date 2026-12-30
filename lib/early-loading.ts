@@ -14,7 +14,7 @@ export const EARLY_LOADING = JSON.stringify({
       and: [
         { href_matches: READING },
         { not: { href_matches: DOING } },
-        // static/hosts.js fetches these itself.
+        // islands/HostSearch.tsx fetches these itself.
         {
           not: { selector_matches: "#host-results a:not(.host-row a)" },
         },

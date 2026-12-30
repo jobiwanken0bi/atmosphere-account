@@ -86,6 +86,7 @@ async function main() {
     });
     if (PART !== "login") {
       await smokePublicExperience(browser);
+      await smokeHostListSearch(browser);
       await smokeIndependentRegistration(browser);
       await smokeDocsAccessibility(browser);
       await smokeActionHoverColors(browser);
@@ -1292,6 +1293,79 @@ async function smokePublicExperience(browser) {
     ) throw new Error("sign-up filter did not follow the keyboard");
   } finally {
     await page.close();
+  }
+}
+
+// This browser has no directory of hosts, so give the page a few.
+async function smokeHostListSearch(browser) {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  try {
+    const page = await context.newPage();
+    page.setDefaultTimeout(10_000);
+    const row = (name, description) => {
+      const domain = `${name.toLowerCase()}.example`;
+      const text = JSON.stringify({ name, domains: [domain], description });
+      return `<li class="host-row" data-search='${text}'>
+        <h3><a href="/hosts/${domain}">${name}</a></h3></li>`;
+    };
+    const asked = [];
+    await page.route(/\/hosts(?:\?|$)/, async (route) => {
+      asked.push(new URL(route.request().url()).search);
+      const response = await route.fetch();
+      const body = (await response.text()).replace(
+        /<div class="empty".*?<\/div>/s,
+        `<ul class="host-list">${row("Alder", "For music")}${
+          row("Birch", "For art")
+        }${row("Cedar", "For music and art")}</ul>`,
+      );
+      await route.fulfill({ response, body });
+    });
+    const hosts = page.locator(".host-list h3");
+    const expectHosts = async (label, ...names) => {
+      const shown = await hosts.allTextContents();
+      if (shown.join() !== names.join()) {
+        throw new Error(`${label} showed ${shown.join(", ") || "no hosts"}`);
+      }
+    };
+    const filters = page.locator(".host-scope");
+
+    await openSuccessfulPage(page, `${ORIGIN}/hosts`);
+    await page.waitForLoadState("networkidle");
+    await expectHosts("the host list", "Alder", "Birch", "Cedar");
+    if (await filters.locator("[aria-current]").count() !== 1) {
+      throw new Error("more than one host filter looks chosen");
+    }
+
+    const box = page.getByRole("searchbox", { name: "Search account hosts" });
+    await box.tap();
+    await box.pressSequentially("art");
+    await page.getByRole("heading", { name: "2 hosts match “art”" }).waitFor();
+    await expectHosts("typing", "Birch", "Cedar");
+    if (asked.join() !== ",?page=999") {
+      throw new Error(`typing asked for ${asked.join(", ")}`);
+    }
+    if (await filters.isVisible()) {
+      throw new Error("the filters stay in the way while typing on a phone");
+    }
+
+    await box.press("Enter");
+    await filters.waitFor();
+    await page.waitForURL(`${ORIGIN}/hosts?q=art`);
+    await page.goBack();
+    await hosts.nth(2).waitFor();
+    await expectHosts("going back", "Alder", "Birch", "Cedar");
+    if (page.url() !== `${ORIGIN}/hosts` || await box.inputValue() !== "") {
+      throw new Error("going back once did not undo the whole search");
+    }
+    console.log(
+      "[e2e:login] ok searching hosts on a phone: every letter, one request, room for the list, one step back",
+    );
+  } finally {
+    await context.close();
   }
 }
 

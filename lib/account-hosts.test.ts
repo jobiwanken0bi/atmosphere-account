@@ -12,6 +12,7 @@ import {
   hydrateAccountHostProfiles,
   isAccountHostPubliclyListable,
   isCompletedDnsClaimReplayForTest,
+  listAccountHostDirectory,
   listSeededAccountHostFallback,
   lookupAccountHostHint,
   managedAccountHostsQueryForTest,
@@ -2740,6 +2741,33 @@ Deno.test("logins note their host once, and one domain can't fill the directory"
     assertEquals(await count("last_observed_at = 1"), 1);
     await observeAccountHost("https://pds.example.com");
     assertEquals(await count("host = 'pds.example.com'"), 1);
+  } finally {
+    if (before === undefined) Deno.env.delete("TURSO_DATABASE_URL");
+    else Deno.env.set("TURSO_DATABASE_URL", before);
+  }
+});
+
+Deno.test("the directory can be searched by what a host's handles end in", async () => {
+  const before = Deno.env.get("TURSO_DATABASE_URL");
+  Deno.env.set("TURSO_DATABASE_URL", "file::memory:");
+  try {
+    const { migrate, withDb } = await import("./db.ts");
+    await migrate();
+    await observeAccountHost("https://pds.example.edu");
+    await withDb((c) =>
+      c.execute({
+        sql:
+          "UPDATE account_host SET public_intent_evidence_json = ? WHERE host = ?",
+        args: [
+          JSON.stringify({ availableUserDomains: [".short.example"] }),
+          "pds.example.edu",
+        ],
+      })
+    );
+    for (const query of ["short.example", "@you.short.example"]) {
+      const { hosts } = await listAccountHostDirectory({ query });
+      assertEquals(hosts.map(({ host }) => host), ["pds.example.edu"]);
+    }
   } finally {
     if (before === undefined) Deno.env.delete("TURSO_DATABASE_URL");
     else Deno.env.set("TURSO_DATABASE_URL", before);

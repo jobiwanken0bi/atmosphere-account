@@ -10,6 +10,7 @@ Deno.test("the Next.js example starts a login, checks it and hands it to the app
   const files = [
     "lib/atmosphere.ts",
     "app/login/route.ts",
+    "app/signup/route.ts",
     "app/login/callback/route.ts",
     "app/login/handle/route.ts",
   ];
@@ -42,9 +43,14 @@ export const findPerson = async (typed: string) => {
 export const startOAuth = async ({ did }: { did: string }) => {
   if (did === "did:plc:unreachable") throw new Error("host is down");
   return \`https://host.example/authorize?for=\${did}\`;
+};
+export const startSignup = async (host: string) => {
+  if (host === "https://down.example") throw new Error("host is down");
+  return \`\${host}/authorize?prompt=create\`;
 };`,
   );
   const start = await import(`file://${project}/app/login/route.ts`);
+  const signup = await import(`file://${project}/app/signup/route.ts`);
   const callback = await import(
     `file://${project}/app/login/callback/route.ts`
   );
@@ -66,8 +72,8 @@ export const startOAuth = async ({ did }: { did: string }) => {
     );
   }) as typeof fetch;
 
-  const begin = () => {
-    const response: Response = start.GET();
+  const begin = (route = start) => {
+    const response: Response = route.GET();
     const picker = new URL(response.headers.get("location")!);
     return {
       picker,
@@ -93,21 +99,26 @@ export const startOAuth = async ({ did }: { did: string }) => {
   const choose = async (
     state: string,
     change: Record<string, unknown> = {},
+    typ?: string,
   ) => {
     const now = Math.floor(Date.now() / 1000);
-    const token = await signSelection({
-      iss: LOGIN,
-      aud: "https://app.example/oauth/client-metadata.json",
-      sub: "did:plc:alice",
-      handle: "alice.example",
-      return_uri: CALLBACK,
-      state,
-      app_name: "Example",
-      iat: now,
-      exp: now + 120,
-      jti: crypto.randomUUID(),
-      ...change,
-    }, pair.privateKey);
+    const token = await signSelection(
+      {
+        iss: LOGIN,
+        aud: "https://app.example/oauth/client-metadata.json",
+        sub: "did:plc:alice",
+        handle: "alice.example",
+        return_uri: CALLBACK,
+        state,
+        app_name: "Example",
+        iat: now,
+        exp: now + 120,
+        jti: crypto.randomUUID(),
+        ...change,
+      },
+      pair.privateKey,
+      typ,
+    );
     return {
       selection_token: token,
       client_id: "https://app.example/oauth/client-metadata.json",
@@ -205,6 +216,25 @@ export const startOAuth = async ({ did }: { did: string }) => {
       assertEquals(response.headers.get("location"), "/?login=failed");
     });
 
+    await t.step("a new account is made at the host they chose", async () => {
+      const make = async (signup_host: string) => {
+        const { picker, state, cookie } = begin(signup);
+        assertEquals(picker.searchParams.get("prompt"), "create");
+        assertEquals(picker.searchParams.get("signup"), "host");
+        const answer = await choose(
+          state,
+          { sub: undefined, handle: undefined, signup_host },
+          "atmosphere-signup+jwt",
+        );
+        return (await comeBack(answer, cookie)).headers.get("location");
+      };
+      assertEquals(
+        await make("https://new.example"),
+        "https://new.example/authorize?prompt=create",
+      );
+      assertEquals(await make("https://down.example"), "/?login=failed");
+    });
+
     await t.step("a handle works without the picker", async () => {
       const type = async (handle: string, from = "same-origin") => {
         const response: Response = await byHandle.GET(
@@ -238,11 +268,13 @@ export const startOAuth = async ({ did }: { did: string }) => {
   }
 });
 
-async function signSelection(claims: Record<string, unknown>, key: CryptoKey) {
+async function signSelection(
+  claims: Record<string, unknown>,
+  key: CryptoKey,
+  typ = "atmosphere-login+jwt",
+) {
   const part = (value: unknown) => b64uEncode(JSON.stringify(value));
-  const signed = `${
-    part({ alg: "ES256", typ: "atmosphere-login+jwt", kid: "now" })
-  }.${part(claims)}`;
+  const signed = `${part({ alg: "ES256", typ, kid: "now" })}.${part(claims)}`;
   const signature = await crypto.subtle.sign(
     { name: "ECDSA", hash: "SHA-256" },
     key,

@@ -32,6 +32,17 @@ Deno.test("the script is one exact version that never holds up the page", () => 
   }
 });
 
+Deno.test("a page's button for new accounts says it can start the signup", () => {
+  assertStringIncludes(
+    browserOnlyButtonSnippet({ ...app, create: true }),
+    '<button\n  data-atmosphere-login="create"\n  data-signup\n  data-client-id=',
+  );
+  assertStringIncludes(
+    browserOnlyButtonSnippet(app),
+    "<button\n  data-atmosphere-login\n  data-client-id=",
+  );
+});
+
 Deno.test("the script only names another picker when it isn't the usual one", () => {
   assertStringIncludes(
     loginButtonSnippet({ atmosphereOrigin: "https://login.example/path?x=1" }),

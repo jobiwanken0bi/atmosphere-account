@@ -4958,7 +4958,8 @@ export async function listAccountHostDirectory(
         sql: `SELECT account_host.host, account_host.display_name,
             account_host.description, account_host.profile_handle,
             account_host.match_patterns, account_host.data_location,
-            account_host.inferred_location, account_host.signup_status
+            account_host.inferred_location, account_host.signup_status,
+            account_host.public_intent_evidence_json
           FROM account_host
           ${where}
           ORDER BY ${accountHostOrder(sort)}

@@ -14,6 +14,7 @@ import HostPicture from "../components/hosts/HostPicture.tsx";
 import AccountEntryDisclosure from "../components/AccountEntryDisclosure.tsx";
 import { useIslandT } from "../i18n/island.ts";
 import {
+  useEffect,
   useId,
   useLayoutEffect,
   useMemo,
@@ -21,6 +22,7 @@ import {
   useState,
 } from "preact/hooks";
 import type { CreateAccountHostOption } from "../lib/create-account-hosts.ts";
+import { NO_HOST_DESCRIPTION } from "../lib/host-friendly.ts";
 import { type HostSearchText, searchHosts } from "../lib/host-search.ts";
 import type { OAuthCapability } from "../lib/oauth-scopes.ts";
 import {
@@ -29,6 +31,7 @@ import {
   type OAuthAction,
 } from "../lib/oauth-action.ts";
 import { isPlainLinkActivation } from "../lib/link-activation.ts";
+import { makeRoomToType } from "../lib/room-to-type.ts";
 import { useDialog } from "../lib/use-dialog.ts";
 import { savedAccountPicture } from "../lib/avatar.ts";
 import { WELCOME_PATH } from "../lib/welcome.ts";
@@ -527,9 +530,14 @@ function CreateAccountHostChooser(
   const { accountHostChooser: t, hostsDirectory: directory } = useIslandT();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(!!initialError);
+  const chooser = useRef<HTMLDivElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const filterName = useId();
+
+  useEffect(() => {
+    makeRoomToType(searchInput.current!, chooser.current!, ".signin-host-list");
+  }, []);
 
   // Coming back from a host's page finds the list as it was left.
   useLayoutEffect(() => {
@@ -596,7 +604,7 @@ function CreateAccountHostChooser(
   }
 
   return (
-    <div class="signin-host-chooser">
+    <div class="signin-host-chooser" ref={chooser}>
       <label class="search">
         <span class="sr-only">Search account hosts</span>
         <svg
@@ -617,10 +625,17 @@ function CreateAccountHostChooser(
             setQuery(event.currentTarget.value);
             setShown(FIRST_HOSTS);
           }}
+          onKeyDown={(event) => {
+            // Put a phone's keyboard away, so the results are in view.
+            if (event.key === "Enter" && !event.isComposing) {
+              event.currentTarget.blur();
+            }
+          }}
           ref={searchInput}
           placeholder={t.query}
           autocomplete="off"
           autocapitalize="none"
+          enterkeyhint="search"
           spellcheck={false}
         />
       </label>
@@ -744,6 +759,7 @@ function CreateAccountHostChooser(
                       role="link"
                       aria-disabled="true"
                       aria-label={label}
+                      aria-describedby={aboutHostId(host)}
                     >
                       <CreateAccountHostRow host={host} lazy={index > 7} />
                     </div>
@@ -753,6 +769,7 @@ function CreateAccountHostChooser(
                       class="signin-host-row"
                       href={href}
                       aria-label={label}
+                      aria-describedby={aboutHostId(host)}
                       data-opening={`Opening ${host.name}…`}
                       rel="nofollow"
                       onClick={(event) => {
@@ -808,6 +825,7 @@ function createAccountSearchText(
   return {
     name: host.name,
     domains: [host.host],
+    endings: host.handleEndings,
     description: host.description,
     places: [host.location],
     inviteOnly: host.signupStatus === "invite_required",
@@ -850,9 +868,17 @@ function SignupHostFacts(
   );
 }
 
+/** Where a host's row says what it is, if it does. */
+function aboutHostId(host: CreateAccountHostOption): string | undefined {
+  return host.description === NO_HOST_DESCRIPTION
+    ? undefined
+    : `about-${host.host}`;
+}
+
 function CreateAccountHostRow(
   { host, lazy }: { host: CreateAccountHostOption; lazy: boolean },
 ) {
+  const aboutId = aboutHostId(host);
   return (
     <>
       <SignupHostPicture host={host} lazy={lazy} />
@@ -876,6 +902,9 @@ function CreateAccountHostRow(
             <span class="signin-host-domain">{breakAtDots(host.host)}</span>
           )}
       </span>
+      {aboutId && (
+        <span class="signin-host-about" id={aboutId}>{host.description}</span>
+      )}
       <SignupHostFacts host={host} />
       <span class="signin-host-arrow" aria-hidden="true" />
     </>

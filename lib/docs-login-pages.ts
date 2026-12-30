@@ -357,8 +357,12 @@ curl -si 'http://127.0.0.1:3000/oauth/callback?code=made-up&state=made-up' | gre
                   "`picker.start()` makes the picker’s address and a cookie. Redirect with both.",
                 ],
                 [
+                  "`GET /signup`",
+                  "The same with `picker.start({ create: true })`, for [people who need an account](/docs/create-account).",
+                ],
+                [
                   "`GET /login/callback`",
-                  "`picker.finish(request)` checks who they chose. Start your own OAuth with `result.account.did`.",
+                  "`picker.finish(request)` checks who they chose. Start your own OAuth with `result.account.did`, or at `result.signupHost` for a new account.",
                 ],
                 [
                   "`GET /login/handle`",
@@ -385,7 +389,7 @@ curl -si 'http://127.0.0.1:3000/oauth/callback?code=made-up&state=made-up' | gre
                 "Replace the three `Map`s with tables in your database. The two for OAuth keep plain JSON under a text key, and their functions can be `async`. Clear `stateStore` rows after an hour, and encrypt what’s in `sessionStore`.",
                 "**Only need to know who someone is?** Call `session.signOut()` in `/oauth/callback` once the DID matches. That gives your access back at once, so `sessionStore` can stay in memory and logging out only ends your own session.",
                 "Show people their `handle`. We’ve checked that it belongs to that account, and it’s the DID when an account has no working name.",
-                "Already have AT Protocol OAuth? Keep it. Swap your handle box for the button, and call your existing start function with `result.account.did`.",
+                "Already have AT Protocol OAuth? Keep it. Swap your handle box for the button, and call your existing start function with `result.account.did`. Leave `signup` out until yours can [ask for a new account](/docs/create-account#add) too.",
                 "Using something else? There’s a guide for [Next.js](/docs/nextjs), for [other languages](/docs/verify-token), and for [apps without a server](/docs/add-button#javascript).",
               ],
             },
@@ -399,7 +403,7 @@ curl -si 'http://127.0.0.1:3000/oauth/callback?code=made-up&state=made-up' | gre
               type: "list",
               items: [
                 "**Never log anyone in from the picker’s answer.** It says which account someone chose, not that it’s theirs. Wait for your own OAuth.",
-                "**Check who comes back.** The DID your OAuth returns must be the one they chose, in the browser that started. The example does both by comparing `state`.",
+                "**Check who comes back.** The DID your OAuth returns must be the one they chose, in the browser that started. The example does both by comparing `state`. Nobody has chosen a DID for a new account, so there only the browser has to match.",
                 "**Match addresses exactly.** The client ID and return URL must be the ones you registered, down to the last slash.",
                 "**Remember people by DID.** Handles can change, and DIDs can’t. Save the handle only to show it.",
                 "**Keep your tokens to yourself.** Nothing from your OAuth goes to Login with Atmosphere.",
@@ -544,6 +548,7 @@ ${downloadHelper(login, "lib/atmosphere-login-server.js")}`,
             nextFile("lib/oauth.ts", origins),
             nextFile("lib/atmosphere.ts", origins),
             nextFile("app/login/route.ts", origins),
+            nextFile("app/signup/route.ts", origins),
             nextFile("app/login/callback/route.ts", origins),
             nextFile("app/login/handle/route.ts", origins),
             nextFile("app/oauth/callback/route.ts", origins),
@@ -590,6 +595,11 @@ ${downloadHelper(login, "lib/atmosphere-login-server.js")}`,
               type: "code",
               language: "html",
               code: loginButtonSnippet({ atmosphereOrigin: login }),
+            },
+            {
+              type: "paragraph",
+              body:
+                "It has a second version for people who don’t have an account yet: [Create an Account](/docs/create-account).",
             },
           ],
         },
@@ -640,7 +650,7 @@ ${downloadHelper(login, "lib/atmosphere-login-server.js")}`,
                 "**The newest version** is always at `/atmosphere-login.js`, to load without `integrity`. Fixes reach you by themselves, but you’re trusting us with whatever runs on your page.",
                 `**If your site has a content security policy**, add \`${login}\` to \`script-src\`. If you have a form for typing a handle, \`form-action\` has to allow \`https:\`, because it goes on to people’s hosts.`,
                 "**You can also serve the file yourself.** The button still goes to the right place.",
-                "**Moving from 1.0.0** takes no code changes, with two exceptions, both without a server. If you open the address from `AtmosphereLogin.buildUrl()` yourself, keep its `state` and pass it to `consumeSelection()` as `expectedState`. And each answer can now be read only once.",
+                "**Moving from 1.0.1** takes no code changes. From 1.0.0 there are two exceptions, both without a server. If you open the address from `AtmosphereLogin.buildUrl()` yourself, keep its `state` and pass it to `consumeSelection()` as `expectedState`. And each answer can now be read only once.",
               ],
             },
           ],
@@ -686,7 +696,7 @@ else {
             {
               type: "paragraph",
               body:
-                "`consumeSelection()` only accepts a login that started in this tab, on this address, in the last 15 minutes. It throws for any other, so catch that and show the button again. People can go Back from their host and choose another account, so expect a second answer. It returns `null` when there’s no answer, and when they changed their mind. Pass `onCancel`, a function, to hear about that.",
+                "`consumeSelection()` only accepts a login that started in this tab, on this address, in the last hour. It throws for any other, so catch that and show the button again. People can go Back from their host and choose another account, so expect a second answer. It returns `null` when there’s no answer, and when they changed their mind. Pass `onCancel`, a function, to hear about that.",
             },
             {
               type: "paragraph",
@@ -708,6 +718,7 @@ else {
         },
       ],
     },
+    createAccountPage(origins),
     {
       slug: "verify-token",
       group: "Guides",
@@ -739,6 +750,14 @@ else {
                   "`state`",
                   "A new random value for every login, up to 500 characters. Keep it in an `HttpOnly`, `SameSite=Lax` cookie.",
                 ],
+                [
+                  "`prompt`",
+                  "Optional. `create` opens it on [Create an Account](/docs/create-account).",
+                ],
+                [
+                  "`signup`",
+                  "Optional. `host` if your app can [ask a host for a new account](/docs/create-account#other-languages) itself.",
+                ],
               ],
             },
           ],
@@ -755,6 +774,10 @@ else {
                 [
                   "They chose an account",
                   "`selection_token`, `client_id`, `state`, `iss`, `did` and `handle`. Only trust what’s inside the token.",
+                ],
+                [
+                  "They want a new account, and you sent `signup=host`",
+                  "The same, with `signup_host` instead of `did` and `handle`.",
                 ],
                 [
                   "They changed their mind",
@@ -778,7 +801,10 @@ else {
                   "Signature",
                   `ES256, with the key from \`${login}/oauth/jwks.json\` that has the token’s \`kid\`.`,
                 ],
-                ["`typ` in the header", "`atmosphere-login+jwt`"],
+                [
+                  "`typ` in the header",
+                  "`atmosphere-login+jwt`. If you sent `signup=host`, it can also be `atmosphere-signup+jwt`.",
+                ],
                 ["`iss`", `\`${login}\``],
                 [
                   "`aud`",
@@ -799,7 +825,7 @@ else {
             {
               type: "paragraph",
               body:
-                "`sub` is the DID they chose and `handle` is its handle. `pds_url` is there when we know their host.",
+                "`sub` is the DID they chose and `handle` is its handle. `pds_url` is there when we know their host. A signup token has none of these, only `signup_host`.",
             },
           ],
         },
@@ -1070,7 +1096,7 @@ return_uri=http://127.0.0.1:3000/login/callback`,
                 ],
                 [
                   "`not_started`",
-                  "The cookie from `start()` is missing. Set it on the same response that redirects, and keep people on one address: starting on `localhost` and returning to `127.0.0.1` loses it. It lasts 15 minutes.",
+                  "The cookie from `start()` is missing. Set it on the same response that redirects, and keep people on one address: starting on `localhost` and returning to `127.0.0.1` loses it. It lasts an hour.",
                 ],
                 [
                   "`replayed`",
@@ -1134,6 +1160,14 @@ return_uri=http://127.0.0.1:3000/login/callback`,
                   "`redirect_uris` in your client metadata must include your OAuth callback exactly. It isn’t the same as the picker’s return URL.",
                 ],
                 [
+                  "`result.account` is `null`",
+                  "They want a new account. [Ask `result.signupHost` for one](/docs/create-account#add), or leave out `signup`.",
+                ],
+                [
+                  "`This request has expired`",
+                  "They took longer than their host waits. If they were signing up, [they may have an account now](/docs/create-account#unfinished).",
+                ],
+                [
                   "A different account comes back",
                   "They switched accounts at their host. Don’t log them in. Send them back to `/login`.",
                 ],
@@ -1172,6 +1206,186 @@ return_uri=http://127.0.0.1:3000/login/callback`,
       ],
     },
   ];
+}
+
+const SIGNUP_SERVER = `const picker = createAtmosphereLogin({
+  clientId,
+  returnUri,
+  signup: true, // You can ask a host for a new account
+});
+
+// GET /signup
+function signup() {
+  const { url, cookie } = picker.start({ create: true });
+  return redirect(url, cookie);
+}
+
+// GET /login/callback
+async function loginCallback(request) {
+  const result = await picker.finish(request);
+  if (!result.ok) return backToLogin(result.cookie);
+
+  const url = result.signupHost
+    ? await oauth.authorize(result.signupHost, { state, prompt: "create" })
+    : await oauth.authorize(result.account.did, { state });
+  return redirect(url, result.cookie);
+}`;
+
+/** The login's other button, for people who are new. */
+function createAccountPage({ login }: DocsOrigins): DocsPage {
+  return {
+    slug: "create-account",
+    group: "Guides",
+    navTitle: "Create Account",
+    title: "A Create an Account button",
+    description:
+      "For people who are new. They choose a host, sign up there, and land back in your app logged in.",
+    primaryCta: {
+      label: "Try the Example",
+      href: "/examples/atmosphere-login/app",
+    },
+    sections: [
+      {
+        id: "what-happens",
+        title: "What happens",
+        blocks: [
+          {
+            type: "steps",
+            items: [
+              {
+                title: "They press the button",
+                body:
+                  "It opens on a list of hosts that can send people back to your app. If you’ve set a [preferred host](/docs/register-app#register), it comes first.",
+              },
+              {
+                title: "They choose a host",
+                body: "We send your app that host’s address, signed.",
+              },
+              {
+                title: "They sign up there",
+                body:
+                  "Your app starts its own OAuth at the host and asks for a new account. The host takes their handle, email and password, then asks whether to let your app in.",
+              },
+              {
+                title: "They’re back in your app",
+                body:
+                  "The host has told you who they are, so you can log them in.",
+              },
+            ],
+          },
+          {
+            type: "paragraph",
+            body:
+              "They type their password once and approve one app: yours. This site never sees the password or the new account, so the next app they use asks for their handle once.",
+          },
+        ],
+      },
+      {
+        id: "add",
+        title: "Add it",
+        intro:
+          "The [Node](/docs/atmosphere-login#quickstart) and [Next.js](/docs/nextjs) examples already do all of this. In an app that has the login button, it’s one more link and one more way to start your OAuth.",
+        blocks: [
+          {
+            type: "code",
+            language: "html",
+            caption: "Beside your login button, with the same script",
+            code:
+              `<a href="/signup" data-atmosphere-login="create">Create an Account</a>`,
+          },
+          {
+            type: "code",
+            language: "js",
+            caption: "On your server",
+            code: SIGNUP_SERVER,
+          },
+          {
+            type: "list",
+            items: [
+              "**Your login button can bring back a host too**, because people can also choose Create an Account inside the picker. That’s why both go through the same callback.",
+              "**A new account has no DID yet**, so your OAuth callback has none to compare. Still check that it’s the browser that started. Then find out the handle, with `oauth.identityResolver.resolve(session.did)`.",
+              "**Give them an hour.** Signing up can mean waiting for an email, so keep your own cookie and your `stateStore` row that long.",
+            ],
+          },
+        ],
+      },
+      {
+        id: "without-signup",
+        title: "If your OAuth can’t ask for an account",
+        blocks: [
+          {
+            type: "paragraph",
+            body:
+              'It has to start from a host’s address instead of a handle, and send `prompt=create`. `@atproto/oauth-client-node` and `@atproto/oauth-client-browser` do both. If TypeScript doesn’t know `"create"`, update them.',
+          },
+          {
+            type: "paragraph",
+            body:
+              "If yours can’t, leave out `signup`. The button still works: people make the account first, then come back to your app as if they had chosen it in the picker. It takes them longer, because they also approve Login with Atmosphere, and usually have to type their new password again to let your app in.",
+          },
+        ],
+      },
+      {
+        id: "no-server",
+        title: "Apps without a server",
+        blocks: [
+          {
+            type: "code",
+            language: "html",
+            code: browserOnlyButtonSnippet({
+              ...APP,
+              atmosphereOrigin: login,
+              create: true,
+            }),
+          },
+          {
+            type: "code",
+            language: "js",
+            caption: "On your return page",
+            code: `const selection = AtmosphereLogin.consumeSelection({
+  clientId: "${APP.clientId}",
+});
+if (selection?.signupHost) {
+  await oauthClient.signIn(selection.signupHost, { prompt: "create" });
+} else if (selection) {
+  await oauthClient.signIn(selection.did);
+}`,
+          },
+          {
+            type: "paragraph",
+            body:
+              "Put `data-signup` on your login button too. The rest is the same as [for logging in](/docs/add-button#javascript). Don’t open the signup in a popup: `signInPopup()` stops waiting after five minutes.",
+          },
+        ],
+      },
+      {
+        id: "other-languages",
+        title: "In other languages",
+        intro:
+          "Add `prompt=create` and `signup=host` to the picker’s address. Check the answer [the same way](/docs/verify-token#claims), then do this with your own OAuth.",
+        blocks: [
+          {
+            type: "list",
+            items: [
+              "**Start at the host.** `signup_host` is its address, and `/.well-known/oauth-protected-resource` there names the authorization server. If that’s missing, as at `https://bsky.social`, the host is the authorization server. Add `prompt=create` to the request you push to it.",
+              "**Check that the account lives there.** Nobody chose a DID, so a host could name somebody else’s. Look up the DID it returns, and only log them in if that account’s own host uses the same authorization server. The official libraries do this for you.",
+            ],
+          },
+        ],
+      },
+      {
+        id: "unfinished",
+        title: "When a signup doesn’t finish",
+        blocks: [
+          {
+            type: "paragraph",
+            body:
+              "Hosts make the account first, and ask about your app second. Someone who says no then, or takes too long, has an account but isn’t logged in. So when your OAuth comes back with an error, show both buttons again and say that they can log in if they made one. The standard host software waits five minutes at a time.",
+          },
+        ],
+      },
+    ],
+  };
 }
 
 function stayLoggedInPage(): DocsPage {

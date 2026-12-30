@@ -1,7 +1,9 @@
 import {
   appDetailBackNavigation,
   hostDetailHref,
+  hostDirectoryHref,
   normalizeHostDirectoryReturnTo,
+  readHostDirectoryView,
   relatedAppHrefFromHost,
 } from "./host-directory-navigation.ts";
 
@@ -10,6 +12,20 @@ function assertEquals(actual: unknown, expected: unknown): void {
   const e = JSON.stringify(expected);
   if (a !== e) throw new Error(`Expected ${e}, got ${a}`);
 }
+
+Deno.test("the host list's address says only what was asked for", () => {
+  const read = (search: string) =>
+    readHostDirectoryView(new URLSearchParams(search));
+  assertEquals(hostDirectoryHref(read("")), "/hosts");
+  assertEquals(
+    hostDirectoryHref(read("q=+&sort=best&signup=closed")),
+    "/hosts",
+  );
+  assertEquals(hostDirectoryHref(read(""), 2), "/hosts?page=2");
+  const asked = "q=art+%26+music&sort=name&signup=invite_required";
+  assertEquals(hostDirectoryHref(read(asked)), `/hosts?${asked}`);
+  assertEquals(hostDirectoryHref(read(asked), 3), `/hosts?${asked}&page=3`);
+});
 
 Deno.test("host detail links preserve the current directory state", () => {
   assertEquals(

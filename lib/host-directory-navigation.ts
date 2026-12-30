@@ -1,5 +1,40 @@
+import type { AccountHostSort, HostSignupStatus } from "./account-hosts.ts";
+
 const HOSTS_DIRECTORY_PATH = "/hosts";
 const RETURN_BASE = "https://atmosphere.invalid";
+
+/** How many hosts the list starts with, and how many "Show More" adds. */
+export const HOSTS_PER_PAGE = 24;
+
+/** What someone asked the host list for. */
+export interface HostDirectoryView {
+  query: string;
+  sort: Extract<AccountHostSort, "recommended" | "name">;
+  signupStatus: HostSignupStatus | "all";
+}
+
+export function readHostDirectoryView(
+  search: URLSearchParams,
+): HostDirectoryView {
+  const signup = search.get("signup");
+  return {
+    query: search.get("q")?.trim() ?? "",
+    sort: search.get("sort") === "name" ? "name" : "recommended",
+    signupStatus: signup === "open" || signup === "invite_required"
+      ? signup
+      : "all",
+  };
+}
+
+export function hostDirectoryHref(view: HostDirectoryView, page = 1): string {
+  const params = new URLSearchParams();
+  if (view.query) params.set("q", view.query);
+  if (view.sort !== "recommended") params.set("sort", view.sort);
+  if (view.signupStatus !== "all") params.set("signup", view.signupStatus);
+  if (page > 1) params.set("page", String(page));
+  const query = params.toString();
+  return `${HOSTS_DIRECTORY_PATH}${query ? `?${query}` : ""}`;
+}
 
 export interface AppDetailBackNavigation {
   href: string;

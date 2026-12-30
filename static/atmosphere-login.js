@@ -4,12 +4,13 @@
     script && script.getAttribute("data-atmosphere-origin") ||
     "https://login.atmosphereaccount.com";
   const STATE_PREFIX = "atmosphere_login_state:";
-  const STATE_MAX_AGE_MS = 15 * 60 * 1000;
+  // Long enough to make an account on the way.
+  const STATE_MAX_AGE_MS = 60 * 60 * 1000;
   const MAX_STATE_STORAGE_ENTRIES = 40;
   const BUTTON_ENHANCED_ATTR = "data-atmosphere-login-enhanced";
   const BUTTON_SELECTOR = "[data-atmosphere-login]";
   const GIVE_UP_WAITING_MS = 10 * 1000;
-  const VERSION = "1.0.1";
+  const VERSION = "1.1.0";
   const MARK_PATH =
     "M22.383 16A6.383 6.383 0 1 0 21.328 19.515A5.915 5.915 0 0 0 32 16A6.42 6.42 0 0 0 29.046 10.596A6.42 6.42 0 0 0 21.404 2.954A6.42 6.42 0 0 0 10.596 2.954A6.42 6.42 0 0 0 2.954 10.596A6.42 6.42 0 0 0 2.954 21.404A6.42 6.42 0 0 0 10.596 29.046A6.42 6.42 0 0 0 21.793 28.347A1.106 1.106 0 0 0 19.797 27.393A4.207 4.207 0 0 1 12.153 27.283A1.106 1.106 0 0 0 10.742 26.699A4.207 4.207 0 0 1 5.301 21.258A1.106 1.106 0 0 0 4.717 19.847A4.207 4.207 0 0 1 4.717 12.153A1.106 1.106 0 0 0 5.301 10.742A4.207 4.207 0 0 1 10.742 5.301A1.106 1.106 0 0 0 12.153 4.717A4.207 4.207 0 0 1 19.847 4.717A1.106 1.106 0 0 0 21.258 5.301A4.207 4.207 0 0 1 26.699 10.742A1.106 1.106 0 0 0 27.283 12.153A4.207 4.207 0 0 1 29.787 16A3.702 3.702 0 0 1 22.383 16ZM20.17 16A4.17 4.17 0 1 1 11.83 16A4.17 4.17 0 1 1 20.17 16Z";
 
@@ -103,6 +104,8 @@
     url.searchParams.set("return_uri", options.returnUri);
     url.searchParams.set("state", state);
     if (options.scope) url.searchParams.set("scope", options.scope);
+    if (options.create) url.searchParams.set("prompt", "create");
+    if (options.signup) url.searchParams.set("signup", "host");
     return { url: url.toString(), state };
   }
 
@@ -136,10 +139,17 @@
     return { state: built.state, url: built.url };
   }
 
+  /** `data-atmosphere-login="create"` is for making a new account. */
+  function isCreate(button) {
+    return button.getAttribute("data-atmosphere-login") === "create";
+  }
+
   function readButtonOptions(button) {
     return {
       clientId: button.getAttribute("data-client-id"),
       returnUri: button.getAttribute("data-return-uri"),
+      create: isCreate(button),
+      signup: button.hasAttribute("data-signup"),
       scope: button.getAttribute("data-scope") || undefined,
       state: button.getAttribute("data-state") || undefined,
       atmosphereOrigin: button.getAttribute("data-atmosphere-origin") ||
@@ -211,6 +221,8 @@
       clientId,
       did: params.get("did"),
       handle: params.get("handle"),
+      // Instead of an account, for an app that starts signups itself.
+      signupHost: params.get("signup_host"),
       issuer: params.get("iss"),
     };
     if (options.clearUrl !== false) clearSelectionFromUrl();
@@ -228,6 +240,7 @@
           "state",
           "did",
           "handle",
+          "signup_host",
           "iss",
           "error",
         ]
@@ -302,7 +315,9 @@
     if (!plain) button.classList.add("atmosphere-login-button");
     if (!button.textContent.trim()) {
       const label = document.createElement("span");
-      label.textContent = "Login with Atmosphere";
+      label.textContent = isCreate(button)
+        ? "Create an Account"
+        : "Login with Atmosphere";
       button.replaceChildren(label);
     }
     // Leave a button alone if the app already put its own icon in it.

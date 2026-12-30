@@ -3,15 +3,20 @@
  *
  * The selected host receives `prompt=create`; this site keeps only the normal
  * OAuth state and returns the finished account here or to the original
- * universal account-picker request. Passwords, invite codes, and recovery
- * details stay on the host's origin.
+ * universal account-picker request. An app that starts signups itself is sent
+ * the host instead. Passwords, invite codes, and recovery details stay on the
+ * host's origin.
  */
 import { define } from "../../utils.ts";
 import { logsInHere, WELCOME_PATH } from "../../lib/welcome.ts";
 import { proxyAppviewApiResponse } from "../../lib/appview-client.ts";
 import { directSignupEndpoint } from "../../lib/create-account-hosts.ts";
-import { oauthClientConfigForRequest } from "../../lib/atmosphere-origins.ts";
 import {
+  loginPickerOriginForRequest,
+  oauthClientConfigForRequest,
+} from "../../lib/atmosphere-origins.ts";
+import {
+  hostSignupAddress,
   isOAuthConfigured,
   OAuthAccountCreationUnsupportedError,
   type SignInIntent,
@@ -42,24 +47,71 @@ import {
 } from "../../lib/oauth-request-input.ts";
 import { hasValidLoginSelectionContinuationBinding } from "../../lib/oauth-continuation.ts";
 import { buildOAuthFlowBindingCookie } from "../../lib/oauth-flow-binding.ts";
-import { readLoginRequest } from "../../lib/atmosphere-login.ts";
+import {
+  appendSelectionToReturnUri,
+  getLoginAppForPicker,
+  type LoginRequest,
+  LoginRequestError,
+  loginRequestToPath,
+  readLoginRequest,
+  resolveLoginAppForRequest,
+  signSignupHost,
+} from "../../lib/atmosphere-login.ts";
+import { countLogin } from "../../lib/login-metrics.ts";
 import { logOAuthFailure } from "../../lib/oauth-failure.ts";
 
 const MAX_HOST_LENGTH = 253;
 const MAX_CREATE_QUERY_BYTES = 16_384;
 
-function isLoginSelectionReturn(path: string | null): boolean {
-  if (!path) return false;
+/** The app's request, when an app sent them. */
+function loginRequestIn(path: string): LoginRequest | null {
   try {
     const url = new URL(path, "https://local.invalid");
     if (
       url.origin !== "https://local.invalid" || url.pathname !== "/login/select"
-    ) return false;
-    readLoginRequest(url);
-    return true;
+    ) return null;
+    return readLoginRequest(url);
   } catch {
-    return false;
+    return null;
   }
+}
+
+/** Send the app the host they chose. It asks that host for the new account, so
+ * they approve one app and never type their new password twice. */
+async function answerWithHost(
+  ctx: { req: Request; url: URL },
+  request: LoginRequest,
+  serviceEndpoint: string,
+): Promise<string> {
+  const { app, returnUri } = await resolveLoginAppForRequest(request, {
+    getLoginApp: getLoginAppForPicker,
+  });
+  const signupHost = await hostSignupAddress(serviceEndpoint);
+  const issuer = loginPickerOriginForRequest(ctx.url, ctx.req.headers);
+  const { token } = await signSignupHost({
+    app,
+    signupHost,
+    issuer,
+    returnUri: returnUri.toString(),
+    state: request.state,
+    scope: request.scope,
+  });
+  countLogin("choose", "ok_signup");
+  return appendSelectionToReturnUri({
+    returnUri,
+    clientId: app.clientId,
+    signupHost,
+    issuer,
+    state: request.state,
+    token,
+  });
+}
+
+function seeOther(location: string): Response {
+  return new Response(null, {
+    status: 303,
+    headers: { location, "cache-control": "no-store" },
+  });
 }
 
 async function handle(ctx: { req: Request; url: URL }): Promise<Response> {
@@ -136,11 +188,11 @@ async function handle(ctx: { req: Request; url: URL }): Promise<Response> {
       }),
     );
   }
-  const loginSelectionReturn = isLoginSelectionReturn(returnTo);
+  const loginRequest = loginRequestIn(returnTo);
   if (
     !hasValidLoginSelectionContinuationBinding(
       returnTo,
-      loginSelectionReturn ? continuation ?? "login_selection" : continuation,
+      loginRequest ? continuation ?? "login_selection" : continuation,
       intent,
       action,
       capabilities,
@@ -166,23 +218,38 @@ async function handle(ctx: { req: Request; url: URL }): Promise<Response> {
       targetName,
       error,
     });
+  const creationFailed = (err: unknown) => {
+    logOAuthFailure("create", err, {
+      forApp: continuation === "login_selection",
+    });
+    return retry(
+      err instanceof OAuthAccountCreationUnsupportedError
+        ? "host_unavailable"
+        : "creation_unavailable",
+    );
+  };
 
   // Null is the host's answer. Anything thrown is our own trouble.
   const serviceEndpoint = await directSignupEndpoint(hostName).catch(() =>
     undefined
   );
   if (!serviceEndpoint) {
-    return new Response(null, {
-      status: 303,
-      headers: {
-        location: retry(
-          serviceEndpoint === null
-            ? "host_unavailable"
-            : "creation_unavailable",
-        ),
-        "cache-control": "no-store",
-      },
-    });
+    return seeOther(retry(
+      serviceEndpoint === null ? "host_unavailable" : "creation_unavailable",
+    ));
+  }
+
+  if (loginRequest?.signup) {
+    try {
+      return seeOther(await answerWithHost(ctx, loginRequest, serviceEndpoint));
+    } catch (err) {
+      return seeOther(
+        // The picker says what's wrong with an app.
+        err instanceof LoginRequestError
+          ? loginRequestToPath(loginRequest)
+          : creationFailed(err),
+      );
+    }
   }
 
   const oauth = oauthClientConfigForRequest(ctx.url, ctx.req.headers);
@@ -195,19 +262,13 @@ async function handle(ctx: { req: Request; url: URL }): Promise<Response> {
     ...(logsInHere({
         mode: "create",
         returnTo,
-        continuation: loginSelectionReturn ? "login_selection" : undefined,
+        continuation: loginRequest ? "login_selection" : undefined,
       })
       ? { capabilities }
       : { scope: IDENTITY_OAUTH_SCOPE, persistSession: false }),
   };
   if (!isOAuthConfigured(oauthOptions)) {
-    return new Response(null, {
-      status: 303,
-      headers: {
-        location: retry("creation_unavailable"),
-        "cache-control": "no-store",
-      },
-    });
+    return seeOther(retry("creation_unavailable"));
   }
 
   try {
@@ -217,37 +278,16 @@ async function handle(ctx: { req: Request; url: URL }): Promise<Response> {
         returnTo,
         intent,
         oauthOptions,
-        loginSelectionReturn ? continuation ?? "login_selection" : null,
+        loginRequest ? continuation ?? "login_selection" : null,
       );
-    const headers = new Headers({
-      location: redirectUrl,
-      "cache-control": "no-store",
-    });
-    headers.append(
+    const response = seeOther(redirectUrl);
+    response.headers.append(
       "set-cookie",
-      buildOAuthFlowBindingCookie(state, browserBinding),
+      buildOAuthFlowBindingCookie(state, browserBinding, { signup: true }),
     );
-    return new Response(null, { status: 303, headers });
+    return response;
   } catch (err) {
-    logOAuthFailure("create", err, {
-      forApp: continuation === "login_selection",
-    });
-    if (err instanceof OAuthAccountCreationUnsupportedError) {
-      return new Response(null, {
-        status: 303,
-        headers: {
-          location: retry("host_unavailable"),
-          "cache-control": "no-store",
-        },
-      });
-    }
-    return new Response(null, {
-      status: 303,
-      headers: {
-        location: retry("creation_unavailable"),
-        "cache-control": "no-store",
-      },
-    });
+    return seeOther(creationFailed(err));
   }
 }
 
@@ -267,9 +307,7 @@ function createAccountRetryUrl(input: {
     capabilities: input.capabilities,
     action: input.action,
     name: input.targetName,
-    continuation: isLoginSelectionReturn(input.returnTo)
-      ? "login_selection"
-      : null,
+    continuation: loginRequestIn(input.returnTo) ? "login_selection" : null,
     error: input.error,
   });
 }

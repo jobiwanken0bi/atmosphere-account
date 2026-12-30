@@ -25,6 +25,7 @@ interface ExampleAppProps {
   oauthClientId: string;
   oauthCallbackUri: string;
   exampleSession: ExampleAppSession | null;
+  notSignedIn: boolean;
 }
 
 export const handler = define.handlers({
@@ -44,6 +45,7 @@ export const handler = define.handlers({
         oauthClientId={exampleAtprotoOAuthClientId(ctx.url.origin)}
         oauthCallbackUri={exampleAtprotoOAuthCallbackUri(ctx.url.origin)}
         exampleSession={await readExampleAppSession(ctx.req).catch(() => null)}
+        notSignedIn={ctx.url.searchParams.get("signed_in") === "0"}
       />,
     );
     response.headers.set("cache-control", "no-store");
@@ -60,6 +62,7 @@ function ExampleApp(
     oauthClientId,
     oauthCallbackUri,
     exampleSession,
+    notSignedIn,
   }: ExampleAppProps,
 ) {
   const buttonSnippet = loginButtonSnippet({ atmosphereOrigin: pickerOrigin });
@@ -104,7 +107,12 @@ return createAppSession(did); // Now they're signed in.`;
           </p>
         </header>
 
-        {exampleSession && (
+        {notSignedIn && (
+          <p class="notice notice-bad" role="alert">
+            That didn’t finish. If you made an account, log in with it.
+          </p>
+        )}
+        {exampleSession && !notSignedIn && (
           <div
             class={exampleSession.oauthMode === "dev_simulated"
               ? "notice"
@@ -122,7 +130,7 @@ return createAppSession(did); // Now they're signed in.`;
               <p>
                 {exampleSession.oauthMode === "dev_simulated"
                   ? "This .test account isn’t real, so the app made a pretend session to show you the last step."
-                  : "The picker chose the account. This app then signed in by itself, with its own OAuth."}
+                  : "The picker only passed on your choice. This app then signed in by itself, with its own OAuth."}
               </p>
             </div>
           </div>
@@ -144,6 +152,20 @@ return createAppSession(did); // Now they're signed in.`;
               Login with Atmosphere
             </a>
           </div>
+          <div class="cell acct-desk-row">
+            <span class="cell-main">
+              For New People
+              <small>Goes to a host and back, with a new account.</small>
+            </span>
+            <a
+              href="/examples/atmosphere-login/start?create=1"
+              data-atmosphere-login="create"
+              data-atmosphere-origin={pickerOrigin}
+              data-atmosphere-theme="auto"
+            >
+              Create an Account
+            </a>
+          </div>
         </div>
 
         <h2 class="list-title">What Happens Next</h2>
@@ -162,6 +184,7 @@ return createAppSession(did); // Now they're signed in.`;
               The App Signs In
               <small>
                 It starts its own OAuth, with the chosen account as the hint.
+                For a new account, it asks the host they chose.
               </small>
             </span>
           </li>
@@ -193,6 +216,9 @@ return createAppSession(did); // Now they're signed in.`;
           <Snippet label="The Button" text={buttonSnippet} />
           <Snippet label="Your Server" text={serverSnippet} />
           <Snippet label="Starting Your OAuth" text={oauthSnippet} />
+          <a class="cell cell-go" href="/docs/create-account">
+            <span class="cell-main">Adding Create an Account</span>
+          </a>
         </div>
       </div>
       <script src="/atmosphere-login.js" async></script>

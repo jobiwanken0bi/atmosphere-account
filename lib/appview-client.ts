@@ -1054,8 +1054,10 @@ function rewriteAppviewUrl(
       ? `${currentUrl.origin}${target.pathname}${target.search}${target.hash}`
       : target.toString();
     return safeBrowserNavigationUrl(candidate, currentUrl.toString(), {
-      // AppView validates the app and callback before completing selection.
-      allowLoopbackCallback: currentUrl.pathname === "/login/select",
+      // AppView validates the app and callback before it sends an answer: the
+      // account someone chose, or the host for a new one.
+      allowLoopbackCallback: currentUrl.pathname === "/login/select" ||
+        currentUrl.pathname === "/oauth/create",
     });
   } catch {
     return null;

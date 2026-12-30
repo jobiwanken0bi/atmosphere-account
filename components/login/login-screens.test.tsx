@@ -264,6 +264,20 @@ Deno.test("new accounts can be made at open hosts first", () => {
   assertStringIncludes(html, "Show 1 More");
   assertStringIncludes(html, 'data-words="one one.example one is a host. ');
   assertStringIncludes(html, 'href="/oauth/create?host=one.example"');
+  assertEquals(html.includes("We haven’t reviewed this app"), false);
+  // An app can send people straight here, so this may be all they see of us.
+  const unknown = renderToString(
+    <HostChooser
+      {...view}
+      app={{ ...app, status: "unverified" }}
+      hosts={hosts}
+    />,
+  );
+  assertStringIncludes(
+    unknown,
+    "We haven’t reviewed this app. It calls itself",
+  );
+  assertStringIncludes(unknown, "back to <b");
   const none = renderToString(
     <HostChooser {...view} hosts={[]} unavailable />,
   );

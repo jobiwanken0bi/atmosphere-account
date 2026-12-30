@@ -13,10 +13,15 @@ CLOCK_ALLOWANCE = 30  # Seconds your clock may be behind or ahead of ours
 keys = jwt.PyJWKClient(f"{LOGIN}/oauth/jwks.json", timeout=3)
 
 
-def start_login():
-    """Keep `state` in an HttpOnly cookie, then redirect to the address."""
+def start_login(create=False):
+    """Keep `state` in an HttpOnly cookie, then redirect to the address.
+
+    With `create`, it opens on making a new account.
+    """
     state = secrets.token_urlsafe(24)
     query = {"client_id": CLIENT_ID, "return_uri": RETURN_URI, "state": state}
+    if create:
+        query["prompt"] = "create"
     return state, f"{LOGIN}/login/select?{urlencode(query)}"
 
 

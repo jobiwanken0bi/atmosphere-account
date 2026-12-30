@@ -47,9 +47,21 @@
   text-shadow: 0 1px 3px #02327a8c;
   text-wrap: balance;
 }
-.page-sky .search {
-  /* Right under the bar, to leave a phone's keyboard as much list as it can. */
+/* Right under the bar, to leave a phone's keyboard as much list as it can. */
+.page .search {
   scroll-margin-top: -0.75rem;
+}
+/* And the filters make way for it too, except one that's in use. */
+@media (pointer: coarse) {
+  [data-typing]
+    > .segments:has(
+      > [aria-current]:first-child, > :first-child > :checked
+    ),
+  [data-typing] > .host-count > .segments {
+    display: none;
+  }
+}
+.page-sky .search {
   width: min(100%, 34rem);
   padding-right: 0.3rem;
   border-color: #0c3f8d;
@@ -1473,17 +1485,24 @@
   --action-right: 0.35rem;
   position: relative;
   content-visibility: auto;
-  contain-intrinsic-height: auto 4.35rem;
+  contain-intrinsic-height: auto 6.25rem;
+}
+/* What a host says about itself runs below both controls, so they move up. */
+.signin-host-option:has(.signin-host-about) {
+  --action-top: 0.65rem;
 }
 .signin-host-row {
   display: grid;
-  grid-template: "mark title" auto / 2.75rem minmax(0, 1fr);
+  /* The last column keeps both 2.75rem targets clear. */
+  grid-template:
+    "mark title ." minmax(2.75rem, auto)
+    "mark about about" auto /
+    2.75rem minmax(0, 1fr) calc(4.125rem + var(--action-right));
   align-content: center;
   align-items: center;
   min-height: 4.35rem;
   column-gap: 0.7rem;
-  /* Reserve both 2.75rem targets, including their inset from the edge. */
-  padding: 0.65rem calc(5.625rem + var(--action-right)) 0.65rem 0.8rem;
+  padding: 0.65rem 0.8rem;
   color: var(--ink);
   background: linear-gradient(#fff 60%, #f5f9ff);
   touch-action: manipulation;
@@ -1491,6 +1510,7 @@
 .signin-host-row > .app-icon {
   --s: 2.75rem;
   grid-area: mark;
+  align-self: start;
 }
 a.signin-host-row:hover {
   background: linear-gradient(#f4faff, #e3f1ff);
@@ -1563,6 +1583,19 @@ a.signin-host-row:active {
 .signin-host-domain {
   color: #5b6b83;
   font-size: 0.8125rem;
+}
+.signin-host-about {
+  grid-area: about;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  margin-top: 0.2rem;
+  color: #44597b;
+  font-size: 0.86rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 .signin-host-recommendation {
   color: #1d6a2a;
@@ -1643,9 +1676,10 @@ a.signin-host-row:active {
   }
   .signin-host-row .signin-host-meta > .light {
     grid-area: mark;
-    justify-self: end;
+    place-self: start end;
     z-index: 1;
-    transform: translate(0.17rem, 1.08rem);
+    /* On the picture's corner, whatever comes under it. */
+    transform: translate(0.17rem, calc(2.45rem - 50%));
     padding: 0;
     border: 2px solid #fff;
     font-size: 0;
@@ -1691,11 +1725,14 @@ a.signin-host-row:active {
 }
 /* At larger sizes the status gets its own column. */
 @container (min-width: 30rem) {
-  .signin-host-option {
+  .signin-host-option, .signin-host-option:has(.signin-host-about) {
+    --action-top: calc(50% - 1.375rem);
     --action-right: 0.65rem;
   }
   .signin-host-row {
-    grid-template: "mark title facts" auto / auto minmax(0, 1fr) auto;
+    grid-template:
+      "mark title facts" auto
+      "mark about facts" auto / auto minmax(0, 1fr) auto;
     column-gap: 0.9rem;
     padding: 0.85rem 6.6rem 0.85rem 1rem;
   }

@@ -5,6 +5,7 @@
  */
 import { define, type State } from "../../utils.ts";
 import AccountPicker, {
+  createAccountPath,
   loginAppView,
   type PickerAccount,
   type PickerNotice,
@@ -189,18 +190,24 @@ async function showPicker(ctx: PickerContext): Promise<Response> {
   const { app, returnUri } = await resolveLoginAppForRequest(request, {
     getLoginApp: getLoginAppForPicker,
   });
+  const path = loginRequestToPath(request);
+  const search = ctx.url.searchParams;
+  // The path leaves this out, so "Log In" over there opens the picker.
+  if (search.get("prompt") === "create") {
+    countLogin("open", "ok_create");
+    return redirect(createAccountPath(path));
+  }
   const accounts: PickerAccount[] = await Promise.all(
     getPickerAccounts(ctx.state).map(async (account) => ({
       ...account,
       href: await pickerSelectionPath(request, account.did),
     })),
   );
-  const search = ctx.url.searchParams;
   const notice = pickerNotice(search.get("login_error"));
   const response = await renderLoginPage(
     <AccountPicker
       app={loginAppView(app, returnUri)}
-      path={loginRequestToPath(request)}
+      path={path}
       cancelHref={pickerCancelHref(app.clientId, request, returnUri)}
       accounts={accounts}
       notice={notice}

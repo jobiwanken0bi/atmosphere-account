@@ -91,7 +91,7 @@ Deno.test("example Atmosphere Login helpers name its client and callback", () =>
 
 Deno.test("example callback return URI preserves fixed params and removes callback params", () => {
   const url = new URL(
-    "https://app.example/examples/atmosphere-login/callback?tenant=one&selection_token=token&client_id=client&state=abc&handle=user.example&inspect=1#ignored",
+    "https://app.example/examples/atmosphere-login/callback?tenant=one&selection_token=token&client_id=client&state=abc&handle=user.example&signup_host=https%3A%2F%2Fpds.example&inspect=1#ignored",
   );
   assertEquals(
     exampleAtmosphereLoginVerifiedReturnUri(url),

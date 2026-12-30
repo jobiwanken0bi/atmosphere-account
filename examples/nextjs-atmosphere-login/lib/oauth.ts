@@ -97,23 +97,39 @@ export async function startOAuth({ did, handle }: Person): Promise<URL> {
   return await oauth.authorize(did, { scope, state });
 }
 
+/** Ask this host for a new account. Nobody knows its DID yet. */
+export async function startSignup(host: string): Promise<URL> {
+  const attempt = randomUUID();
+  (await cookies()).set("attempt", attempt, cookie(3600));
+  const oauth = await getOAuth();
+  return await oauth.authorize(host, { scope, state: attempt, prompt: "create" });
+}
+
 /** Their host says who they are. Only now are they logged in. */
 export async function finishOAuth(params: URLSearchParams): Promise<boolean> {
   const jar = await cookies();
   const oauth = await getOAuth();
   const { session, state } = await oauth.callback(params);
+  const { did } = session;
   const started = jar.get("attempt")?.value;
   jar.delete("attempt");
-  const [attempt, did, handle] = state!.split(" ");
-  // The same browser that started, and the account they chose.
-  if (attempt !== started || did !== session.did) {
+  const [attempt, chosen, handle] = state!.split(" ");
+  // The same browser that started, and the account they chose, unless it’s new.
+  if (attempt !== started || (chosen && chosen !== did)) {
     await session.signOut();
     return false;
   }
   const id = randomUUID();
-  sessions.set(id, { did, handle });
+  sessions.set(id, { did, handle: handle ?? await findHandle(did) });
   jar.set("session", id, cookie(60 * 60 * 24 * 30));
   return true;
+}
+
+/** What to call a new account. The DID will do if its handle doesn’t work. */
+async function findHandle(did: string): Promise<string> {
+  const oauth = await getOAuth();
+  const { handle } = await oauth.identityResolver.resolve(did);
+  return handle === "handle.invalid" ? did : handle;
 }
 
 export async function currentPerson(): Promise<Person | undefined> {
