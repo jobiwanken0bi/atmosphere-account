@@ -1,6 +1,9 @@
 import {
   type AtmosphereSelectionClaims,
+  type AtmosphereSignupClaims,
+  buildAtmosphereLoginUrl,
   verifyAtmosphereSelectionToken,
+  verifyAtmosphereSignupToken,
 } from "./atmosphere-login-sdk.ts";
 import { generateEs256KeyPair, signEs256 } from "./jose.ts";
 
@@ -58,6 +61,25 @@ Deno.test("verifyAtmosphereSelectionToken accepts a valid signed selection", asy
   assert(result.ok, result.ok ? undefined : result.error);
   assertEquals(result.claims.sub, "did:plc:user");
   assertEquals(result.claims.pds_url, "https://pds.example");
+});
+
+Deno.test("verifyAtmosphereSelectionToken compares client IDs as addresses", async () => {
+  const { token, publicJwk } = await signedSelection({
+    aud: "https://app.example/",
+  });
+  const check = async (expectedAudience: string) => {
+    const result = await verifyAtmosphereSelectionToken({
+      token,
+      publicJwk,
+      expectedAudience,
+      nowSec: 1_010,
+    });
+    return result.ok ? "ok" : result.error;
+  };
+
+  assertEquals(await check("https://APP.example:443"), "ok");
+  assertEquals(await check("https://other.example"), "audience mismatch");
+  assertEquals(await check("app.example"), "audience mismatch");
 });
 
 Deno.test("verifyAtmosphereSelectionToken rejects oversized tokens before verification", async () => {
@@ -203,4 +225,74 @@ Deno.test("verifyAtmosphereSelectionToken rejects non-loopback HTTP claims", asy
 
   assertEquals(result.ok, false);
   assertEquals(result.ok ? null : result.error, "invalid claims");
+});
+
+Deno.test("a host for a new account is checked like a login, and never taken for one", async () => {
+  const { privateKey, publicJwk } = await generateEs256KeyPair();
+  const claims: AtmosphereSignupClaims = {
+    iss: "https://login.atmosphereaccount.com",
+    aud: "https://app.example/client.json",
+    signup_host: "https://host.example",
+    return_uri: "https://app.example/callback",
+    state: "state-123",
+    app_name: "Example App",
+    iat: 1_000,
+    exp: 1_120,
+    jti: "signup-12345",
+  };
+  const check = async (
+    change: Record<string, unknown> = {},
+    typ = "atmosphere-signup+jwt",
+    verify: typeof verifyAtmosphereSignupToken = verifyAtmosphereSignupToken,
+  ) => {
+    const token = await signEs256({
+      header: { typ, kid: "test" },
+      payload: { ...claims, ...change },
+      privateKey,
+    });
+    const result = await verify({
+      token,
+      publicJwk,
+      expectedIssuer: claims.iss,
+      expectedAudience: claims.aud,
+      expectedReturnUri: claims.return_uri,
+      expectedState: claims.state,
+      nowSec: 1_010,
+    });
+    return result.ok ? result.claims.signup_host : result.error;
+  };
+
+  assertEquals(await check(), "https://host.example");
+  assertEquals(
+    await check({ aud: "https://other.example" }),
+    "audience mismatch",
+  );
+  assertEquals(await check({ state: "another" }), "state mismatch");
+  assertEquals(await check({ exp: 1_005 }), "expired token");
+  for (
+    const signup_host of [undefined, "", "host.example", "http://host.example"]
+  ) {
+    assertEquals(await check({ signup_host }), "invalid claims");
+  }
+
+  const wrongKind = "unexpected token type";
+  assertEquals(await check({}, "atmosphere-login+jwt"), wrongKind);
+  const asLogin =
+    verifyAtmosphereSelectionToken as unknown as typeof verifyAtmosphereSignupToken;
+  assertEquals(await check({}, undefined, asLogin), wrongKind);
+});
+
+Deno.test("the picker's address says what the app wants", () => {
+  const url = (more: { prompt?: "create"; signup?: "host" }) =>
+    buildAtmosphereLoginUrl({
+      atmosphereOrigin: "https://login.atmosphereaccount.com",
+      clientId: "https://app.example/client.json",
+      returnUri: "https://app.example/callback",
+      state: "a",
+      ...more,
+    });
+  assertEquals(
+    url({ prompt: "create", signup: "host" }),
+    `${url({})}&prompt=create&signup=host`,
+  );
 });

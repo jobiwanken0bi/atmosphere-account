@@ -82,6 +82,41 @@ export function Chevron() {
   );
 }
 
+/** Leads somewhere else, in a new tab. */
+export function Outward() {
+  return (
+    <svg
+      class="go"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.75"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <path d="m5 11 6-6M6 5h5v5" />
+    </svg>
+  );
+}
+
+/** Where an account lives, before we know which host that is. */
+export function Home() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.9"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M4 11 12 4l8 7M6 9.5V19a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V9.5M10 20v-5h4v5" />
+    </svg>
+  );
+}
+
 /** A picture over the first letter of a name, which shows if it can't load. */
 export function Picture(
   { kind, name, src, spares, size, lazy = false }: {
@@ -224,7 +259,12 @@ export function LoginMessagePage(
         )
       }
       {developerNote && (
-        <p class="fine">For the app’s developer: {developerNote}.</p>
+        <p class="fine">
+          For the app’s developer: {developerNote}.{" "}
+          <a href={`${siteOrigin()}/docs/troubleshooting#picker-errors`}>
+            How to Fix It
+          </a>
+        </p>
       )}
     </LoginPage>
   );

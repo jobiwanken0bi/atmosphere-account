@@ -328,6 +328,13 @@ function enhanceForm(form, index) {
   }
 
   function show() {
+    // Stop short of the bottom of the window, or the phone's keyboard. With
+    // hardly any room, keep three in view and let the page scroll.
+    const { height, offsetTop } = globalThis.visualViewport ??
+      { height: globalThis.innerHeight, offsetTop: 0 };
+    const room = offsetTop + height -
+      previewWrap.getBoundingClientRect().bottom - 20;
+    preview.style.setProperty("--room", `${Math.max(room, 155)}px`);
     preview.hidden = false;
   }
 

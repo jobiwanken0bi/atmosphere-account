@@ -2,7 +2,9 @@ import { createClient } from "@libsql/client";
 import type { DbClient } from "./db.ts";
 import {
   checkDurableRateLimit,
+  checkProxyAwareRateLimit,
   checkRateLimit,
+  RecentCallers,
   withRateLimit,
 } from "./rate-limit.ts";
 import {
@@ -93,6 +95,34 @@ Deno.test("rate limit buckets refill over time", () => {
   );
 });
 
+Deno.test("remembered callers stay within the limit, and active ones stay", () => {
+  const callers = new RecentCallers<number>(100);
+  callers.set("active", 1);
+  for (let i = 0; i < 1_000; i++) {
+    callers.set(`passing-${i}`, i);
+    assertEquals(callers.size <= 100, true);
+    if (i % 20 === 0) assertEquals(callers.get("active"), 1);
+  }
+  assertEquals(callers.get("active"), 1);
+  assertEquals(callers.get("passing-0"), undefined);
+});
+
+Deno.test("a flood of new callers stays quick and doesn't let a refused one back in", () => {
+  const options = { scope: "flood-test", capacity: 1, now: 6_000 };
+  const refused = request("203.0.113.14");
+  checkRateLimit(refused, options);
+  const started = performance.now();
+  for (let i = 0; i < 120_000; i++) {
+    const from = `10.${i >> 16}.${(i >> 8) & 255}.${i & 255}`;
+    assertEquals(checkRateLimit(request(from), options), { ok: true });
+    if (i % 1_000 === 0) {
+      assertEquals(checkRateLimit(refused, options).ok, false);
+    }
+  }
+  const elapsed = performance.now() - started;
+  if (elapsed > 15_000) throw new Error(`took ${Math.round(elapsed)}ms`);
+});
+
 Deno.test("rate limits ignore invalid numeric options", () => {
   assertEquals(
     checkRateLimit(request("203.0.113.13"), {
@@ -103,6 +133,18 @@ Deno.test("rate limits ignore invalid numeric options", () => {
     }),
     { ok: true },
   );
+});
+
+Deno.test("an account's limit follows it, and isn't shared by its neighbours", async () => {
+  const take = async (address: string, account: string) =>
+    (await checkProxyAwareRateLimit(request(address), {
+      scope: "test-account",
+      account,
+      capacity: 1,
+    })).ok;
+  assertEquals(await take("203.0.113.1", "did:plc:one"), true);
+  assertEquals(await take("203.0.113.2", "did:plc:one"), false);
+  assertEquals(await take("203.0.113.1", "did:plc:two"), true);
 });
 
 Deno.test("withRateLimit returns retry-after on 429", async () => {
@@ -150,6 +192,32 @@ Deno.test("durable rate limits share fixed-window buckets", async () => {
     await checkDurableRateLimit(req, { ...opts, now: 61_000 }),
     { ok: true },
   );
+});
+
+Deno.test("once refused, a caller stays off the database until the limit resets", async () => {
+  const { withDb } = await rateLimitDb();
+  let queries = 0;
+  const at = (now: number) =>
+    checkDurableRateLimit(request("203.0.113.41"), {
+      scope: "refused-test",
+      capacity: 1,
+      refillMs: 60_000,
+      keySecret: "test-secret",
+      withDb: (fn) => {
+        queries++;
+        return withDb(fn);
+      },
+      now,
+    });
+  assertEquals(await at(1_000), { ok: true });
+  assertEquals(await at(2_000), { ok: false, retryAfter: 59 });
+  assertEquals(queries, 2);
+  for (let i = 0; i < 1_000; i++) {
+    assertEquals(await at(31_000), { ok: false, retryAfter: 30 });
+  }
+  assertEquals(queries, 2);
+  assertEquals(await at(61_000), { ok: true });
+  assertEquals(queries, 3);
 });
 
 Deno.test("requests at the same moment are each counted once", async () => {

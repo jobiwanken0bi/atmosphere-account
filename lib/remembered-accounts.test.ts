@@ -5,7 +5,9 @@ import {
   refreshRememberedAccountCookies,
   rememberedAccountsCookieDomainForTest,
   rememberedAccountsCookieFlagsForTest,
+  resignRememberedAccounts,
 } from "./remembered-accounts.ts";
+import { withEnv } from "./test-env.ts";
 
 function assertEquals(actual: unknown, expected: unknown): void {
   const a = JSON.stringify(actual);
@@ -163,12 +165,21 @@ Deno.test("a saved account keeps its picture, and only a real one", async () => 
   assertEquals("avatarCid" in plain, false);
 });
 
+Deno.test("a saved account remembers when it was last checked", async () => {
+  const checked = { did: "did:plc:a", handle: "a.example", checkedAt: 1_766 };
+  const never = { did: "did:plc:b", handle: "b.example" };
+  const cookie = await addRememberedAccountCookie([never], checked);
+  const saved = await readRememberedAccountsFromHeader(cookie.split(";")[0]);
+  assertEquals(saved.map((account) => account.checkedAt), [1_766, undefined]);
+});
+
 Deno.test("long handles never grow the cookie past what browsers keep", async () => {
   const accounts = Array.from({ length: 8 }, (_, i) => ({
     did: `did:plc:${String(i).repeat(24)}`,
     handle: `${"a".repeat(60)}.${"b".repeat(60)}.${"c".repeat(60)}.example${i}`,
     pdsUrl: `https://pds-${i}.example.com`,
     avatarCid: `bafkrei${String(i).repeat(52)}`,
+    checkedAt: 1_766_400_000,
   }));
   const cookie = await addRememberedAccountCookie(
     accounts.slice(1),
@@ -180,4 +191,32 @@ Deno.test("long handles never grow the cookie past what browsers keep", async ()
   // The one just used is always there.
   assertEquals(saved[0].handle, accounts[0].handle);
   if (saved.length < 6) throw new Error(`only ${saved.length} accounts kept`);
+});
+
+Deno.test("saved accounts outlive the secret that signed them", async () => {
+  const account = { did: "did:plc:one", handle: "one.example", pdsUrl: null };
+  const saved = readRememberedAccountsFromHeader;
+  const signedAgain = async (cookie: string) => {
+    const request = new Request("https://login.example", {
+      headers: { cookie },
+    });
+    const response = await resignRememberedAccounts(request, new Response());
+    return response.headers.getSetCookie().map(cookiePair);
+  };
+  let old = "";
+  let next = "";
+  await withEnv({ SESSION_SECRET: "old" }, async () => {
+    old = cookiePair(await addRememberedAccountCookie([], account));
+    assertEquals(await signedAgain(old), []);
+  });
+  await withEnv({ SESSION_SECRET: "new" }, async () => {
+    assertEquals(await saved(old), []);
+    assertEquals(await signedAgain(old), []);
+    await withEnv({ SESSION_SECRET_PREVIOUS: "older, old" }, async () => {
+      assertEquals(await saved(old), [account]);
+      next = (await signedAgain(old)).at(-1)!;
+      assertEquals(await signedAgain(next), []);
+    });
+    assertEquals(await saved(next), [account]);
+  });
 });

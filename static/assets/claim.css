@@ -6,8 +6,13 @@
 .claim .product {
   margin-bottom: 0.9rem;
 }
-.claim .product h1 {
-  font-size: 1.5rem;
+.claim .screen-body > h1 + .product {
+  margin-top: 1.1rem;
+}
+.claim .product h2 {
+  font-size: 1.35rem;
+  letter-spacing: -0.03em;
+  text-shadow: 0 1px #fff;
 }
 .claim-lead {
   margin: 0 0.85rem 1.5rem;

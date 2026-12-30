@@ -47,9 +47,21 @@
   text-shadow: 0 1px 3px #02327a8c;
   text-wrap: balance;
 }
-.page-sky .search {
-  /* Right under the bar, to leave a phone's keyboard as much list as it can. */
+/* Right under the bar, to leave a phone's keyboard as much list as it can. */
+.page .search {
   scroll-margin-top: -0.75rem;
+}
+/* And the filters make way for it too, except one that's in use. */
+@media (pointer: coarse) {
+  [data-typing]
+    > .segments:has(
+      > [aria-current]:first-child, > :first-child > :checked
+    ),
+  [data-typing] > .host-count > .segments {
+    display: none;
+  }
+}
+.page-sky .search {
   width: min(100%, 34rem);
   padding-right: 0.3rem;
   border-color: #0c3f8d;
@@ -433,7 +445,7 @@
   font-size: 1.1rem;
 }
 
-/* Host profiles and sign-in windows share the homepage's reaction bar. */
+/* Every window under the sky shares the homepage's reaction bar. */
 .screen:has(> .window-bar) {
   --screen-rim: clamp(7px, 1.3vw, 12px);
   --screen-fill: linear-gradient(135deg, #fbfdff, #eaf5ff 70%, #f7fcff);
@@ -457,6 +469,12 @@
   box-shadow: inset 0 1px #fff9, 0 1px 2px #0f27462b, 0 1px 1px #fff;
 }
 .window-bar > .gel:last-child {
+  margin-left: auto;
+}
+.window-bar > .window-manage + .gel {
+  margin-left: 0;
+}
+.window-bar > .window-manage {
   margin-left: auto;
 }
 /* The glossy buttons look small, but the entire height of the bar is tappable. */
@@ -487,11 +505,11 @@
   border-color: #b5c8dc;
   box-shadow: inset 0 1px #fff, 0 2px 4px #214c780c;
 }
-.host-window .product {
+.sky-window .product {
   column-gap: 1rem;
   margin-bottom: 1.15rem;
 }
-.host-window .list-title {
+.sky-window .list-title {
   margin: 1.55rem 0.2rem 0.55rem;
   color: #263d60;
   font-size: 1.08rem;
@@ -645,23 +663,23 @@
 }
 /* Safari drops content-visibility at once when closing, so nothing would slide.
    Plain visibility hides it just as well and waits for the end. */
-.more:has(> dl)::details-content {
+.more:has(> summary + :is(dl, .more-body):last-child)::details-content {
   display: grid;
   grid-template-rows: 0fr;
   content-visibility: visible;
   visibility: hidden;
 }
-.more:has(> dl)[open]::details-content {
+.more:has(> summary + :is(dl, .more-body):last-child)[open]::details-content {
   grid-template-rows: 1fr;
   visibility: visible;
 }
-.more > dl {
+.more > summary + :is(dl, .more-body) {
   min-height: 0;
   border-top: 0;
   overflow: hidden;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .more:has(> dl)::details-content {
+  .more:has(> summary + :is(dl, .more-body):last-child)::details-content {
     transition:
       grid-template-rows 0.38s cubic-bezier(0.22, 1, 0.36, 1),
       visibility 0.38s;
@@ -744,7 +762,7 @@
   .product > .app-icon {
     --s: 4.8rem !important;
   }
-  .product, .host-window .product {
+  .product, .sky-window .product {
     gap: 0.3rem 0.95rem;
   }
   .product h1 {
@@ -767,13 +785,19 @@
     padding-inline: 0.55rem;
   }
 }
+@media (max-width: 340px) {
+  .window-bar:has(> .window-manage) > .window-chat {
+    display: none;
+  }
+}
 
 /* Login ---------------------------------------------------------------------- */
 
 /* The front door gets the homepage's sky as wallpaper. */
 .page-wallpaper {
   position: relative;
-  isolation: isolate;
+  /* Handle suggestions can reach down over the footer. */
+  z-index: 1;
   --wallpaper-inset: calc(var(--nav-bar-height) + clamp(1.2rem, 5vh, 3.5rem));
   padding-top: var(--wallpaper-inset);
 }
@@ -792,8 +816,8 @@
 /* The rim starts frosted against the deep sky. Reveal its clouds as the
    wallpaper fades out, even when the host list grows to many screens.
    Anchor a bank of clouds at the bottom and blend the repeats into blue.
-   --opened is how much longer the details made it (static/host-details.js). */
-.page-wallpaper > :is([data-signin-page-copy], .host-window) {
+   --opened is how much longer open details made it (static/host-details.js). */
+.page-wallpaper > :is([data-signin-page-copy], .sky-window) {
   --rim-fade: min(
     100% - var(--opened, 0px),
     var(--sky-photo-height) - var(--wallpaper-inset)
@@ -810,17 +834,21 @@
     var(--clouds) var(--cloud-band) #207dda;
 }
 /* Keep the frosted top of a wide frame clear of the blue inner outline. */
-.page-wallpaper > :is([data-initial-mode="create"], .host-window) {
+.page-wallpaper > :is([data-initial-mode="create"], .sky-window) {
   --sky-bevel: var(--sky-shadows);
   --window-divider: #6497c54d;
 }
-[data-signin-page-copy] .screen-body > h1, .auth-brand-title {
+:is([data-signin-page-copy], .sky-window) .screen-body > h1,
+.auth-brand-title {
   margin: 0 auto 0.4rem;
   font-size: clamp(1.45rem, 4vw, 1.8rem);
   letter-spacing: -0.035em;
   text-align: center;
   text-shadow: 0 1px #fff;
   text-wrap: balance;
+}
+.sky-window .screen-body > h1 + :is(.list, .notice) {
+  margin-top: 1.1rem;
 }
 .screen-intro {
   max-width: 31rem;
@@ -1064,7 +1092,7 @@
   backdrop-filter: none;
 }
 .signin-form-preview-list {
-  max-height: min(52vh, 20rem);
+  max-height: min(var(--room, 52vh), 20rem);
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -1457,17 +1485,24 @@
   --action-right: 0.35rem;
   position: relative;
   content-visibility: auto;
-  contain-intrinsic-height: auto 4.35rem;
+  contain-intrinsic-height: auto 6.25rem;
+}
+/* What a host says about itself runs below both controls, so they move up. */
+.signin-host-option:has(.signin-host-about) {
+  --action-top: 0.65rem;
 }
 .signin-host-row {
   display: grid;
-  grid-template: "mark title" auto / 2.75rem minmax(0, 1fr);
+  /* The last column keeps both 2.75rem targets clear. */
+  grid-template:
+    "mark title ." minmax(2.75rem, auto)
+    "mark about about" auto /
+    2.75rem minmax(0, 1fr) calc(4.125rem + var(--action-right));
   align-content: center;
   align-items: center;
   min-height: 4.35rem;
   column-gap: 0.7rem;
-  /* Reserve both 2.75rem targets, including their inset from the edge. */
-  padding: 0.65rem calc(5.625rem + var(--action-right)) 0.65rem 0.8rem;
+  padding: 0.65rem 0.8rem;
   color: var(--ink);
   background: linear-gradient(#fff 60%, #f5f9ff);
   touch-action: manipulation;
@@ -1475,6 +1510,7 @@
 .signin-host-row > .app-icon {
   --s: 2.75rem;
   grid-area: mark;
+  align-self: start;
 }
 a.signin-host-row:hover {
   background: linear-gradient(#f4faff, #e3f1ff);
@@ -1547,6 +1583,19 @@ a.signin-host-row:active {
 .signin-host-domain {
   color: #5b6b83;
   font-size: 0.8125rem;
+}
+.signin-host-about {
+  grid-area: about;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  margin-top: 0.2rem;
+  color: #44597b;
+  font-size: 0.86rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 .signin-host-recommendation {
   color: #1d6a2a;
@@ -1627,9 +1676,10 @@ a.signin-host-row:active {
   }
   .signin-host-row .signin-host-meta > .light {
     grid-area: mark;
-    justify-self: end;
+    place-self: start end;
     z-index: 1;
-    transform: translate(0.17rem, 1.08rem);
+    /* On the picture's corner, whatever comes under it. */
+    transform: translate(0.17rem, calc(2.45rem - 50%));
     padding: 0;
     border: 2px solid #fff;
     font-size: 0;
@@ -1675,11 +1725,14 @@ a.signin-host-row:active {
 }
 /* At larger sizes the status gets its own column. */
 @container (min-width: 30rem) {
-  .signin-host-option {
+  .signin-host-option, .signin-host-option:has(.signin-host-about) {
+    --action-top: calc(50% - 1.375rem);
     --action-right: 0.65rem;
   }
   .signin-host-row {
-    grid-template: "mark title facts" auto / auto minmax(0, 1fr) auto;
+    grid-template:
+      "mark title facts" auto
+      "mark about facts" auto / auto minmax(0, 1fr) auto;
     column-gap: 0.9rem;
     padding: 0.85rem 6.6rem 0.85rem 1rem;
   }
@@ -1820,11 +1873,11 @@ a.signin-host-row:active {
     0 24px 70px #06142cb3;
   outline: none;
 }
-/* Suggestions hang past the bottom of the sheet. */
-.signin-modal-card {
+/* Suggestions hang past the bottom of the window. */
+:is(.signin-modal-card, [data-initial-mode="signin"]) {
   overflow: visible;
 }
-.signin-modal-card > .window-bar {
+:is(.signin-modal-card, [data-initial-mode="signin"]) > .window-bar {
   border-radius: 1.25rem 1.25rem 0 0;
 }
 .signin-modal-body {

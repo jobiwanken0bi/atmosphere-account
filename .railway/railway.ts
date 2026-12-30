@@ -63,10 +63,14 @@ export default defineRailway(() => {
         "/vite.config.ts",
       ],
     },
-    healthcheck: "/api/health/ready",
+    healthcheck: "/api/health/serving",
     preDeploy: "deno task db:prepare:postgres",
     replicas: { "us-east4-eqdc4a": 1 },
-    deploy: { restartPolicyType: "ALWAYS" },
+    deploy: {
+      restartPolicyType: "ALWAYS",
+      overlapSeconds: 30,
+      drainingSeconds: 30,
+    },
     domains: ["atmosphereaccount.com", "login.atmosphereaccount.com"],
   });
   const pdsInventory = service("pds-inventory", {

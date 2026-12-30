@@ -1,7 +1,7 @@
 /* The controls, shared by every page. They borrow from the first iPhone: glass
-   buttons split at the middle, grouped lists on pinstripes, arrow-shaped back
-   buttons and app icons with a shine across the top. Blue always means "go" or
-   "on". Text sits on the darker half, so it stays readable. */
+   buttons split at the middle, grouped lists and app icons with a shine across
+   the top. Blue always means "go" or "on". Text sits on the darker half, so it
+   stays readable. */
 :root {
   /* Reserve the sky border for full panels. Compact controls use a thin rule. */
   --clouds: var(--sky-photo, none);
@@ -30,7 +30,6 @@
   --gel-green: linear-gradient(#84c97a, #2c8135 47%, #1d7027 50%, #2b8435);
   --gel-red: linear-gradient(#ee8f8a, #c93a39 47%, #ad2226 50%, #cb3d3b);
   --gel-slate: linear-gradient(#a3b5cd, #58769d 47%, #48668f 50%, #5574a0);
-  --pinstripe: repeating-linear-gradient(90deg, #dfe7f0 0 5px, #e6edf5 5px 7px);
   --rule: #c9d3df;
   --value: #31588f;
   --focus: 0 0 0 2px #fff, 0 0 0 5px #2d7be8;
@@ -38,7 +37,7 @@
   -webkit-tap-highlight-color: #2d7be833;
 }
 /* These already answer a tap with their own color. */
-.gel, .back, .cell, .segments > :is(a, label) {
+.gel, .cell, .segments > :is(a, label) {
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -121,7 +120,7 @@
 .gel:active {
   filter: brightness(0.82);
 }
-.gel:focus-visible, .back:focus-visible {
+.gel:focus-visible {
   outline: 3px solid transparent;
   box-shadow: var(--focus);
 }
@@ -153,45 +152,6 @@
 .edit-toggle:has(:checked) {
   --gel: var(--gel-blue);
   --rim: #1d4586;
-}
-
-/* A back button points the way. Its shape is one picture, cut in three, so the
-   middle stretches and the point doesn't. */
-.back {
-  position: relative;
-  isolation: isolate;
-  display: inline-flex;
-  align-items: center;
-  min-height: 2.75rem;
-  padding: 0 0.8rem 0 1.15rem;
-  border-radius: 0.7rem;
-  color: #fff;
-  font: 680 0.88rem / 1 var(--font-ui);
-  text-decoration: none;
-  text-shadow: 0 -1px #22365699;
-  white-space: nowrap;
-}
-.back::before {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  inset: 0.32rem 0;
-  border: 0 solid transparent;
-  border-width: 0 0.7rem 0 1.15rem;
-  border-image: url("/assets/back.svg") 0 11 0 18 fill stretch;
-}
-/* The same picture, mirrored, for moving on. */
-.back-forward {
-  padding: 0 1.15rem 0 0.8rem;
-}
-.back-forward::before {
-  scale: -1 1;
-}
-.back:is(:hover, :visited) {
-  color: #fff;
-}
-.back:active {
-  filter: brightness(0.82);
 }
 
 /* App icons ---------------------------------------------------------------- */
@@ -689,8 +649,8 @@ a.cell:active, button.cell:active, summary.cell:active {
   color: white;
 }
 
-/* A panel that works like one screen of a phone: a bar with a title and a way
-   back, then the lists on pinstripes. */
+/* A panel that works like one screen of a phone: a bar with a way back, then
+   the lists. */
 .screen {
   width: min(100%, 31rem);
   margin-inline: auto;
@@ -699,7 +659,7 @@ a.cell:active, button.cell:active, summary.cell:active {
   border: var(--screen-rim) solid transparent;
   border-radius: calc(1.25rem + var(--screen-rim));
   background:
-    var(--screen-fill, var(--pinstripe)) padding-box,
+    var(--screen-fill, linear-gradient(#f5faff, #f5faff)) padding-box,
     var(--clouds) center / 100% 110% border-box #207dda;
   box-shadow:
     var(--sky-bevel),
@@ -707,69 +667,6 @@ a.cell:active, button.cell:active, summary.cell:active {
 }
 .screen-wide {
   width: min(100%, 46rem);
-}
-.screen-bar {
-  position: relative;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  align-items: center;
-  gap: 0.5rem;
-  min-height: 3.4rem;
-  padding: 0.3rem 0.55rem;
-  border-bottom: 1px solid #2f4669;
-  background: linear-gradient(#aebfd6, #7b94b6 49%, #6b86ac 50%, #58749c);
-  box-shadow: inset 0 1px #ffffffb0, 0 1px 3px #12345433;
-}
-.screen-bar > :is(h1, h2, .screen-title) {
-  grid-column: 2;
-  margin: 0;
-  overflow: hidden;
-  color: #fff;
-  font: 730 1.2rem / 1.25 var(--font-ui);
-  letter-spacing: -0.02em;
-  text-align: center;
-  text-overflow: ellipsis;
-  text-shadow: 0 -1px #1f3558cc;
-  white-space: nowrap;
-}
-.screen-bar > .back {
-  grid-column: 1;
-  justify-self: start;
-}
-/* Shorter than a finger, so the space around it counts too. */
-.screen-bar > .gel {
-  position: relative;
-  grid-column: 3;
-  justify-self: end;
-  min-height: 2.1rem;
-  border-radius: 0.45rem;
-  white-space: nowrap;
-}
-.screen-bar > .gel::after {
-  content: "";
-  position: absolute;
-  inset: -0.4rem -0.3rem;
-}
-@media (max-width: 480px) {
-  /* Reserve the back button's real width before centering long titles. */
-  .screen-bar:has(> .back) {
-    grid-template-columns:
-      minmax(max-content, 1fr) auto minmax(max-content, 1fr);
-  }
-  .screen-bar:has(> .back) > :is(h1, h2, .screen-title) {
-    min-width: 0;
-    white-space: normal;
-    text-wrap: balance;
-    line-height: 1.15;
-  }
-}
-@media (max-width: 360px) {
-  .screen-bar {
-    gap: 0.3rem;
-  }
-  .screen-bar > :is(h1, h2, .screen-title) {
-    font-size: 1.06rem;
-  }
 }
 .screen-body {
   padding: 1.35rem clamp(0.8rem, 3.4vw, 1.4rem) 1.5rem;
@@ -968,7 +865,7 @@ dialog.alert p {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .gel, .back {
+  .gel {
     transition: filter var(--press);
   }
   .switch-strip {
@@ -1017,11 +914,8 @@ dialog.alert p {
   .search:focus-within {
     outline: 3px solid Highlight;
   }
-  .gel, .back, .segments > [aria-current] {
+  .gel, .segments > [aria-current] {
     border: 1px solid ButtonText;
-  }
-  .back::before {
-    display: none;
   }
   .segments > :is([aria-current], :has(:checked)) {
     outline: 2px solid SelectedItem;

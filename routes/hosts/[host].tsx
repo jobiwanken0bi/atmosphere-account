@@ -1,8 +1,5 @@
 import { define } from "../../utils.ts";
-import Nav from "../../components/Nav.tsx";
-import Footer from "../../components/Footer.tsx";
-import Sky from "../../components/Sky.tsx";
-import { WindowBack, WindowBar } from "../../components/SkyFrame.tsx";
+import SkyScreen from "../../components/SkyScreen.tsx";
 import HostMark from "../../components/hosts/HostMark.tsx";
 import BskyIcon from "../../components/icons/BskyIcon.tsx";
 import WebsiteIcon from "../../components/icons/WebsiteIcon.tsx";
@@ -202,73 +199,75 @@ function HostDetailPage(
     shareUrl: string;
   },
 ) {
+  const mine = Boolean(
+    host && claim && account.user && verifiedOwnerDid === account.user.did,
+  );
   return (
-    <div id="page-top">
-      <div class="content-layer">
-        <Nav account={account} active="hosts" sky />
-        <main class="page page-screen page-wallpaper" id="main-content">
-          <Sky />
-          <article class="screen screen-wide host-window">
-            <WindowBar
-              navigation={
-                <WindowBack
-                  href={creating?.href ?? backHref}
-                  label={creating ? "Back to Create Account" : "Back to Hosts"}
-                  text={creating ? "Back" : "Hosts"}
-                />
-              }
+    <SkyScreen
+      account={account}
+      active="hosts"
+      wide
+      back={creating
+        ? { href: creating.href, text: "Back", label: "Back to Create Account" }
+        : { href: backHref, text: "Hosts" }}
+      actions={host && (
+        <>
+          {mine && (
+            <a
+              class="gel gel-silver gel-sm window-manage"
+              href={manageHostHref(host)}
+              aria-label="Manage This Host"
             >
-              {host && (
-                <ShareButton
-                  url={shareUrl}
-                  title={host.displayName}
-                  text={HOST_SOCIAL_DESCRIPTION}
-                  copy={{
-                    button: "Share",
-                    copyLink: "Copy Link",
-                    copied: "Copied",
-                    copyFailed: "Couldn’t copy",
-                  }}
-                />
-              )}
-            </WindowBar>
-            {host
-              ? (
-                <HostDetails
-                  host={host}
-                  claim={claim}
-                  pds={pdsDescription}
-                  signup={signup}
-                  creating={creating}
-                  copy={directoryCopy}
-                  claimed={claimed}
-                  managed={managed}
-                  account={account}
-                  verifiedOwnerDid={verifiedOwnerDid}
-                />
-              )
-              : (
-                <div class="screen-body">
-                  <div class="screen-hero">
-                    <h1>This host isn’t listed.</h1>
-                    <p>
-                      Check the address, or look through the ones that are.
-                    </p>
-                  </div>
-                  <a class="gel gel-block" href="/hosts">Show All Hosts</a>
-                  <h2 class="list-title">Do You Run It?</h2>
-                  <div class="list">
-                    <a class="cell cell-go" href={claimSearchHref(asked)}>
-                      <span class="cell-main">Claim Your Host</span>
-                    </a>
-                  </div>
-                </div>
-              )}
-          </article>
-        </main>
-        <Footer variant="compact" />
-      </div>
-    </div>
+              Manage
+            </a>
+          )}
+          <ShareButton
+            url={shareUrl}
+            title={host.displayName}
+            text={HOST_SOCIAL_DESCRIPTION}
+            copy={{
+              button: "Share",
+              copyLink: "Copy Link",
+              copied: "Copied",
+              copyFailed: "Couldn’t copy",
+            }}
+          />
+        </>
+      )}
+    >
+      {host
+        ? (
+          <HostDetails
+            host={host}
+            claim={claim}
+            pds={pdsDescription}
+            signup={signup}
+            creating={creating}
+            copy={directoryCopy}
+            claimed={claimed}
+            managed={managed}
+            account={account}
+            verifiedOwnerDid={verifiedOwnerDid}
+          />
+        )
+        : (
+          <div class="screen-body">
+            <div class="screen-hero">
+              <h1>This host isn’t listed.</h1>
+              <p>
+                Check the address, or look through the ones that are.
+              </p>
+            </div>
+            <a class="gel gel-block" href="/hosts">Show All Hosts</a>
+            <h2 class="list-title">Do You Run It?</h2>
+            <div class="list">
+              <a class="cell cell-go" href={claimSearchHref(asked)}>
+                <span class="cell-main">Claim Your Host</span>
+              </a>
+            </div>
+          </div>
+        )}
+    </SkyScreen>
   );
 }
 

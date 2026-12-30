@@ -1,5 +1,5 @@
 import { assertEquals, assertRejects } from "jsr:@std/assert@1";
-import { shortMemory } from "./login-lookup.ts";
+import { shortMemory } from "./short-memory.ts";
 
 Deno.test("a login shares a lookup that's already under way", async () => {
   let asked = 0;

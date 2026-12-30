@@ -6,7 +6,10 @@ import {
   type DbValue,
   neonDatabaseUrl,
 } from "../lib/neon.ts";
-import { createPostgresExecuteClient } from "../lib/postgres.ts";
+import {
+  createPostgresExecuteClient,
+  NO_TIME_LIMITS,
+} from "../lib/postgres.ts";
 import {
   NEON_APP_TABLES,
   NEON_TABLES_WITH_FOREIGN_KEYS,
@@ -306,7 +309,7 @@ if (options.reset && options.dryRun) {
 }
 
 const sourceDb = createNeonExecuteClient();
-const destinationDb = createPostgresExecuteClient();
+const destinationDb = createPostgresExecuteClient(undefined, NO_TIME_LIMITS);
 const selectedTables = (options.tables.length ? options.tables : [
   ...NEON_APP_TABLES,
 ]).filter((table) => !options.skipTables.has(table));

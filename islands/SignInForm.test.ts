@@ -6,6 +6,7 @@ import {
 import { h } from "preact";
 import { renderToString } from "preact-render-to-string";
 import type { CreateAccountHostOption } from "../lib/create-account-hosts.ts";
+import { hostSummary } from "../lib/host-friendly.ts";
 import SignInForm, {
   createAccountHostHref,
   existingAccountHref,
@@ -259,7 +260,7 @@ Deno.test("prefilled inline account entry is the only preferred dialog focus", (
   }
 });
 
-Deno.test("a compact signup row has a separate preview with a full-page fallback", () => {
+Deno.test("a signup row says who a host is for and has a separate preview", () => {
   const host = {
     ...directHost,
     description: "Who this host is for.",
@@ -284,9 +285,13 @@ Deno.test("a compact signup row has a separate preview with a full-page fallback
     signupLink,
     'aria-label="Sign up with Example Host, Open"',
   );
+  assertStringIncludes(signupLink, 'aria-describedby="about-host.example"');
+  assertStringIncludes(
+    signupLink,
+    'id="about-host.example">Who this host is for.<',
+  );
   // Few hosts share where they are, so that waits in the preview.
   assertEquals(signupLink.includes("Europe"), false);
-  assertEquals(signupLink.includes(host.description), false);
   assertStringIncludes(signupLink, 'class="signin-host-arrow"');
   assertStringIncludes(signupLink, 'data-signup="open">Open<');
   assertStringIncludes(
@@ -314,6 +319,18 @@ Deno.test("a compact signup row has a separate preview with a full-page fallback
   const waiting = info(render({ returnTo: "/login/select?state=opaque" }));
   assertStringIncludes(waiting, 'href="/hosts/host.example"');
   assertStringIncludes(waiting, 'target="_blank"');
+});
+
+Deno.test("a signup row stays quiet about a host that hasn't described itself", () => {
+  const html = renderToString(h(SignInForm, {
+    mode: "create",
+    createAccountHosts: [
+      { ...directHost, description: hostSummary({ description: "" }) },
+    ],
+  }));
+  assertStringIncludes(html, 'aria-label="Sign up with Example Host, Open"');
+  assertEquals(html.includes("signin-host-about"), false);
+  assertEquals(html.includes("aria-describedby"), false);
 });
 
 Deno.test("only direct signup counts, including with a mixed or older appview", () => {

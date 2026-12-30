@@ -59,22 +59,8 @@
   line-height: 1.5;
   text-wrap: pretty;
 }
-.docs-hero > .docs-status {
-  color: #8a5207;
-  font-size: 0.95rem;
-  font-weight: 660;
-}
-.docs-summary {
-  margin-top: 1.4rem;
-  padding: 0;
-  list-style: none;
-}
-.docs-summary .cell-main {
-  font-weight: 480;
-  line-height: 1.45;
-}
 /* The blue tick from a list of choices. */
-.docs-summary .cell::before, .docs-checklist li::before {
+.docs-checklist li::before {
   content: "";
   flex: none;
   align-self: flex-start;
@@ -91,6 +77,36 @@
   gap: 0.6rem;
   margin-top: 1.2rem;
 }
+/* The same page, for a coding agent. */
+.docs-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.3rem;
+  margin-top: 0.6rem;
+}
+.docs-tools :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #0a4fae;
+  font: inherit;
+  font-size: 0.97rem;
+  font-weight: 620;
+  cursor: pointer;
+}
+.docs-tools :is(a, button):hover, .docs-main :is(p, li, td) a:not(.cell) {
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+.docs-main :is(p, li, td) a:not(.cell) {
+  color: #0a4fae;
+}
+.docs-main :is(p, li, td) a:not(.cell):hover {
+  text-decoration-thickness: 2px;
+}
 
 .docs-content-grid {
   display: grid;
@@ -98,20 +114,16 @@
   align-items: start;
   gap: clamp(1.5rem, 3vw, 2.5rem);
 }
-.docs-section, .docs-next-steps {
+.docs-section {
   max-width: 48rem;
   padding-top: 2.7rem;
   scroll-margin-top: calc(var(--nav-bar-height) - 1rem);
 }
-.docs-section h2, .docs-next-steps h2 {
+.docs-section h2 {
   margin-bottom: 0.6rem;
   font-size: 1.5rem;
   letter-spacing: -0.035em;
   text-wrap: balance;
-}
-.docs-section h3 {
-  margin: 0 0.3rem -0.4rem;
-  font-size: 1.05rem;
 }
 .docs-section-intro, .docs-paragraph, .docs-list, .docs-checklist {
   color: #2f3f59;
@@ -212,6 +224,10 @@
   font-size: 0.86rem;
   line-height: 1.6;
   tab-size: 2;
+}
+.docs-code--wrap pre {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 .docs-code pre:focus-visible, .docs-table-wrap:focus-visible {
   outline: 3px solid #2d7be8;
@@ -409,7 +425,7 @@
 }
 
 @media (min-width: 1121px) {
-  .docs-hero, .docs-next-steps, .docs-next-prev {
+  .docs-hero, .docs-next-prev {
     max-width: min(48rem, 100% - 9rem - clamp(1.5rem, 3vw, 2.5rem));
   }
 }

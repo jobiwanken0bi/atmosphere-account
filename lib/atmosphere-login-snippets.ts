@@ -14,28 +14,34 @@ export function loginButtonSnippet(
 ${loginScriptSnippet(atmosphereOrigin)}`;
 }
 
-export function loginScriptSnippet(atmosphereOrigin = LOGIN_ORIGIN): string {
-  return `<script src="${
-    htmlAttr(normalizeOrigin(atmosphereOrigin))
-  }/atmosphere-login.js" defer></script>`;
-}
-
-/** One exact version, which the browser refuses if a single byte is different. */
-export function pinnedLoginScriptSnippet(): string {
-  return `<script
-  src="${LOGIN_ORIGIN}${loginSdkPath("atmosphere-login.js")}"
-  integrity="${LOGIN_SDK_RELEASE.integrity["atmosphere-login.js"]}"
-  crossorigin="anonymous"
-  defer
-></script>`;
+/** One exact version, which the browser refuses if a single byte is different.
+ * It loads by itself, so if we're slow the rest of the page doesn't wait. */
+function loginScriptSnippet(atmosphereOrigin = LOGIN_ORIGIN): string {
+  const origin = normalizeOrigin(atmosphereOrigin);
+  const attributes = [
+    `src="${htmlAttr(origin)}${loginSdkPath("atmosphere-login.js")}"`,
+    `integrity="${LOGIN_SDK_RELEASE.integrity["atmosphere-login.js"]}"`,
+    'crossorigin="anonymous"',
+    "async",
+  ];
+  if (origin !== LOGIN_ORIGIN) {
+    attributes.push(`data-atmosphere-origin="${htmlAttr(origin)}"`);
+  }
+  return `<script\n  ${attributes.join("\n  ")}\n></script>`;
 }
 
 /** For an app without a server. The script keeps the state in the browser. */
 export function browserOnlyButtonSnippet(
-  options: { clientId: string; returnUri: string; atmosphereOrigin?: string },
+  options: {
+    clientId: string;
+    returnUri: string;
+    atmosphereOrigin?: string;
+    /** For making a new account, in an app that starts signups itself. */
+    create?: boolean;
+  },
 ): string {
   return `<button
-  data-atmosphere-login
+  data-atmosphere-login${options.create ? '="create"\n  data-signup' : ""}
   data-client-id="${htmlAttr(options.clientId)}"
   data-return-uri="${htmlAttr(options.returnUri)}"
 ></button>
@@ -79,10 +85,11 @@ function startLogin() {
 // GET ${callbackPath}
 async function finishLogin(request) {
   const result = await atmosphere.finish(request);
-  if (!result.ok) return backToLogin(result.error);
+  // Set result.cookie either way. It keeps Back working for another hour.
+  if (!result.ok) return backToLogin(result.cookie);
 
   // They chose this account. Your own OAuth proves that it's theirs.
-  return startOAuth(result.account.did);
+  return startOAuth(result.account.did, result.cookie);
 }`;
 }
 

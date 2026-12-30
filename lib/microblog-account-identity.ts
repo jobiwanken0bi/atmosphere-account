@@ -24,7 +24,7 @@ export function microblogAccountIdentity(
   return {
     displayName: profile?.displayName?.trim() || null,
     bio: profile?.description == null ? null : profile.description.trim(),
-    avatarCid: profile?.avatar?.ref.$link ?? null,
+    avatarCid: profile?.avatar?.ref?.$link ?? null,
     avatarMime: profile?.avatar?.mimeType ?? null,
   };
 }

@@ -1,11 +1,17 @@
 import { createClient } from "@libsql/client";
 import { runDatabaseMaintenanceForClient } from "./db-maintenance.ts";
-import type { DbClient } from "./db.ts";
+import { type DbClient, migrate, withDb } from "./db.ts";
 import {
+  buildSessionCookie,
+  createSession,
+  destroyEverySession,
+  destroySession,
   endSession,
+  peekSessionUser,
   shouldBypassSessionForPublicMedia,
   shouldHydrateAccountDetails,
 } from "./session.ts";
+import { withEnv } from "./test-env.ts";
 
 function assertEquals(actual: unknown, expected: unknown): void {
   if (actual !== expected) {
@@ -86,11 +92,11 @@ async function loginDatabase() {
     const sql of [
       "CREATE TABLE app_session (id TEXT PRIMARY KEY, did TEXT, handle TEXT, created_at INTEGER, expires_at INTEGER)",
       "CREATE TABLE oauth_session (did TEXT PRIMARY KEY, value TEXT, expires_at INTEGER)",
-      "CREATE TABLE oauth_state (expires_at INTEGER)",
-      "CREATE TABLE login_selection_replay (expires_at INTEGER)",
-      "CREATE TABLE login_picker_intent (expires_at INTEGER)",
-      "CREATE TABLE rate_limit_bucket (reset_at INTEGER)",
-      "CREATE TABLE worker_lease (expires_at INTEGER)",
+      "CREATE TABLE oauth_state (key TEXT, expires_at INTEGER)",
+      "CREATE TABLE login_selection_replay (jti TEXT, expires_at INTEGER)",
+      "CREATE TABLE login_picker_intent (code_hash TEXT, expires_at INTEGER)",
+      "CREATE TABLE rate_limit_bucket (bucket_key TEXT, reset_at INTEGER)",
+      "CREATE TABLE worker_lease (name TEXT, expires_at INTEGER)",
     ]
   ) await db.execute(sql);
   const login = (id: string, did: string, expires: number) =>
@@ -161,4 +167,72 @@ Deno.test("an old login doesn't keep a permission alive", async () => {
   } finally {
     db.close();
   }
+});
+
+Deno.test("someone who lost a device can log out everywhere", async () => {
+  await withEnv({
+    ATMOSPHERE_DB_BACKEND: "turso",
+    TURSO_DATABASE_URL: "file::memory:",
+    SESSION_SECRET: "secret",
+  }, async () => {
+    await migrate();
+    const visit = async (did: string) =>
+      new Request("https://site.example", {
+        headers: {
+          cookie: buildSessionCookie(await createSession({ did, handle: did }))
+            .split(";")[0],
+        },
+      });
+    const lost = await visit("did:plc:lost");
+    const mine = await visit("did:plc:lost");
+    const other = await visit("did:plc:other");
+    await withDb((c) =>
+      c.execute(
+        "INSERT INTO oauth_session (did, value, expires_at) VALUES ('did:plc:lost', '{}', 9999999999999)",
+      )
+    );
+
+    const age = Date.now() - (await peekSessionUser(mine))!.loggedInAt!;
+    assertEquals(age >= 0 && age < 60_000, true);
+    // From a tab that's about another account, or about no login at all.
+    const nobody = new Request("https://site.example");
+    for (
+      const [tab, did] of [[other, "did:plc:lost"], [
+        nobody,
+        "did:plc:lost",
+      ]] as const
+    ) {
+      assertEquals(await destroyEverySession(tab, did), false);
+    }
+    assertEquals((await peekSessionUser(lost))?.did, "did:plc:lost");
+    assertEquals(await destroyEverySession(mine, "did:plc:lost"), true);
+    assertEquals(await peekSessionUser(mine), null);
+    assertEquals(await peekSessionUser(lost), null);
+    assertEquals((await peekSessionUser(other))?.did, "did:plc:other");
+    const { rows } = await withDb((c) =>
+      c.execute("SELECT did FROM oauth_session WHERE did = 'did:plc:lost'")
+    );
+    assertEquals(rows.length, 0);
+  });
+});
+
+Deno.test("changing our secret logs nobody out", async () => {
+  await withEnv({
+    ATMOSPHERE_DB_BACKEND: "turso",
+    TURSO_DATABASE_URL: "file::memory:",
+    SESSION_SECRET: "old",
+  }, async () => {
+    const alice = { did: "did:plc:alice", handle: "alice.example" };
+    const cookie = buildSessionCookie(await createSession(alice));
+    const request = new Request("https://site.example", {
+      headers: { cookie: cookie.split(";")[0] },
+    });
+    Deno.env.set("SESSION_SECRET", "new");
+    assertEquals(await peekSessionUser(request), null);
+    await withEnv({ SESSION_SECRET_PREVIOUS: "old" }, async () => {
+      assertEquals((await peekSessionUser(request))?.did, alice.did);
+      await destroySession(request);
+      assertEquals(await peekSessionUser(request), null);
+    });
+  });
 });

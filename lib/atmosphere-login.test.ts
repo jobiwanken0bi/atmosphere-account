@@ -1,6 +1,7 @@
 import {
   ATMOSPHERE_LOGIN_MANIFEST_VERSION,
   buildLoginAppIdentityChecks,
+  clientIdWebsiteNamesOwner,
   evaluateLoginAppDomainManifest,
   isUnregisteredDevLoginReturnAllowed,
   type LoginApp,
@@ -10,6 +11,7 @@ import {
   loginAppStatusAfterProfileIdentityChange,
   loginEnvironmentMatchesRegistrationForTest,
   LoginRequestError,
+  loginRequestToPath,
   normalizeLoginEnvironmentUrlForTest,
   readLoginRequest,
   resolveLoginAppForRequest,
@@ -432,6 +434,34 @@ Deno.test("verifyLoginAppDomainManifest does not follow app-controlled redirects
   assertEquals(check.status, "fail");
 });
 
+Deno.test("a manifest is never fetched from a private address, and is asked for once a minute", async () => {
+  const { resolveDns } = Deno;
+  const { fetch } = globalThis;
+  let lookups = 0;
+  Deno.resolveDns = ((_name: string, type: string) => {
+    if (type === "A") lookups++;
+    return Promise.resolve(type === "A" ? ["127.0.0.1"] : []);
+  }) as typeof Deno.resolveDns;
+  globalThis.fetch = () => {
+    throw new Error("only the pinned fetch may ask");
+  };
+  try {
+    const environment = app({ appUri: "https://manifest.example.com" });
+    for (let i = 0; i < 10; i++) {
+      const check = await verifyLoginAppDomainManifest(environment);
+      assertEquals(check.status, "fail");
+    }
+    assertEquals(lookups, 1);
+    // Proof of who owns an app is always read again.
+    const id = "https://manifest.example.com/client.json";
+    assertEquals(await clientIdWebsiteNamesOwner(id, "did:plc:owner"), false);
+    assertEquals(lookups, 2);
+  } finally {
+    Deno.resolveDns = resolveDns;
+    globalThis.fetch = fetch;
+  }
+});
+
 Deno.test("buildLoginAppIdentityChecks fails private HTTPS production URLs", () => {
   const checks = buildLoginAppIdentityChecks(app({
     appUri: "https://192.168.1.20",
@@ -505,6 +535,29 @@ Deno.test("readLoginRequest rejects ambiguous security parameters", () => {
       if (!(err instanceof LoginRequestError)) throw err;
     }
   }
+});
+
+Deno.test("an app that starts signups itself is remembered as one", () => {
+  const url = new URL("https://login.atmosphereaccount.com/login/select");
+  url.searchParams.set("client_id", "https://app.example.com/client.json");
+  url.searchParams.set("return_uri", "https://app.example.com/callback");
+  url.searchParams.set("state", "a");
+  const kept = () => {
+    try {
+      const path = loginRequestToPath(readLoginRequest(url));
+      return new URL(path, url).searchParams.get("signup");
+    } catch (err) {
+      if (!(err instanceof LoginRequestError)) throw err;
+      return err.message;
+    }
+  };
+  assertEquals(kept(), null);
+  url.searchParams.set("signup", "host");
+  assertEquals(kept(), "host");
+  url.searchParams.append("signup", "host");
+  assertEquals(kept(), "duplicate signup");
+  url.searchParams.set("signup", "anything");
+  assertEquals(kept(), "signup can only be host");
 });
 
 Deno.test("readLoginRequest rejects oversized return URIs", () => {

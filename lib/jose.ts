@@ -113,7 +113,10 @@ const signingKeys = new Map<string, Promise<CryptoKey>>();
 
 /** A signing key from its environment variable, imported once. */
 export function loadSigningKey(
-  varName: "OAUTH_PRIVATE_JWK" | "LOGIN_SELECTION_PRIVATE_JWK",
+  varName:
+    | "OAUTH_PRIVATE_JWK"
+    | "OAUTH_PREVIOUS_PRIVATE_JWK"
+    | "LOGIN_SELECTION_PRIVATE_JWK",
   privateJwkJson: string,
 ): Promise<CryptoKey> {
   let key = signingKeys.get(privateJwkJson);
@@ -257,12 +260,12 @@ export async function hmacSign(secret: string, data: string): Promise<string> {
   return b64uEncode(sig);
 }
 
+/** Given several secrets, any one of them will do. */
 export async function hmacVerify(
-  secret: string,
+  secrets: string | string[],
   data: string,
   signature: string,
 ): Promise<boolean> {
-  const key = await hmacKey(secret);
   let sig: Uint8Array;
   try {
     sig = b64uDecode(signature);
@@ -271,10 +274,10 @@ export async function hmacVerify(
   }
   const sigBuf = new ArrayBuffer(sig.byteLength);
   new Uint8Array(sigBuf).set(sig);
-  return await crypto.subtle.verify(
-    "HMAC",
-    key,
-    sigBuf,
-    new TextEncoder().encode(data),
-  );
+  const signed = new TextEncoder().encode(data);
+  for (const secret of [secrets].flat()) {
+    const key = await hmacKey(secret);
+    if (await crypto.subtle.verify("HMAC", key, sigBuf, signed)) return true;
+  }
+  return false;
 }

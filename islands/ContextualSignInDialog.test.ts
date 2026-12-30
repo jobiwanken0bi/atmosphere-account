@@ -111,7 +111,10 @@ Deno.test("the dialog's close button is easy to hit and its suggestions aren't c
   const extra = Number(reach.match(/inset: -([\d.]+)rem/)?.[1]);
   assertEquals((height + 2 * extra) * 16 >= 44, true);
   const backdrop = screens.match(/\n\.modal-backdrop \{([^}]+)\}/)?.[1] ?? "";
-  const card = screens.match(/\n\.signin-modal-card \{([^}]+)\}/)?.[1] ?? "";
+  // The same window on its own page needs this too.
+  const card = screens.match(
+    /\n:is\(\.signin-modal-card, \[data-initial-mode="signin"\]\) \{([^}]+)\}/,
+  )?.[1] ?? "";
   assertStringIncludes(backdrop, "overflow-y: auto");
   assertStringIncludes(card, "overflow: visible");
 });

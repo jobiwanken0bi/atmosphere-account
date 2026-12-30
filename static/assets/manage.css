@@ -15,17 +15,19 @@
   text-decoration: underline;
   text-underline-offset: 0.15em;
 }
-/* Which host this is. */
-.manage-host > .cell {
-  gap: 1rem;
-  padding-block: 0.85rem;
+/* A copy to look at: the controls stay readable, but plainly out of use. */
+.manage-copy {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
-.manage-host h1 {
-  font-size: 1.35rem;
-  letter-spacing: -0.03em;
+.manage-copy :is(input, textarea, label, .switch) {
+  cursor: not-allowed;
 }
-.manage-host a small + small {
-  color: var(--value);
+.manage-copy .gel {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 /* What's under an answer lines up with the answer. */

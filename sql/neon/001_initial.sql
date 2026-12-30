@@ -841,6 +841,7 @@ CREATE TABLE IF NOT EXISTS worker_lease (
 CREATE INDEX IF NOT EXISTS oauth_state_expires ON oauth_state(expires_at);
 CREATE INDEX IF NOT EXISTS oauth_session_expires ON oauth_session(expires_at);
 CREATE INDEX IF NOT EXISTS app_session_expires ON app_session(expires_at);
+CREATE INDEX IF NOT EXISTS app_session_did ON app_session(did);
 CREATE INDEX IF NOT EXISTS worker_lease_expires ON worker_lease(expires_at);
 
 COMMIT;

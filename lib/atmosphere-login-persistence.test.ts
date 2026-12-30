@@ -816,6 +816,45 @@ Deno.test("an app can be blocked at any time, and stays blocked until it's let b
   }
 });
 
+Deno.test("a bad actor's apps can all be blocked at once", async () => {
+  const db = createClient({ url: "file::memory:" });
+  try {
+    await createLoginAppTable(db);
+    const client = db as unknown as DbClient;
+    const add = (name: string, owner = "did:plc:owner") =>
+      upsertLoginAppWithClient(client, {
+        ...ownerInput,
+        clientId: `https://${name}.example/client.json`,
+        contactDid: owner,
+        appDid: owner,
+        appProfileUri: `at://${owner}/app.profile/example`,
+      }, 1);
+    await add("one");
+    await add("two");
+    await add("bystander", "did:plc:other");
+    const block = (allApps: boolean, at: number) =>
+      applyLoginAppTrustReviewDecisionWithClient(client, {
+        clientId: "https://one.example/client.json",
+        adminDid: "did:plc:admin",
+        action: "block",
+        allApps,
+      }, at);
+    const blocked = async () =>
+      (await db.execute(
+        "SELECT client_id FROM login_app WHERE status = 'blocked' ORDER BY client_id",
+      )).rows.map((row) => new URL(String(row.client_id)).hostname);
+
+    assertEquals(await block(false, 2), true);
+    assertEquals(await blocked(), ["one.example"]);
+    // Also when the reported one was stopped earlier.
+    assertEquals(await block(true, 3), true);
+    assertEquals(await blocked(), ["one.example", "two.example"]);
+    assertEquals(await block(true, 4), false);
+  } finally {
+    db.close();
+  }
+});
+
 Deno.test("an admin can find any app by name, address or owner", async () => {
   const db = createClient({ url: "file::memory:" });
   try {

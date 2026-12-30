@@ -1,5 +1,6 @@
 import { assertEquals } from "jsr:@std/assert@1";
 import {
+  handler,
   parsePreviewActorForTest,
   resolvedPreviewMatch,
   searchPreviewActorsForTest,
@@ -86,4 +87,63 @@ Deno.test("only resolved, recognized endpoints can supply sign-in branding", () 
     })?.accountHost,
     undefined,
   );
+});
+
+const look = (query: string) => {
+  const url = new URL("https://atmosphereaccount.com/api/identity/preview");
+  url.searchParams.set("handle", query);
+  return (handler as unknown as {
+    GET(ctx: { req: Request; url: URL }): Promise<Response>;
+  }).GET({ url, req: new Request(url) }).then((response) => response.json());
+};
+
+Deno.test("people typing the same thing share one search, and a busy search is left alone", async () => {
+  const originalFetch = globalThis.fetch;
+  let searches = 0;
+  let busy = false;
+  globalThis.fetch = ((input: string | URL | Request) => {
+    const url = String(input);
+    if (url.includes("app.bsky.actor.searchActors")) {
+      searches++;
+      return Promise.resolve(
+        busy ? new Response(null, { status: 429 }) : Response.json({
+          actors: [{ did: "did:plc:maya", handle: "maya.example" }],
+        }),
+      );
+    }
+    if (url.startsWith("https://cloudflare-dns.com/")) {
+      return Promise.resolve(Response.json({
+        Answer: [{ data: '"did=did:plc:exact"' }],
+      }));
+    }
+    if (url === "https://plc.directory/did:plc:exact") {
+      return Promise.resolve(Response.json({
+        id: "did:plc:exact",
+        alsoKnownAs: ["at://exact.example"],
+        service: [{
+          id: "#atproto_pds",
+          type: "AtprotoPersonalDataServer",
+          serviceEndpoint: "https://pds.example",
+        }],
+      }));
+    }
+    return Promise.resolve(Response.json({}, { status: 400 }));
+  }) as typeof fetch;
+  try {
+    const all = await Promise.all(
+      Array.from({ length: 100 }, (_, i) => look(i % 2 ? "may" : "MAY")),
+    );
+    assertEquals(searches, 1);
+    assertEquals(all[99].matches[0].handle, "maya.example");
+
+    busy = true;
+    assertEquals((await look("nobody")).found, false);
+    const exact = await look("exact.example");
+    assertEquals(exact.matches[0].did, "did:plc:exact");
+    assertEquals(searches, 2);
+    // What's already known still answers.
+    assertEquals((await look("may")).found, true);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });

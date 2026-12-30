@@ -1,7 +1,7 @@
 /**
  * What we know about each account host, gathered from the hosts' own pages,
  * terms and public server details, and matched to apps listed in ATStore.
- * Checked 17 December 2026. Edit it by hand from here on.
+ * Checked 22 December 2026. Edit it by hand from here on.
  *
  * It fills in hosts that nobody has claimed. Once an operator claims a host,
  * what they write replaces all of it except `kind` and `apps`.
@@ -25,7 +25,12 @@ export interface HostCatalogEntry {
   /** Who its sign-up page really lets in, where its server says otherwise. */
   signupStatus?: "open" | "invite_required";
   supportUrl?: string;
+  /** Its Bluesky account: one in the host's own name, or its app's. Never one
+   * that asks not to be shown to people who aren't logged in. */
   profileHandle?: string;
+  /** That account's picture, as `did/cid`, for until we've fetched it. On a home
+   * server it's the only one we show, so leave out photos of its owner. */
+  avatar?: string;
   /** Slugs of apps in ATStore that this host was made by, or for. */
   apps?: string[];
   /** Kept out of the directory until an operator claims it. */
@@ -253,6 +258,9 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
     kind: "personal",
     description:
       "A novelty host whose address is a pun on the name of the network it belongs to.",
+    profileHandle: "a.tpro.to",
+    avatar:
+      "did:plc:keevicvqbezqzxbzxht7s5rw/bafkreig6642r4yavpv4gn47uhbvmdjsdmqjpk77zaphdqvw47fu32idgr4",
   },
   "account.cavu.social": {
     kind: "app",
@@ -262,6 +270,9 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
     dataLocation: "United States",
     homepageUrl: "https://cavu.social/",
     signupUrl: "https://account.cavu.social/account/signup",
+    profileHandle: "cavu.page",
+    avatar:
+      "did:plc:citulkqjdzbnf7wd5xb6lled/bafkreif3fvcu6k53baqfiiwdkkvvgrzo4om345e5ttpraomfr3mtskznpm",
     apps: ["cavu-page"],
   },
   "ansel.grainsocial.network": {
@@ -271,11 +282,21 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
       "Holds the grain.social accounts of people who joined through Grain, a photo-sharing app.",
     homepageUrl: "https://grain.social/",
     profileHandle: "grain.social",
+    avatar:
+      "did:plc:e7rftrdyz5e2rw4y6ocszew2/bafkreidk6lhricxaf2fbnjhrr4tryxk4qc6o4fnlzc2lnrminue32hm7am",
     apps: ["grain"],
   },
   "ao.oyster.cafe": {
     kind: "personal",
-    description: "A small personal host.",
+    description:
+      "A small server from a developer who works on Tangled and on software for running account hosts.",
+    profileHandle: "oyster.cafe",
+    avatar:
+      "did:plc:3fwecdnvtcscjnrx2p4n7alz/bafkreignjrzwbffcnupr3aneesxdtevpz7vcit3rwgweyetswkebolcjvq",
+  },
+  "app.aidme.site": {
+    description:
+      "A host giving out aidme.site handles. It hasn’t said who runs it or what it’s for.",
   },
   "app.leafplaza.eu": {
     kind: "app",
@@ -286,6 +307,19 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
     homepageUrl: "https://www.leafplaza.eu/",
     signupUrl: "https://app.leafplaza.eu/account/sign-up",
     profileHandle: "leafplaza.eu",
+    avatar:
+      "did:plc:4fzahupk6xld73q44nddw26p/bafkreifb6gsd5yv2putcud47wbw3ijk7on7w5l2fgcqk2rjp3lvz4fthse",
+  },
+  "arc.shxre.one": {
+    kind: "app",
+    name: "SHXRE",
+    description:
+      "Accounts for SHXRE, a social app with a For You feed and short videos.",
+    homepageUrl: "https://shxre.one/",
+  },
+  "ashy.at": {
+    kind: "personal",
+    description: "A small invite-only server giving out ashy.at handles.",
   },
   "aster.id": {
     kind: "organization",
@@ -301,11 +335,17 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
     kind: "personal",
     description:
       "A personal server next to its owner’s space-themed site of music, art and writing.",
+    profileHandle: "arimelody.space",
+    avatar:
+      "did:plc:yct6cvgfipngizry5umzkxr3/bafkreifsuacnpljyxjq3jslwobnepcfv7p2pdlrqhid62sp2potj4mitgi",
   },
   "at.celestial.moe": {
     kind: "personal",
     description:
       "A personal server tucked behind its owner’s site of posts, projects, music and anime.",
+    profileHandle: "celestial.moe",
+    avatar:
+      "did:plc:z6kjxgokgzbhosk6a6c3qd54/bafkreihz5ronwv5lgv4l3bkuc7u6t4eianuk73q34k5ptcgp7fqyt2wrmi",
   },
   "at.dingdongdata.com": {
     name: "dingdongdata",
@@ -320,10 +360,16 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
     kind: "personal",
     description:
       "A personal server alongside its owner’s site of learning projects in code.",
+    profileHandle: "equinoxx.dev",
+    avatar:
+      "did:plc:6maenrf7o56c4pqzhmztcwnv/bafkreifcpbsty3rtidmj2coafqmorlukv7c7kktdbtcnrq3ctnpe72dgqa",
   },
   "at.flkn.dev": {
     kind: "personal",
     description: "A small personal host.",
+    profileHandle: "flkn.dev",
+    avatar:
+      "did:plc:dafa2bnka2kmogfvnw6mg26e/bafkreigripzx4sxn5nf6j7xxlaoktowdaihvddvpja6jo3ugqggs2l3nxq",
   },
   "at.geniecmd.xyz": {
     kind: "personal",
@@ -352,11 +398,15 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
     kind: "personal",
     description:
       "A personal server beside its owner’s cozy site of music, code and blog posts.",
+    profileHandle: "mae.wtf",
+    avatar:
+      "did:plc:nhj3ztssujixe2rxi2l6ftxr/bafkreifufgspydac7vhlxk6crselnqnah4aolvtm24bgsl6gpm4p4522qu",
   },
   "at.paperclover.net": {
     kind: "personal",
     description:
       "A personal server, run beside its owner’s online museum of music, videos and art.",
+    profileHandle: "paperclover.net",
   },
   "at.rita.moe": {
     kind: "community",
@@ -366,7 +416,6 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
     dataLocation: "Falkenstein, Germany",
     homepageUrl: "https://rita.moe/",
     signupUrl: "https://at.rita.moe/account/sign-up",
-    profileHandle: "rita.moe",
   },
   "at.rysieko.pl": {
     kind: "personal",
@@ -387,12 +436,22 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
     homepageUrl: "https://atmos.cv/",
     signupUrl: "https://atmos.cv/join",
     profileHandle: "atmos.cv",
+    avatar:
+      "did:plc:rxfahqap35ihc3o23wtmtgau/bafkreifs72iwxdka4ys5b4miurbkdkqbvrhv7uiathggvabjv3wpr347ty",
     apps: ["atmos"],
+  },
+  "atp.tochu-cha.net": {
+    kind: "personal",
+    description: "A small personal host.",
+    profileHandle: "atp.tochu-cha.net",
+    avatar:
+      "did:web:atp.tochu-cha.net/bafkreifrrwzhlusmjt2m6oyrwo5aciwk2mxoiwoytdmi5pucsdt2hzjy54",
   },
   "atpds.solar1st.xyz": {
     kind: "personal",
     description:
       "A personal server with a bare-bones home page on the same domain.",
+    profileHandle: "solar1st.xyz",
   },
   "atproto.brid.gy": {
     kind: "app",
@@ -404,10 +463,17 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
     profileHandle: "ap.brid.gy",
     apps: ["bridgy-fed"],
   },
+  "atproto.funnydragons.lol": {
+    kind: "personal",
+    description: "A small invite-only server giving out drac.gay handles.",
+  },
   "atproto.okaits7534.net": {
     kind: "personal",
     description:
       "A personal server beside its owner’s Japanese-language home page and tech blog.",
+    profileHandle: "okaits7534.net",
+    avatar:
+      "did:plc:2qxb4oswy43ltribdv4oyz4e/bafkreiewt337utnnj4na66t5dtub2nsctlck3nkxcecua6y6hmsyhx6uxm",
   },
   "atproto.openclaw-france.fr": {
     kind: "community",
@@ -416,11 +482,17 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
       "Run by a French site with free guides to personal AI agents and an AI-written news feed.",
     homepageUrl: "https://openclaw-france.fr/",
     profileHandle: "communaute-ia.fr",
+    avatar:
+      "did:plc:huj2ftwzvmbleul52lf6wjny/bafkreigvl3nvjhudiqn7zcjei7pxp4d3hcz3d7ra5b4byi3c4xoxqmx4qm",
   },
   "atproto.pnm.tf": {
     kind: "personal",
     description:
       "A personal server beside its owner’s site of posts and collected links.",
+  },
+  "bivri.net": {
+    description:
+      "A small host giving out bivri.net handles. Its first accounts look like tests.",
   },
   "blacksky.community": {
     kind: "community",
@@ -435,7 +507,11 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
   },
   "blanket.exentio.sexy": {
     kind: "personal",
-    description: "A small personal host, kept next to its owner’s own webpage.",
+    description:
+      "A personal server from someone who writes stories, takes photos and tinkers with computers.",
+    profileHandle: "exentio.sexy",
+    avatar:
+      "did:plc:gan3ycbgo4qmh3mevps7ovfc/bafkreifssvtolze6rgrkj646x3iwzpesinnl6nalhh5ympjq5yns3jio2u",
   },
   "bluesky.strawhats.cc": {
     kind: "organization",
@@ -443,12 +519,20 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
     description:
       "Belongs to Strawhat Tech, a small technology project whose website is still being set up.",
   },
+  "bsky.africa": {
+    kind: "general",
+    name: "Blue Nile PDS",
+    description:
+      "An invite-only host giving out bsky.africa handles, and accounts for the blogging site nomadlife.",
+    homepageUrl: "https://bsky.africa/",
+  },
   "bsky.day": {
     kind: "general",
     description:
       "An independent Japanese host offering bsky.day handles, with pages in Japanese and English.",
     homepageUrl: "https://bsky.day/",
     signupUrl: "https://bsky.day/account/sign-up",
+    profileHandle: "admin.bsky.day",
   },
   "bsky.gear-hound.com": {
     kind: "organization",
@@ -457,6 +541,8 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
       "Belongs to GearHound, a site of camping and hiking gear reviews for people with dogs.",
     homepageUrl: "https://gear-hound.com/",
     profileHandle: "gearhound.bsky.gear-hound.com",
+    avatar:
+      "did:plc:agp2kmwpf2crhexcnxwlxthv/bafkreictbsgq6w7jyww6plud7ysj7tbjsr6todt2224q2v6x6idlfrtfsa",
   },
   "bsky.healthtech.wiki": {
     kind: "organization",
@@ -465,6 +551,8 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
       "Belongs to Healthtech Wiki, an open knowledge base about where healthcare meets technology.",
     homepageUrl: "https://healthtech.wiki/",
     profileHandle: "healthtech.wiki",
+    avatar:
+      "did:plc:o72d6snczglr4xy76svg24tx/bafkreicjcq5ay56x2gzfijnoatva447lxr7r23xkpge3ycrodgfq3nq7zy",
   },
   "bsky.network": {
     kind: "general",
@@ -479,7 +567,17 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
   },
   "bsky.pratiksinha.com": {
     kind: "personal",
-    description: "A small personal host.",
+    description:
+      "A personal server from an engineer and editor who works on misinformation in the news.",
+    profileHandle: "pratiksinha.com",
+  },
+  "bsky.tuna2134.dev": {
+    kind: "personal",
+    description:
+      "A personal server from a developer who is learning how internet infrastructure works.",
+    profileHandle: "tuna2134.dev",
+    avatar:
+      "did:plc:uvo5nyewgbacopeh4ykbdqsx/bafkreidg2sgtujmrwjvod474mpu5tecbbewyqe7jds7g2p24a57t7o46qu",
   },
   "bytescape.social": {
     kind: "app",
@@ -526,7 +624,10 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
   },
   "csw.im": {
     kind: "personal",
-    description: "A small personal host.",
+    description: "A personal server from a Python developer.",
+    profileHandle: "csw.im",
+    avatar:
+      "did:plc:xvdgjmut744s44wzuxi4mpdc/bafkreibcji5wtqi5gkp2ce6pvmbvgmtfkf26cllvsjx3mmgr7xxoosvdoe",
   },
   "disbursement.center": {
     kind: "community",
@@ -544,6 +645,8 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
     homepageUrl: "https://dummy.cafe/pds/",
     signupUrl: "https://dummy.to/account/sign-up",
     profileHandle: "dummy.cafe",
+    avatar:
+      "did:plc:mari7tdfishj52vvapabuj5o/bafkreig4pva6vdgcofsduwv3rjj3cvl5pbha743yy3i7dqzqnbqr7dyghq",
   },
   "earth.snowpulse.net": {
     kind: "general",
@@ -552,6 +655,13 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
       "A second server for SnowPulse, a planned free hosting service, with its own merciasky.net handles.",
     homepageUrl: "https://snowpulse.net/",
     profileHandle: "snowpulse.net",
+  },
+  "ekamdor.social": {
+    kind: "app",
+    name: "EkamDor",
+    description:
+      "Accounts for EkamDor, a planned social network built around privacy and choosing what’s in your feed.",
+    homepageUrl: "https://www.ekamdor.com/",
   },
   "etna.pyroclastic.cloud": {
     kind: "general",
@@ -581,6 +691,8 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
       "A server for SnowPulse, a planned free hosting service for Bluesky users.",
     homepageUrl: "https://snowpulse.net/",
     profileHandle: "snowpulse.net",
+    avatar:
+      "did:plc:agunb4vr2odv44pivoit5exd/bafkreia72a6xfdr2o7tfjpen7rftepmh46wj2hcpkxiyztajhjvwzptnmy",
   },
   "fazen.social": {
     kind: "app",
@@ -591,6 +703,8 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
   },
   "fmpds.cacheblasters.com": {
     name: "CacheBlasters",
+    description:
+      "A small host that shares its domain with a few other services.",
   },
   "gh1.host.atmo.garden": {
     kind: "app",
@@ -610,6 +724,8 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
     signupUrl: "https://gifthood.community/join",
     supportUrl: "https://gifthood.community/faq",
     profileHandle: "gifthood.community",
+    avatar:
+      "did:plc:7prvtl4j6wsfmkrfrnwknuxj/bafkreib5evb5h3omg6dcp5jpyrbxzidr46xwmkhrv4bzofmntzilv56smm",
   },
   "gist.afrilingua.ai": {
     kind: "app",
@@ -635,6 +751,8 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
     homepageUrl: "https://grapevyne.space/",
     signupUrl: "https://grapevyne.social/account/sign-up",
     profileHandle: "grapevyne.space",
+    avatar:
+      "did:plc:25q3gss3nwssw4uhyb2udtzj/bafkreif76cwvphfpkiub3frwgtypc7st7azrf3ag2hveo4v5ce74b55psy",
   },
   "greenhouse.lgbt": {
     kind: "organization",
@@ -675,6 +793,8 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
       "Holds the shared accounts behind groups on Grain, a photo app for camera clubs, crews and classes.",
     homepageUrl: "https://grain.social/",
     profileHandle: "grain.social",
+    avatar:
+      "did:plc:e7rftrdyz5e2rw4y6ocszew2/bafkreidk6lhricxaf2fbnjhrr4tryxk4qc6o4fnlzc2lnrminue32hm7am",
     apps: ["grain"],
   },
   "groups.kinspaces.social": {
@@ -701,6 +821,8 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
     homepageUrl: "https://harshnoise.social/",
     signupUrl: "https://harshnoise.social/login#signup",
     profileHandle: "harshnoise.social",
+    avatar:
+      "did:plc:kcvtej2deznsbxm5tn4m2jmg/bafkreih7l534ylirsmqqo2fqrusv3t6zsl2pusvnv2atogwv4sdkixgz4y",
   },
   "host.knight.cool": {
     kind: "app",
@@ -709,6 +831,8 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
       "Accounts for Squire, an assistant that sorts your tasks and lays out your day in order.",
     signupUrl: "https://host.knight.cool/account/sign-up",
     profileHandle: "squire.quest",
+    avatar:
+      "did:plc:hwrvjq2sdnwezsciqr4vtngf/bafkreifuj6s5iwknluq2usynlw4p2ydyqtacgnm5vorbtuza6gaexi3n2a",
     apps: ["squire--85617a69"],
   },
   "householder.dev": {
@@ -730,6 +854,10 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
       "Runs beside a small page of home-made games and works in progress you can download.",
     homepageUrl: "https://impossibleto.win/",
   },
+  "jockstrap.cloud": {
+    description:
+      "A small invite-only server giving out jockstrap.cloud handles.",
+  },
   "kissingbuddies.kralsei.stream": {
     kind: "personal",
     name: "Kissing Buddies",
@@ -737,6 +865,11 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
       "A Deltarune-themed fan server from the maker of the tenna.party social app.",
     homepageUrl: "https://tenna.party/",
     apps: ["tenna-party"],
+  },
+  "magallan.online": {
+    kind: "personal",
+    description:
+      "Shares its address with Magallan, a small Minecraft server with its own map and player stats.",
   },
   "margin.cafe": {
     kind: "app",
@@ -755,7 +888,13 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
       "A home for doctors, nurses, pharmacists and other healthcare workers, with handles for each.",
     homepageUrl: "https://connect.medsky.network/",
     profileHandle: "medsky.network",
+    avatar:
+      "did:plc:hd564mpf6bekrwzyhvujs54b/bafkreihww5wxopeqt22eykarbfisckey4kpv4e3hhe4gmaaayxmqyiwo3i",
     apps: ["medsky"],
+  },
+  "motherofgoddesses.win": {
+    description:
+      "A host giving out motherofgoddesses.win handles. It hasn’t said who runs it or what it’s for.",
   },
   "mycelial.network": {
     kind: "community",
@@ -792,6 +931,8 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
     homepageUrl: "https://nstar.social/",
     supportUrl: "https://nstar.social/faq/",
     profileHandle: "nstar.social",
+    avatar:
+      "did:web:nstar.social/bafkreiati2hfftm3gpfabcm5bz4jaw4pyrkwfqbqrg2jdx2jzjbzp43jb4",
   },
   "orangepi-zero-3w.rocksky.social": {
     kind: "app",
@@ -799,6 +940,9 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
     description:
       "An extra account server for the music-tracking app Rocksky, named after a tiny hobby computer.",
     homepageUrl: "https://rocksky.app/",
+    profileHandle: "rocksky.app",
+    avatar:
+      "did:plc:vegqomyce4ssoqs7zwqvgqty/bafkreibbpf6grs3vzmbtj25wsd2etsm52fttvr4jez67eick223hck7daa",
     apps: ["rocksky"],
   },
   "pckt.cafe": {
@@ -822,6 +966,15 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
     signupUrl: "https://pdn1.host.newnal.id/account/sign-up",
     supportUrl: "https://newnal.id/support.html",
   },
+  "pds-one.modelo.social": {
+    kind: "test",
+    description:
+      "Appears to be a test server, with accounts made for trying out new software.",
+  },
+  "pds.1095.me": {
+    description:
+      "A host giving out rebfy.com and vivatrinkets.com handles, on the same domain as an online shop.",
+  },
   "pds.2000.nyc": {
     kind: "personal",
     description:
@@ -837,12 +990,20 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
     description:
       "A personal server next to its owner’s blog about curious computer things.",
   },
+  "pds.achus.in": {
+    description:
+      "A host giving out achus.in handles. It hasn’t said who runs it or what it’s for.",
+  },
   "pds.agave.technology": {
     kind: "app",
     name: "Agave",
     description:
       "Accounts for Agave, a service for turning the computers you already have into the system you need.",
     homepageUrl: "https://agave.technology/invite/",
+  },
+  "pds.aiepco.com": {
+    description:
+      "A host giving out pds.aiepco.com handles. It hasn’t said who runs it or what it’s for.",
   },
   "pds.akky.gay": {
     kind: "personal",
@@ -863,6 +1024,8 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
     signupUrl: "https://anthers.org/signup",
     supportUrl: "https://anthers.org/faq",
     profileHandle: "anthers.org",
+    avatar:
+      "did:plc:75xx6l27mt7a3uxoga5ka4qt/bafkreihvpnyvrutjpoq6pxrvv5gtf7lyisj2okgjbsox3jsm6mcdtqhy6m",
   },
   "pds.aosa.ca": {
     kind: "app",
@@ -872,6 +1035,8 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
     homepageUrl: "https://aosa.ca/",
     supportUrl: "https://aosa.ca/help/",
     profileHandle: "aosa.ca",
+    avatar:
+      "did:plc:3dkejdu7kjoyh5mxdffpil7z/bafkreibasco55bdmi2m7fslb2qgw6tdhhhx27fjr6ckzq6uemwenoxc33a",
   },
   "pds.aquaapp.online": {
     kind: "app",
@@ -880,6 +1045,8 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
       "Accounts for AQUA, a media project that wants social posts, discovery and creative tools in one place.",
     homepageUrl: "https://aquaapp.online/",
     profileHandle: "aqua.aquaapp.online",
+    avatar:
+      "did:plc:fjpikxeedxrpn5r74zxbyzeu/bafkreihh4wmz2wrxhqwrslrl4jopn6crj7h5nunlm4kacftx7ban4szjgu",
   },
   "pds.atchan.net": {
     kind: "app",
@@ -893,9 +1060,36 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
     profileHandle: "atchan.net",
     apps: ["atchan-net"],
   },
+  "pds.atproto.fox1e.dev": {
+    kind: "personal",
+    description:
+      "A personal server beside a developer’s site about computer security and other projects.",
+    profileHandle: "fox1e.dev",
+  },
+  "pds.atproto.fr": {
+    kind: "community",
+    name: "ATProto FR",
+    description:
+      "From a French site of news, articles and events about the open network behind Bluesky.",
+    homepageUrl: "https://atproto.fr/",
+    profileHandle: "atproto.fr",
+    avatar:
+      "did:web:did.atproto.fr/bafkreifvha6jywgxcds2jkfpdzvn5dilstu6uvakxzgcpwgpmlijethugm",
+  },
+  "pds.awildfaerie.com": {
+    kind: "personal",
+    description:
+      "A small server looked after by “The Admin Faerie” of the Mischief Department.",
+    profileHandle: "pds.awildfaerie.com",
+    avatar:
+      "did:plc:gk4nfhf3gxnruf4kwyjmkpu5/bafkreifw6hoqvczoiemmxukfjmvtepw3ba24esnjs6zzto3retprnn4hou",
+  },
   "pds.awoo.ren": {
     kind: "personal",
     description: "A small personal host.",
+    profileHandle: "awoo.ren",
+    avatar:
+      "did:plc:e6e4lgy3nzdshjbpmjvnkbfd/bafkreigfu2oclgg5eji42dh4sg2djzjlpcfz4v4csxgv5g3vtwtm5tbony",
   },
   "pds.behri.org": {
     kind: "personal",
@@ -905,11 +1099,24 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
     kind: "personal",
     description:
       "A personal server attached to a one-page site with an animated background.",
+    profileHandle: "blueish.me",
   },
   "pds.boltless.me": {
     kind: "personal",
     description:
       "A personal server beside its owner’s programming blog and notes.",
+    profileHandle: "boltless.me",
+    avatar:
+      "did:plc:xasnlahkri4ewmbuzly2rlc5/bafkreibsy6uyrg3zlx6rlxqaopo6unjvam65di5roscbyjifl3kip7xh2a",
+  },
+  "pds.brianflynn.lol": {
+    kind: "personal",
+    description:
+      "A personal server beside its owner’s page of satirical news and music.",
+  },
+  "pds.bsky.yinzcloud.net": {
+    description:
+      "Appears to belong to YinzCloud, a company that makes apps for sports teams.",
   },
   "pds.burgerware.co.uk": {
     kind: "community",
@@ -917,6 +1124,15 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
     description:
       "Belongs to a tongue-in-cheek software group that loves making things and retiring them a week later.",
     profileHandle: "burgerware.co.uk",
+    avatar:
+      "did:plc:3c3ernn22a3hqu2xglykvj5h/bafkreibawsm5hcolbmpauu6jaib6yevdpmjcvxbfaaugglmvobkgfsqxoe",
+  },
+  "pds.chicago.com": {
+    kind: "organization",
+    name: "chicago.com",
+    description:
+      "Accounts for chicago.com, a site of local guides, news and community talk about Chicago.",
+    homepageUrl: "https://chicago.com/",
   },
   "pds.claimnorth.com": {
     kind: "app",
@@ -934,6 +1150,12 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
     homepageUrl: "https://www.clear.co.com/clearcommunity",
     supportUrl: "https://clear.support/",
   },
+  "pds.clxxiii.dev": {
+    kind: "personal",
+    description:
+      "A personal server beside its owner’s small site of software projects.",
+    profileHandle: "clxxiii.dev",
+  },
   "pds.coldwa.st": {
     kind: "organization",
     name: "Coldwast",
@@ -948,6 +1170,8 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
       "Accounts for Corkboard, a shared visual calendar of activist, arts and community events.",
     homepageUrl: "https://corkboard.at/",
     profileHandle: "corkboard.at",
+    avatar:
+      "did:plc:mgiqvyrag2e2reiksmfvpbjk/bafkreig27wcvgslpn6ym4qlr2desuji7h4kkfk7x4opu4td26cg5ztshqe",
     apps: ["corkboard"],
   },
   "pds.cow.computer": {
@@ -958,15 +1182,33 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
   "pds.crimson.ninja": {
     kind: "personal",
     description: "A small personal host.",
+    profileHandle: "crimson.ninja",
+    avatar:
+      "did:plc:hlr27erhfwlvmvo7ttxwixzx/bafkreihgpj7a2zbkeohtto6m5rehtxops73mb7uf4j263fumdhpp463vtq",
+  },
+  "pds.cuddlepile.eu": {
+    kind: "community",
+    name: "CuddlePile",
+    description: "For CuddlePile, a small circle of online friends.",
+    homepageUrl: "https://cuddlepile.eu/",
   },
   "pds.dadavidtseng.com": {
     kind: "personal",
-    description: "A small personal host.",
+    description:
+      "A personal server beside the portfolio of a software engineer who makes games.",
+    profileHandle: "dadavidtseng.com",
+    avatar:
+      "did:plc:lkdq6uubctk2wvzeukc6toc5/bafkreigqmq46ynw4zhsicsr47raqwv3mhigv7t6qyhghcop7psw7hhgola",
   },
   "pds.daniellemaywood.uk": {
     kind: "personal",
     description:
       "A personal server beside a quiet blog where its owner shares things worth a read.",
+    profileHandle: "daniellemaywood.uk",
+  },
+  "pds.deertopia.net": {
+    kind: "personal",
+    description: "A small server beside a deer-themed page of text art.",
   },
   "pds.delve.town": {
     kind: "app",
@@ -978,12 +1220,17 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
     supportUrl: "https://delve.town/support",
     profileHandle: "delve.town",
   },
+  "pds.den.pm": {
+    description:
+      "An invite-only server giving out den.pm and foxden.pm handles.",
+  },
   "pds.dinakernel.com": {
     kind: "app",
     name: "Dina",
     description:
       "Accounts for Dina, a personal AI assistant that keeps your memories encrypted on your own device.",
     homepageUrl: "https://dinakernel.com/",
+    profileHandle: "dinakernel.com",
   },
   "pds.dogpark.space": {
     kind: "app",
@@ -993,6 +1240,15 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
     dataLocation: "United States",
     homepageUrl: "https://dogpark.space/",
     signupUrl: "https://dogpark.space/signup",
+  },
+  "pds.dreamteam.boo": {
+    kind: "personal",
+    description: "A small invite-only server giving out dreamteam.boo handles.",
+  },
+  "pds.dsx.sh": {
+    kind: "personal",
+    description:
+      "A personal server beside a developer’s site of small, playful web projects.",
   },
   "pds.ebil.club": {
     kind: "community",
@@ -1006,10 +1262,31 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
     kind: "personal",
     description:
       "A personal server beside its owner’s playful site, which shows what music is playing.",
+    profileHandle: "emo.gay",
+    avatar:
+      "did:plc:lnr5ut3sweu7tyib2xhwbr3w/bafkreihfbjqyo3a42cuxnofqucum3jrqxanvk2ql4ml4scl3nttmctdgra",
+  },
+  "pds.entropia.de": {
+    kind: "organization",
+    name: "Entropia",
+    description:
+      "Belongs to Entropia, a hackerspace in Karlsruhe, Germany, that is part of the Chaos Computer Club.",
+    homepageUrl: "https://entropia.de/",
+    profileHandle: "entropia.de",
+    avatar:
+      "did:web:entropia.de/bafkreihwhy3sxidxa65g4gpxovvc6rs3zfwzdo3226qm4qfye6b24snguy",
+  },
+  "pds.faeranne.com": {
+    kind: "personal",
+    description:
+      "A personal server beside its owner’s home page of news and small projects.",
   },
   "pds.fairlygood.net": {
     kind: "personal",
     description: "A small personal host.",
+    profileHandle: "fairlygood.net",
+    avatar:
+      "did:plc:exqxtoctz5qbwf5t3edjqkvh/bafkreifvshm6ozkqo6h57w3gg7nkuben4ri7i45x244wyqj5pxklhmojju",
   },
   "pds.feedclassic.com": {
     kind: "app",
@@ -1028,6 +1305,8 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
     dataLocation: "United States",
     homepageUrl: "https://fileorbit.cloud/",
     profileHandle: "official.fileorbit.cloud",
+    avatar:
+      "did:plc:s6kq5tsir7nbyrciloncz5b3/bafkreifwrpbnihyyh3q3v5enxgy77efnfr654xh57vcuwy4wxwtaqac6be",
   },
   "pds.foxnet.systems": {
     kind: "community",
@@ -1037,15 +1316,46 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
     homepageUrl: "https://foxnet.systems/",
     signupUrl: "https://pds.foxnet.systems/app/register",
   },
+  "pds.gandersocial.dev": {
+    kind: "test",
+    name: "Gander (test server)",
+    description:
+      "Appears to be the test server for Gander, a social network built for Canada.",
+    homepageUrl: "https://gandersocial.ca/",
+    profileHandle: "gandersocial.ca",
+    avatar:
+      "did:plc:svgr4wuqdne6odvblimleso7/bafkreid6jjsd4rshynpbfdqiqqwgwvkc2j7z3go6c7xm2m3s4ltyjxou5u",
+  },
+  "pds.ganz.gay": {
+    kind: "personal",
+    description:
+      "A small invite-only server giving out ganz.gay and those.gay handles.",
+    profileHandle: "ganz.gay",
+    avatar:
+      "did:plc:yxm3c5zrdgro6d2i3nvmk5gt/bafkreidyz6fkm22beh53yl4gi2tfprcqwixkh25gc5t6zquxiqh42uuvn4",
+  },
+  "pds.garlic.town": {
+    kind: "personal",
+    description: "A small invite-only server that is just getting started.",
+  },
   "pds.girlies.moe": {
     kind: "personal",
     name: "Moe Girlies",
     description:
       "A small host that shares its domain with a one-line joke page about Linux fans.",
   },
+  "pds.gympiepermaculture.com.au": {
+    kind: "community",
+    name: "Gympie Permaculture",
+    description:
+      "Appears to belong to a permaculture group in Gympie, Australia, using the Kinspaces software for groups.",
+  },
   "pds.halvacoffee.fyi": {
     kind: "personal",
     description: "A small personal host.",
+    profileHandle: "halvacoffee.fyi",
+    avatar:
+      "did:plc:fecjzzizipcjgir3iwj7p7bh/bafkreibice4wy3lmvgptahjkeosntyhcxk44qerazkrpocv43rquwvwja4",
   },
   "pds.happyproto.at": {
     kind: "organization",
@@ -1056,7 +1366,17 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
     signupUrl: "https://happyproto.at/register",
     supportUrl: "https://happyproto.at/faq/",
     profileHandle: "happyproto.at",
+    avatar:
+      "did:plc:mo7vq4jbioxwafy5zkcc3eux/bafkreigjgzqha2gdrtu5hy4zkakpon5xp76uo2xs66tixil5jiixiun5py",
     apps: ["happyview"],
+  },
+  "pds.hazeleaf.nya.je": {
+    kind: "personal",
+    description:
+      "A personal server that runs on a Raspberry Pi, a computer the size of a bank card.",
+    profileHandle: "hazeleaf.nya.je",
+    avatar:
+      "did:plc:lea7s4isesctuosh4yrc5xd7/bafkreie25ma3zx6m7jmmmi4cryluso53nwwzxgmv3qyni3eki7hjv5wbbe",
   },
   "pds.houseplants.cloud": {
     kind: "personal",
@@ -1065,10 +1385,32 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
       "Part of a home-grown set of services for the keeper’s friends and loved ones.",
     homepageUrl: "https://houseplants.cloud/",
   },
+  "pds.igav.ink": {
+    kind: "personal",
+    description:
+      "A personal playground for learning how the network works. Its owner warns that anything here may disappear.",
+    homepageUrl: "https://igav.ink/",
+  },
+  "pds.isabelroses.com": {
+    kind: "personal",
+    description:
+      "A personal server from a software engineer who works on tools for developers.",
+    profileHandle: "isabelroses.com",
+    avatar:
+      "did:plc:qxichs7jsycphrsmbujwqbfb/bafkreictqtcbvx2ow7ayxheifhkowdbz5irqohjp5iun4xyyaxaldwmdva",
+  },
   "pds.jakehash.com": {
     kind: "personal",
     description:
       "A small server of someone’s own, alongside a website used as a playground for coding ideas.",
+    profileHandle: "jakehash.com",
+  },
+  "pds.jcollie.dev": {
+    kind: "personal",
+    description: "A small invite-only server giving out jcollie.dev handles.",
+    profileHandle: "jcollie.dev",
+    avatar:
+      "did:plc:piagd5vdfwfkz746fshbbycv/bafkreibzcesx4jp7n4dy3hcir4qtetjxw7mipgko2jb65xtmelptolg4ka",
   },
   "pds.jessyos.com": {
     kind: "app",
@@ -1077,9 +1419,17 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
       "Set up for Jessy OS, a planned AI companion and workspace you talk to by voice.",
     homepageUrl: "https://jessyos.com/",
   },
+  "pds.jonah.id": {
+    kind: "personal",
+    description: "A personal server beside its owner’s small website and blog.",
+    profileHandle: "jonah.id",
+  },
   "pds.kakuna.garden": {
+    kind: "general",
+    name: "Kakuna Garden",
     description:
-      "A small host giving out lvndr.town handles, run on the Protobase hosting service.",
+      "Pick a town for your handle, such as lvndr.town or vrdn.city. It runs on the Protobase hosting service.",
+    homepageUrl: "https://kakuna.garden/",
   },
   "pds.kartar.ai": {
     kind: "app",
@@ -1102,7 +1452,9 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
   },
   "pds.kieransweetman.com": {
     kind: "personal",
-    description: "A small personal host.",
+    description:
+      "A personal server beside a software engineer’s blog about cycling and code.",
+    profileHandle: "kieransweetman.com",
   },
   "pds.kinspaces.social": {
     kind: "app",
@@ -1118,6 +1470,11 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
     description:
       "A personal server beside a simple home page about making phone and web apps.",
   },
+  "pds.languageofmachines.ca": {
+    kind: "personal",
+    description:
+      "A small invite-only server giving out languageofmachines.ca handles.",
+  },
   "pds.lassul.us": {
     kind: "personal",
     description:
@@ -1130,19 +1487,64 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
       "From LavaTech, a “friend cloud” whose small team shares image hosting, chat and other services.",
     homepageUrl: "https://lavate.ch/",
   },
+  "pds.leksis.eu": {
+    kind: "app",
+    name: "Leksis",
+    description:
+      "Accounts for Leksis, a site for learning languages by filling in missing words.",
+    homepageUrl: "https://leksis.eu/",
+  },
   "pds.leoqi.ca": {
     kind: "personal",
     description:
       "A personal server, run beside its owner’s website of computer and engineering projects.",
+    profileHandle: "leoqi.ca",
+  },
+  "pds.linkjar.social": {
+    kind: "general",
+    name: "linkjar.social",
+    description:
+      "Free, invite-only accounts for Link Jar and other social apps, with guides to help you get started.",
+    homepageUrl: "https://linkjar.social/",
+  },
+  "pds.lunega.dev": {
+    kind: "organization",
+    name: "Lunega",
+    description:
+      "Belongs to Lunega, a small independent studio making games and tools for people who make things.",
+    homepageUrl: "https://lunega.dev/",
+    profileHandle: "lunega.dev",
+    avatar:
+      "did:plc:wkvtjf66ejwzpwr52umqpqz5/bafkreieuyxs4f6omfs2xp7euzhfufly52cmxsji6cekjskplwlqzqkutwq",
+  },
+  "pds.marshift.ing": {
+    kind: "personal",
+    description:
+      "A small invite-only server giving out is.marshift.ing handles.",
   },
   "pds.mcardle.xyz": {
     kind: "personal",
     description:
       "A personal server on the same domain as its owner’s introduction page.",
   },
+  "pds.meowy.tech": {
+    kind: "personal",
+    description: "A small invite-only server whose home page just says “Meow!”",
+    profileHandle: "meowy.tech",
+  },
   "pds.miekeroth.org": {
     kind: "personal",
-    description: "A small personal host.",
+    description:
+      "A personal server from an animal scientist who makes pictures that explain science.",
+    profileHandle: "miekeroth.org",
+  },
+  "pds.mokkenstorm.dev": {
+    kind: "personal",
+    description:
+      "A personal server beside a software engineer’s blog and projects.",
+    profileHandle: "mokkenstorm.dev",
+    avatar:
+      "did:plc:r5bee2hexwjtmhkfmfu2tphx/bafkreieuitcpdc6vesbmvwudlxgh7ffufzot5gf7cbhgctv3us7tb4lwky",
   },
   "pds.mona.cat": {
     kind: "personal",
@@ -1153,6 +1555,13 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
     kind: "personal",
     description:
       "A private little server next to a personal home page and blog decorated with cats.",
+    profileHandle: "mrrp.lol",
+    avatar:
+      "did:plc:dlrx4panbjhyc56cwksslcer/bafkreihllovjjrgfmnhpmfvtycqj7wf2vep4gkdfb2pzmab6h5mofv3pzm",
+  },
+  "pds.nagi.nexus": {
+    name: "Nagi",
+    description: "A small host giving out nagi.nexus handles.",
   },
   "pds.nathanbeddoe.com": {
     kind: "personal",
@@ -1163,10 +1572,27 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
     description:
       "A personal server beside its owner’s site about game mods, code and invented languages.",
   },
+  "pds.newell.codes": {
+    kind: "personal",
+    description: "A small invite-only server giving out newell.codes handles.",
+  },
+  "pds.nimeses.com": {
+    description: "A small host giving out nimeses.dev handles.",
+  },
   "pds.nolan.rigo.dev": {
     kind: "personal",
     description:
       "A personal server beside its owner’s one-page professional profile.",
+  },
+  "pds.nortek.wtf": {
+    kind: "community",
+    name: "Nortek",
+    description:
+      "From a French site of articles, guides and a forum about home servers and video games.",
+    homepageUrl: "https://nortek.wtf/",
+    profileHandle: "nortek.wtf",
+    avatar:
+      "did:plc:f4sgkqp5digehseodcb6kjq7/bafkreifv4bna5mkndesbdmqnfm7kgd5rf45ee3r7p2th3ucqum5inyau2a",
   },
   "pds.notorganic.info": {
     kind: "app",
@@ -1181,6 +1607,9 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
     kind: "personal",
     description:
       "A personal server alongside a blog written in French and English.",
+    profileHandle: "olaren.dev",
+    avatar:
+      "did:plc:6if5m2yo6kroprmmency3gt5/bafkreieb44kxmj44wh5y7yfhwtnm6muir4bsi6va6hybz5i2t7zwgziq2q",
   },
   "pds.oniondao.dev": {
     kind: "organization",
@@ -1199,7 +1628,14 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
     signupUrl: "https://platform.openmeet.net/auth/register",
     supportUrl: "https://openmeet.net/faq",
     profileHandle: "openmeet.net",
+    avatar:
+      "did:plc:tldaoujl376zu5wezaznxfev/bafkreigexfwcuzzlw6i4ktezweweumbqjyg6ynb67ibel4m7dk26rjl564",
     apps: ["openmeet"],
+  },
+  "pds.opscraft.com": {
+    kind: "personal",
+    description:
+      "A small invite-only server giving out opscraft.com and bainter.ing handles.",
   },
   "pds.oso.social": {
     kind: "app",
@@ -1222,6 +1658,8 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
       "Belongs to Parakeet, an open-source project building server software for Bluesky-style apps.",
     homepageUrl: "https://tangled.org/parakeet.at/parakeet",
     profileHandle: "parakeet.at",
+    avatar:
+      "did:plc:rjo3yss3misbrdmpuc2eza6s/bafkreih5pwhhk5wf4pt77w2c7o4mhmex325wwebbgmhhyurap6af7cgege",
   },
   "pds.peoni.es": {
     kind: "personal",
@@ -1237,6 +1675,19 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
       "For members of Perohub, a site where artists and cosplayers share and sell their work, including adult content.",
     homepageUrl: "https://perohub.com/open-social",
     profileHandle: "perohub.bsky.social",
+    avatar:
+      "did:plc:wwujsvectlni2i3v7drpojq6/bafkreifrmizwhnwgzb7vsstbgpxos33vhixjxuhqru5ix2cqrp5qyskkla",
+  },
+  "pds.postgame.at": {
+    kind: "app",
+    name: "Postgame",
+    description:
+      "Accounts for Postgame, an app for keeping track of the video games you own, play and want.",
+    homepageUrl: "https://postgame.at/",
+    profileHandle: "postgame.at",
+    avatar:
+      "did:plc:crwol3wvv2w2lvvognhvd5cm/bafkreidxxl7zgtlt4eioqficcwnypz636wvfyqgxtnwka63u3vsekxkww4",
+    apps: ["postgame"],
   },
   "pds.protogen.at": {
     kind: "community",
@@ -1247,6 +1698,10 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
     homepageUrl: "https://protogen.nexus/",
     supportUrl: "https://protogen.nexus/contact",
     profileHandle: "protogen.nexus",
+  },
+  "pds.qk.gl": {
+    kind: "personal",
+    description: "A small invite-only server giving out me.qk.gl handles.",
   },
   "pds.radial.fan": {
     kind: "app",
@@ -1269,10 +1724,17 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
       "Accounts for Resenha, an app for writing long book reviews and reading your own ebooks and comics.",
     homepageUrl: "https://resenha.ink/",
     profileHandle: "resenha.ink",
+    avatar:
+      "did:plc:v7itjf4h3sb5zuegiiskctqb/bafkreif3hgt6mivt7yefmxoijmeh6a2hhcaux5w4m6ei2qkoq5zgryugjq",
   },
   "pds.riikkako.dev": {
     kind: "personal",
     description: "A small personal host.",
+  },
+  "pds.rune.town": {
+    kind: "personal",
+    description:
+      "A small invite-only server whose home page just says “Hi there”.",
   },
   "pds.ryusei.eu": {
     kind: "community",
@@ -1289,15 +1751,30 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
     description:
       "Belongs to Sandbox Labs AI, a small AI project that has not fully launched yet.",
     profileHandle: "sandboxlabs.ai",
+    avatar:
+      "did:plc:4t5nu4yndbpx3hzgizx3bxqe/bafkreihyhf3xcdzizgguav5qsmz2dqwxeargyois2hdf2x6cftdd3oaudy",
+  },
+  "pds.schnau.dev": {
+    kind: "personal",
+    description: "A personal server beside a software engineer’s portfolio.",
   },
   "pds.shamm.as": {
     kind: "personal",
     description: "A small personal host.",
   },
+  "pds.shuuji3.xyz": {
+    kind: "personal",
+    description:
+      "A personal server from a web developer who works on open-source projects.",
+    profileHandle: "shuuji3.xyz",
+    avatar:
+      "did:plc:6yg3amb6efesrcbrkctyyfio/bafkreief5a2jw4j4x7ocphp5cv6byaeer6jcp4vx6ow34bgnestrw4co4u",
+  },
   "pds.shyrogan.fr": {
     kind: "personal",
     description:
       "A personal server beside its owner’s French journal about coding experiments.",
+    profileHandle: "shyrogan.fr",
   },
   "pds.snugnook.org": {
     kind: "community",
@@ -1316,6 +1793,29 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
     homepageUrl: "https://solpbc.org/",
     supportUrl: "https://solpbc.org/contact",
     profileHandle: "solpbc.org",
+    avatar:
+      "did:plc:kg5hlfyrdjmtiyymo57n7dpg/bafkreideauad7ccqr2rph45to53zmzyqinaj7ckvvz6r5bqknibvkdgshe",
+  },
+  "pds.someone.ky": {
+    kind: "personal",
+    description:
+      "A personal server beside the home page of someone who makes Minecraft mods.",
+  },
+  "pds.spirallex.com": {
+    kind: "organization",
+    name: "Spirallex",
+    description:
+      "Belongs to Spirallex, a research company studying the mathematics of living things, starting with the heart.",
+    homepageUrl: "https://spirallex.com/",
+  },
+  "pds.sqrl.systems": {
+    kind: "community",
+    name: "SQRL Systems",
+    description:
+      "One of several small services that one person runs for friends.",
+    profileHandle: "sqrl.systems",
+    avatar:
+      "did:plc:yd5xw7i7fxtju27zdtawq5td/bafkreicd34wn6z6r7s6wpbjprdbzmb3hkg3sfptwrnrpkw5ubmejubvpte",
   },
   "pds.starhaven.dev": {
     kind: "community",
@@ -1334,6 +1834,10 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
     supportUrl: "https://subcult.tv/contact",
     profileHandle: "subcult.tv",
   },
+  "pds.tardigradecircus.xyz": {
+    description:
+      "A host giving out tardigradecircus.xyz handles. It hasn’t said who runs it or what it’s for.",
+  },
   "pds.techne.town": {
     kind: "app",
     name: "Techne",
@@ -1351,6 +1855,8 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
     homepageUrl: "https://pds.tgirl.cloud/",
     signupUrl: "https://pds.tgirl.cloud/signup",
     profileHandle: "tgirl.cloud",
+    avatar:
+      "did:plc:msjw2c6vob56zkr3zx7nt6wc/bafkreih52fl3otjhihb5gb5uvsbtctck62qut3e5ex43twrgg7uqgfos5m",
   },
   "pds.theblueai.org": {
     kind: "community",
@@ -1360,6 +1866,16 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
     homepageUrl: "https://theblueai.org/",
     signupUrl: "https://pds.theblueai.org/account/sign-up",
   },
+  "pds.thepurdys.online": {
+    kind: "personal",
+    description:
+      "A family server giving out thepurdys.online handles, including one for the dog.",
+  },
+  "pds.timofey.sh": {
+    kind: "personal",
+    description:
+      "A small invite-only server that shares its domain with a site for sharing code.",
+  },
   "pds.tokyonight.city": {
     kind: "personal",
     name: "Tokyo Night City PDS",
@@ -1367,6 +1883,12 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
       "A shared server for two friends’ friends, and their friends in turn.",
     homepageUrl: "https://pds.tokyonight.city/",
     profileHandle: "tokyonight.city",
+    avatar:
+      "did:plc:nl3ca7ofhpzlj2cn5vrfxa6b/bafkreigvsoq3h3n7ed6h4bsbiq5tyf5lxvcwdi3mnbsrfm3spmqhjsoria",
+  },
+  "pds.tombl.net": {
+    kind: "personal",
+    description: "A small invite-only server on its owner’s own domain.",
   },
   "pds.tophhie.cloud": {
     kind: "general",
@@ -1397,6 +1919,19 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
     signupUrl: "https://uchu.social/signup",
     apps: ["mochott"],
   },
+  "pds.usaa.ma": {
+    kind: "personal",
+    description:
+      "A personal server beside the site of a web engineer who also builds tools for podcasts.",
+    profileHandle: "usaa.ma",
+  },
+  "pds.var.blue": {
+    kind: "personal",
+    description: "A small invite-only server giving out var.blue handles.",
+    profileHandle: "var.blue",
+    avatar:
+      "did:plc:s2xtlxnasrqqz6ww2z4pvhch/bafkreigas5zb5kr4vofwl2tovnbpmxwtbhf4ij2a67jxzewiwfdl2lfq6a",
+  },
   "pds.vazouprivacy.com": {
     hidden: true,
   },
@@ -1411,6 +1946,7 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
   "pds.vmohammad.dev": {
     kind: "personal",
     description: "A small personal host.",
+    profileHandle: "vmohammad.dev",
   },
   "pds.voxcrowd.app": {
     kind: "app",
@@ -1419,10 +1955,31 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
       "Accounts for Voxcrowd, a social app for short voice posts with transcripts and hands-free threads.",
     signupUrl: "https://voxcrowd.app/signup",
   },
+  "pds.vulpe.systems": {
+    kind: "community",
+    name: "vulpe.systems",
+    description:
+      "A small server from a group that describes itself as foxes who make software.",
+    profileHandle: "vulpe.systems",
+  },
   "pds.vvill.dev": {
     kind: "personal",
     description:
       "A personal server beside its owner’s hand-built site of projects and blog posts.",
+    profileHandle: "vvill.dev",
+  },
+  "pds.wales": {
+    description: "The same small server as puppy.army, under a second address.",
+  },
+  "pds.whack.dev": {
+    kind: "app",
+    name: "Wack",
+    description:
+      "For people using Wack, an ad-free social network for real friends where accounts start out private.",
+    homepageUrl: "https://wack.dev/",
+    profileHandle: "wack.dev",
+    avatar:
+      "did:plc:nmblgdjwvos3a4orwkmaoagk/bafkreifby35uvox5qftaqwmqwiopncegc7ftjmmyawd4if2mqr3yrwel2a",
   },
   "pds.wisp.place": {
     kind: "app",
@@ -1434,6 +1991,8 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
     signupUrl: "https://wisp.place/editor/sign-in?pds=pds.wisp.place&create",
     supportUrl: "https://docs.wisp.place/",
     profileHandle: "wisp.place",
+    avatar:
+      "did:plc:7puq73yz2hkvbcpdhnsze2qw/bafkreiepciah7vfrtpfhpyemiy423qmdnl7lg2jy74pii5dn36qdsinjoi",
     apps: ["wisp-place"],
   },
   "pds.witchcraft.systems": {
@@ -1445,6 +2004,8 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
     homepageUrl: "https://witchcraft.systems/",
     signupUrl: "https://pds.witchcraft.systems/app/register",
     profileHandle: "witchcraft.systems",
+    avatar:
+      "did:web:witchcraft.systems/bafkreihxuizk4vku4wkmexc5hcemp2huwt5qpdx7p2r3ejnygg4plglkwu",
   },
   "pds.workolio.app": {
     kind: "app",
@@ -1462,6 +2023,14 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
     homepageUrl: "https://wsocial.news/",
     supportUrl: "https://wsocial.support/",
     profileHandle: "wsocial.eu",
+  },
+  "pds.xenolandscapes.com": {
+    description:
+      "A host on the xenolandscapes.com domain. It hasn’t said who runs it or what it’s for.",
+  },
+  "pds.yote.sh": {
+    kind: "personal",
+    description: "A small invite-only server on its owner’s own domain.",
   },
   "pds1.host.atmo.social": {
     kind: "general",
@@ -1500,6 +2069,10 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
     profileHandle: "postgame.at",
     apps: ["postgame"],
   },
+  "puppy.army": {
+    description:
+      "A small invite-only server giving out puppy.army and pds.wales handles.",
+  },
   "puppydataserver.com": {
     kind: "personal",
     name: "PuppyDataServer",
@@ -1507,6 +2080,19 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
       "A tiny dog-themed server looked after by one person, who takes requests from newcomers.",
     homepageUrl: "https://puppydataserver.com/",
     profileHandle: "puppydataserver.com",
+    avatar:
+      "did:plc:6wbzpmv4n3v3qsdkwa7qehgv/bafkreihuzv4eqhnrwyn7kefrjws6mnnjptyyjthu5lmohdcg3d7skp6lta",
+  },
+  "radxa.rocksky.social": {
+    kind: "app",
+    name: "Rocksky (radxa)",
+    description:
+      "An extra account server for the music-tracking app Rocksky, named after a tiny hobby computer.",
+    homepageUrl: "https://rocksky.app/",
+    profileHandle: "rocksky.app",
+    avatar:
+      "did:plc:vegqomyce4ssoqs7zwqvgqty/bafkreibbpf6grs3vzmbtj25wsd2etsm52fttvr4jez67eick223hck7daa",
+    apps: ["rocksky"],
   },
   "ref.pds.blackstar.quest": {
     kind: "test",
@@ -1539,6 +2125,8 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
       "For people using Roomy, an open-source group chat app where communities organise conversations into shared spaces.",
     homepageUrl: "https://a.roomy.space/",
     profileHandle: "roomy.space",
+    avatar:
+      "did:plc:cyqufxsezk33hqulcilckna6/bafkreifd65aboz2va3d4b3c4gjyb7bpgny2nlzjcpspy4yi4wizd3mzivq",
     apps: ["roomy"],
   },
   "sakurasora.social": {
@@ -1550,6 +2138,11 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
     signupUrl: "https://sakurasora.social/app/register",
     supportUrl: "https://forums.sakurajima.moe/support/create",
     profileHandle: "joinsakurajima.org",
+    avatar:
+      "did:plc:imp5q2a3i22bu2ukex42b2y5/bafkreictho4d5umpunmwfosbzohozho5bmpw7fazkikhbcre5psxoyvekm",
+  },
+  "sefirah.dev": {
+    description: "A small invite-only server giving out sefirah.dev handles.",
   },
   "seiran-beta.org": {
     kind: "test",
@@ -1580,6 +2173,10 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
     profileHandle: "selfhosted.social",
     apps: ["selfhosted-social"],
   },
+  "sequeste.red": {
+    kind: "personal",
+    description: "A small invite-only server giving out sequeste.red handles.",
+  },
   "serverless.social": {
     kind: "organization",
     name: "Serverless Social",
@@ -1587,6 +2184,10 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
       "The showcase for an open-source toolkit that runs social accounts on low-cost cloud services.",
     homepageUrl: "https://serverless.social/",
     profileHandle: "serverless.social",
+  },
+  "sillysally.lol": {
+    description:
+      "A host giving out sillysally.lol handles. It hasn’t said who runs it or what it’s for.",
   },
   "snrd.social": {
     kind: "app",
@@ -1597,6 +2198,13 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
     signupUrl: "https://snrd.social/account/sign-up",
     supportUrl: "https://sunred.app/docs",
   },
+  "social.groovyverse.com": {
+    kind: "community",
+    name: "GroovyVerse",
+    description:
+      "Accounts for GroovyVerse, a virtual world where people explore, build and enjoy live music together.",
+    homepageUrl: "https://groovyverse.com/welcome/",
+  },
   "social.w3bs.org": {
     kind: "organization",
     name: "W3BS Social",
@@ -1605,6 +2213,13 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
     homepageUrl: "https://w3bs.org/social",
     signupUrl: "https://social.w3bs.org/account/sign-up",
     supportUrl: "https://w3bs.org/bbs/f/help",
+  },
+  "sparknexus.tech": {
+    kind: "app",
+    name: "Spark Nexus",
+    description:
+      "Accounts for Spark Nexus, a free online card game where every card is made by its players.",
+    homepageUrl: "https://sparknexus.app/",
   },
   "sprk.so": {
     kind: "app",
@@ -1633,7 +2248,18 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
     homepageUrl: "https://surf.social/",
     supportUrl: "https://flipboard.helpshift.com/hc/en/12-surf/",
     profileHandle: "surf.social",
+    avatar:
+      "did:plc:34isotrs7rzjd3czk44hnkxh/bafkreid4ejao42nf4s4urdgalhvyfwgm6sfn4cyavwxwr6rhvcubvu3ddi",
     apps: ["surf"],
+  },
+  "t.starshard.space": {
+    description:
+      "A small invite-only server giving out t.starshard.space handles.",
+  },
+  "t4tkiss.ing": {
+    kind: "community",
+    description:
+      "An invite-only community server with a choice of playful handles.",
   },
   "taiwansky.social": {
     kind: "app",
@@ -1644,6 +2270,8 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
     signupUrl: "https://twsky.app/signup",
     supportUrl: "https://taiwansky.social/#faq",
     profileHandle: "taiwansky.social",
+    avatar:
+      "did:plc:m3s7tjkfreyev3g7f5ih46f5/bafkreibhg6i2cphymovphgiw7vpsgk6a6okzfvp4pful6aqwnnycs3suwe",
   },
   "tangled.org": {
     kind: "app",
@@ -1690,10 +2318,27 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
     description:
       "A personal server beside its owner’s site of blog posts and small projects.",
   },
+  "tranquil.at.vt3e.cat": {
+    kind: "personal",
+    description:
+      "A personal server beside its owner’s site of small tools for developers.",
+    profileHandle: "vt3e.cat",
+    avatar:
+      "did:web:vt3e.cat/bafkreia3h7etzikfjvs3kcag56wbtxcbtzjpjyg327upyc22uhu6ysfqii",
+  },
   "tranquil.aylac.top": {
     kind: "personal",
     description:
       "A personal server that goes with its owner’s cheerful home page and blog.",
+    profileHandle: "aylac.top",
+  },
+  "tranquil.bwc9876.dev": {
+    kind: "personal",
+    description:
+      "A personal server beside its owner’s site of apps, websites and game mods.",
+    profileHandle: "bwc9876.dev",
+    avatar:
+      "did:plc:x7tlupbnqot7nu6udnffnv4h/bafkreiesxvo4qp2tgf6w5rmwzeknnzb4orndfgvxm7oqk2ppt3f2wmmhkm",
   },
   "tranquil.farm": {
     kind: "organization",
@@ -1703,27 +2348,45 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
     homepageUrl: "https://tranquil.farm/",
     signupUrl: "https://tranquil.farm/app/register",
     profileHandle: "tranquil.farm",
+    avatar:
+      "did:web:tranquil.tranquil.farm/bafkreicbwodexr36ecpbfckozrkrt3k77ncfzcyj2eplolwbyflg4br5p4",
   },
   "tranquil.felinus.fish": {
     kind: "personal",
     description:
       "A personal server beside its owner’s portfolio of game, art and interface design.",
+    profileHandle: "felinus.fish",
+    avatar:
+      "did:plc:vahtz72vqgetnz3cf4xsa7iv/bafkreiettiaclvuflij6iiheqesxfrsgs6qqagg7zz6zwcxfp5nsqce4sq",
+  },
+  "tranquil.gxrl.network": {
+    kind: "personal",
+    description: "A small invite-only server on its owner’s own domain.",
   },
   "tranquil.madoka.systems": {
     kind: "personal",
     description:
       "Part of one person’s hobby site, which also runs a status page and a few small web services.",
     homepageUrl: "https://madoka.systems/",
+    profileHandle: "madoka.systems",
+    avatar:
+      "did:plc:7exy3k53z33dvghn6edyayxt/bafkreigqjddmk2wstljvkbgkklpj6btiaik47vjk5xarkzelxu3gomvuqy",
   },
   "tranquil.manczak.net": {
     kind: "personal",
     description:
       "A personal server that goes with its owner’s small home page.",
+    profileHandle: "manczak.net",
+  },
+  "tranquil.pathetic.systems": {
+    description:
+      "A small invite-only server that shares its domain with a page of text art.",
   },
   "tranquil.samantha.wiki": {
     kind: "personal",
     description:
       "A personal server on the same domain as its owner’s papers, posts and photos.",
+    profileHandle: "samantha.wiki",
   },
   "twentymonkeys.com": {
     name: "Twenty Monkeys (in a trenchcoat)",
@@ -1731,6 +2394,14 @@ export const HOST_CATALOG: Record<string, HostCatalogEntry> = {
       "A small host with a sense of humor and a simple sign-up page of its own.",
     homepageUrl: "https://twentymonkeys.com/",
     signupUrl: "https://twentymonkeys.com/account/sign-up",
+  },
+  "users.unusuals.worldofchampionsnetwork.com.ng": {
+    name: "Unusuals Network",
+    description: "Accounts for Unusuals Network, on a Nigerian web address.",
+  },
+  "zedsocial.ca": {
+    description:
+      "A host giving out zedsocial.ca handles, with a Canadian web address.",
   },
 };
 
@@ -1755,16 +2426,23 @@ export function hostCatalogEntry(host: string): HostCatalogEntry | null {
   return Object.hasOwn(HOST_CATALOG, key) ? HOST_CATALOG[key] : null;
 }
 
+/** The picture we've looked at for a host nobody has claimed. */
+export function hostCatalogAvatar(host: string): string | null {
+  return bskyPicture(hostCatalogEntry(host)?.avatar);
+}
+
+function bskyPicture(picture: string | undefined): string | null {
+  return picture
+    ? `https://cdn.bsky.app/img/avatar_thumbnail/plain/${picture}`
+    : null;
+}
+
 export function hostApps(host: string): HostApp[] {
   return (hostCatalogEntry(host)?.apps ?? []).map((slug) => ({
     slug,
     name: ATSTORE_APPS[slug].name,
     site: ATSTORE_APPS[slug].site,
     url: `https://atstore.fyi/products/${encodeURIComponent(slug)}`,
-    iconUrl: ATSTORE_APPS[slug].icon
-      ? `https://cdn.bsky.app/img/avatar_thumbnail/plain/${
-        ATSTORE_APPS[slug].icon
-      }`
-      : null,
+    iconUrl: bskyPicture(ATSTORE_APPS[slug].icon),
   }));
 }

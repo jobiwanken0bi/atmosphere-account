@@ -14,10 +14,13 @@ export function isPlaceholderHostDescription(text: string): boolean {
     PLACEHOLDER_ENDING.test(written);
 }
 
+/** What stands in for a description where there has to be one. */
+export const NO_HOST_DESCRIPTION = "This host hasn’t shared a description yet.";
+
 /** One or two plain sentences: the operator's own words, or what we found. */
 export function hostSummary(host: Pick<AccountHost, "description">): string {
   return isPlaceholderHostDescription(host.description)
-    ? "This host hasn’t shared a description yet."
+    ? NO_HOST_DESCRIPTION
     : host.description.trim();
 }
 

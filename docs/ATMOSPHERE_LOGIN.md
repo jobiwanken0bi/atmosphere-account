@@ -13,11 +13,15 @@ Protocol OAuth flow with the selected account.
 Public apps register first, in Developer settings. The picker refuses a client
 ID it doesn't know unless it's on the developer's own computer.
 
-The server helper has no dependencies. Save a copy in the app:
+The server helper has no dependencies. Save a copy in the app, and check it's
+the file we published:
 
 ```sh
 curl -o atmosphere-login-server.js \
-  https://login.atmosphereaccount.com/sdk/1.0.0/atmosphere-login-server.js
+  https://login.atmosphereaccount.com/sdk/1.1.0/atmosphere-login-server.js
+# Prints this value back if it is
+openssl dgst -sha384 -binary atmosphere-login-server.js | openssl base64 -A |
+  grep -xF fIoXLSyJBmuBI6he1hSLQJEoA39+C7/Luwm5S6q3llhNviqgSExOHBysN01QcFjg
 ```
 
 ```js
@@ -42,8 +46,10 @@ look, so logging in doesn't depend on it:
 ```html
 <a href="/login" data-atmosphere-login>Login with Atmosphere</a>
 <script
-  src="https://login.atmosphereaccount.com/atmosphere-login.js"
-  defer
+  src="https://login.atmosphereaccount.com/sdk/1.1.0/atmosphere-login.js"
+  integrity="sha384-w9DpH8bVBXYCGoLyIJYxZdbjkpOp71285Zq+i0tNnj5AnY9C9FxWcZsYRr4rlDed"
+  crossorigin="anonymous"
+  async
 ></script>
 ```
 
@@ -51,15 +57,42 @@ look, so logging in doesn't depend on it:
 
 An app without a server puts `data-client-id` and `data-return-uri` on a
 `<button>` instead. The script then makes the `state` and keeps it in the
-browser, and `AtmosphereLogin.consumeSelection()` reads the answer.
+browser, and `AtmosphereLogin.consumeSelection()` reads the answer. It only
+accepts a login this browser started in the last hour.
+
+If the picker is down, the app's own OAuth still works. The examples keep an
+"enter your handle" form beside the button that goes straight to it.
+
+### A Create an Account button
+
+`data-atmosphere-login="create"` makes the button say "Create an Account", and
+`atmosphere.start({ create: true })` (or `prompt=create` in the address) opens
+the picker on the list of hosts. What comes back depends on the app:
+
+- **By default, the finished account.** People sign up at the host for Login
+  with Atmosphere, and the picker hands the new account over like any other. The
+  app's own OAuth then has to ask the same host again. The standard host
+  software doesn't keep someone logged in after a signup, so they type their new
+  password a second time and approve a second app.
+- **With `signup: true`** (`signup=host` in the address), **the host's
+  address.** The app starts its own OAuth there with `prompt=create`. People
+  sign up once, approve only the app, and the picker never sees the new account.
+  Both official OAuth libraries can do this.
+
+An app that never said `signup` is never sent a host. Its token has another
+`typ`, so older helpers and hand-written checks refuse it instead of taking it
+for a login.
+
+`/docs/create-account` is the guide for apps.
 
 ### Versions
 
 `/atmosphere-login.js` and `/atmosphere-login-server.js` are always the latest.
-Numbered copies under `/sdk/<version>/` never change, and can be pinned with the
-integrity value in `lib/atmosphere-login-release.ts`. To release one, raise the
-version in both files and run `deno task login:release`. A test fails when the
-latest files differ from their numbered copy.
+Numbered copies under `/sdk/<version>/` never change, and every example pins one
+with its integrity value from `lib/atmosphere-login-release.ts`. To release one,
+raise the version in both files, then run `deno task login:release` and
+`deno task docs:examples`. A test fails when the latest files differ from their
+numbered copy, or an example names an older one.
 
 ## Local development with the hosted picker
 
@@ -148,8 +181,9 @@ to its actual PDS and checks the authorization-server issuer.
 Creating an account authenticates that identity to the picker and resumes the
 original app request automatically. It does not grant the destination app any
 PDS permissions. The app completes its own OAuth authorization with its own
-client ID and scopes; the host may reuse its newly established login session, so
-another handle/password entry is usually unnecessary. Tokens issued to the
+client ID and scopes, and the standard host software asks for the new password
+again. An app that starts signups itself (`signup=host`) skips all of this: it's
+sent the host, and the account is made for it directly. Tokens issued to the
 picker are never passed to the destination app.
 
 ## Who owns a client ID
@@ -160,7 +194,12 @@ DID as `owner_did` for that client ID in `/.well-known/atmosphere-login.json`,
 then register it to take it over. Trust doesn't move with it.
 
 Only an admin can block or unblock an app, at any time. A blocked app's owner
-can't delete it, register more, or hand the client ID on.
+can't delete it, register more, or hand the client ID on. If somebody else's
+blocked registration is in the way, the website's owner can still take the
+client ID over as above. That only works when the blocked one sent people to
+another website. Otherwise, ask us.
+
+One account can register up to 50 client IDs.
 
 ## App-owned login environments
 
@@ -214,7 +253,9 @@ Claims:
 - `iss`: Login with Atmosphere origin.
 - `aud`: the requesting `client_id`.
 - `sub`: selected account DID.
-- `handle`: selected account handle.
+- `handle`: selected account handle, checked in the last 24 hours, or in the
+  last 7 days while handles can't be looked up. It's the DID when the handle
+  doesn't work or hasn't been checked for longer than that.
 - `pds_url`: selected account PDS URL when known.
 - `return_uri`: exact redirect target used for this selection.
 - `state`: app nonce.
@@ -225,32 +266,48 @@ Claims:
 - `jti`: unique token id. Apps should store/reject reused IDs in durable storage
   until the token expires.
 
+When an app sends `signup=host` and the person wants a new account, the answer
+has `signup_host` instead of `did` and `handle`. The `typ` of its token is
+`atmosphere-signup+jwt`. It has a `signup_host` claim, the public HTTPS address
+of a host that took signups a moment ago, and no `sub`, `handle` or `pds_url`.
+Every other claim is the same.
+
 ## Verification
 
 `atmosphere.finish(request)` checks all of this. An app that does it by hand
 must verify:
 
 - the JWT signature, using the key in `/oauth/jwks.json` with the token's `kid`.
+- `typ` is `atmosphere-login+jwt`, or `atmosphere-signup+jwt` if it sent
+  `signup=host`.
 - `iss` equals `https://login.atmosphereaccount.com`.
-- `aud` equals its `client_id`.
+- `aud` equals its `client_id`, once both are parsed as addresses.
 - `state` equals the state it made for this browser.
 - `return_uri` equals the address receiving the token.
-- `exp` has not passed and `iat` is recent.
+- `exp` has not passed and `iat` is recent, allowing for clocks up to 30 seconds
+  apart.
 - `jti` has not been used before. The helper remembers used ones in one process,
   so apps on several servers pass a shared `replayStore`.
+
+When the keys can't be downloaded, the helper keeps using its last copy for up
+to 24 hours and asks again at most every 30 seconds. It never throws because of
+what a visitor sent: `result.code` says what went wrong, in words that don't
+change.
 
 **A verified token is not a login.** It says which account someone chose in this
 browser, not that the account is theirs. The app must start its own AT Protocol
 OAuth with that account and only sign the person in when the `sub` it gets back
-is the same DID.
+is the same DID. For a new account there's no DID to compare. The app checks
+that the account's own host uses the authorization server that answered, which
+the official libraries do, and that it's the browser that started.
 
 Users manage the resulting PDS OAuth grants, devices, passwords, account
 security, backups, recovery, deletion, and migration at their host-owned PDS
 account page, usually `/account` on their PDS service endpoint. Choosing an
 account in the picker doesn't log anyone in to this site, and this site keeps no
 record of which apps they choose. Saved accounts live in a signed cookie in the
-person's browser, and Edit in the picker removes them. The reference interface
-is documented in the official
+person's browser, and Edit Saved Accounts in the picker removes them. The
+reference interface is documented in the official
 [AT Protocol account-management guide](https://atproto.com/guides/account-management).
 
 ## Security Boundary

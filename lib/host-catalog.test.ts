@@ -22,6 +22,15 @@ Deno.test("every catalog host is a plain lowercase domain with usable details", 
     if (known.profileHandle) {
       assert(!/[@/]/.test(known.profileHandle), `${host} handle`);
     }
+    if (known.avatar) {
+      assert(known.profileHandle, `${host} has a picture from nowhere`);
+      assert(
+        /^did:(plc:[a-z2-7]{24}|web:[a-z0-9.-]+)\/baf[a-z2-7]{50,}$/.test(
+          known.avatar,
+        ),
+        `${host} picture`,
+      );
+    }
   }
 });
 

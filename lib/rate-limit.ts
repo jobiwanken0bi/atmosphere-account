@@ -1,10 +1,11 @@
 /**
  * Scoped rate limits for public API surfaces.
  *
- * `checkRateLimit` is a tiny in-memory token bucket. On Deno Deploy, isolates
- * are per-region and relatively short-lived, so it is a soft deterrent. Use
+ * `checkProxyAwareRateLimit` is a tiny in-memory token bucket, used by the
+ * login picker and, through `withRateLimit`, the public read APIs. Each copy of
+ * the site counts for itself, so it is a soft deterrent. Use
  * `checkDurableRateLimit` for high-risk flows that need shared enforcement
- * across Deno/Railway instances.
+ * across copies. It falls back to the bucket when the database is down.
  *
  * The durable limiter intentionally uses a fixed window instead of a SQL token
  * bucket. It keeps the DB writes cheap and predictable while preserving the
@@ -32,6 +33,8 @@ export interface RateLimitOptions {
   refillMs?: number;
   scope?: string;
   now?: number;
+  /** Count this account's requests, wherever they come from. */
+  account?: string;
 }
 
 export interface DurableRateLimitOptions extends RateLimitOptions {
@@ -52,19 +55,39 @@ interface Bucket {
   last: number;
 }
 
-const buckets = new Map<string, Bucket>();
-
 /**
- * Lightweight LRU-ish trim — when the map gets large we drop entries
- * we haven't seen recently. Keeps memory bounded under a sustained
- * scan from a botnet without a full LRU impl.
+ * A Map with a limit. Whoever calls moves to the newer half. Once that is full
+ * the older half goes, so only callers who went quiet are forgotten, and no
+ * call has to look for them.
  */
-function maybeTrim(now: number, refillMs: number): void {
-  if (buckets.size < 2_000) return;
-  for (const [ip, b] of buckets) {
-    if (now - b.last > refillMs * 5) buckets.delete(ip);
+export class RecentCallers<T> {
+  private newer = new Map<string, T>();
+  private older = new Map<string, T>();
+
+  constructor(private readonly limit = 100_000) {}
+
+  get size(): number {
+    return this.newer.size + this.older.size;
+  }
+
+  get(key: string): T | undefined {
+    const value = this.newer.get(key) ?? this.older.get(key);
+    if (value !== undefined) this.set(key, value);
+    return value;
+  }
+
+  set(key: string, value: T): void {
+    if (this.newer.size >= this.limit / 2 && !this.newer.has(key)) {
+      this.older = this.newer;
+      this.newer = new Map();
+    }
+    this.newer.set(key, value);
   }
 }
+
+const buckets = new RecentCallers<Bucket>();
+/** When each caller the database has refused may try again. */
+const refusals = new RecentCallers<number>();
 
 /** Returns true if the request is allowed; false if it should be rejected. */
 function take(
@@ -77,7 +100,6 @@ function take(
   if (!b) {
     b = { tokens: capacity, last: now };
     buckets.set(key, b);
-    maybeTrim(now, refillMs);
   } else {
     const elapsed = now - b.last;
     if (elapsed > 0) {
@@ -122,10 +144,15 @@ export async function checkDurableRateLimit(
   const refillMs = positiveInteger(options.refillMs, REFILL_MS);
   const scope = options.scope ?? "default";
   const now = options.now ?? Date.now();
-  const identity = await callerRequestIdentity(req, {
+  const identity = options.account ?? await callerRequestIdentity(req, {
     now,
     signingSecret: options.proxySigningSecret,
   });
+  // Whoever sends the most requests is the one being refused, so don't let
+  // those reach the database.
+  const caller = `${scope}:${identity}`;
+  const refusedUntil = refusals.get(caller) ?? 0;
+  if (refusedUntil > now) return refusal(refusedUntil, now);
   const bucketKey = await durableBucketKey(
     scope,
     identity,
@@ -133,22 +160,31 @@ export async function checkDurableRateLimit(
   );
   const run = options.withDb ?? withDb;
   try {
-    return await run((c) => takeDurable(c, bucketKey, now, capacity, refillMs));
+    const { count, resetAt } = await run((c) =>
+      takeDurable(c, bucketKey, now, refillMs)
+    );
+    if (count <= capacity) return { ok: true };
+    refusals.set(caller, resetAt);
+    return refusal(resetAt, now);
   } catch {
     if (options.fallbackToMemory === false) {
       throw new Error("rate limit failed");
     }
-    return take(`${scope}:${identity}`, now, capacity, refillMs)
+    return take(caller, now, capacity, refillMs)
       ? { ok: true }
       : { ok: false, retryAfter: Math.ceil(refillMs / 1000) };
   }
+}
+
+function refusal(until: number, now: number): RateLimitResult {
+  return { ok: false, retryAfter: Math.ceil((until - now) / 1000) };
 }
 
 export async function checkProxyAwareRateLimit(
   req: Request,
   options: RateLimitOptions & { proxySigningSecret?: string } = {},
 ): Promise<RateLimitResult> {
-  const identity = await callerRequestIdentity(req, {
+  const identity = options.account ?? await callerRequestIdentity(req, {
     now: options.now,
     signingSecret: options.proxySigningSecret,
   });
@@ -203,9 +239,8 @@ async function takeDurable(
   c: DbClient,
   bucketKey: string,
   now: number,
-  capacity: number,
   windowMs: number,
-): Promise<RateLimitResult> {
+): Promise<{ count: number; resetAt: number }> {
   const result = await c.execute({
     sql: `
       INSERT INTO rate_limit_bucket (bucket_key, count, reset_at, updated_at)
@@ -226,11 +261,7 @@ async function takeDurable(
     args: [bucketKey, now + windowMs, now],
   });
   const row = result.rows[0] as Record<string, unknown>;
-  if (Number(row.count) <= capacity) return { ok: true };
-  return {
-    ok: false,
-    retryAfter: Math.max(1, Math.ceil((Number(row.reset_at) - now) / 1000)),
-  };
+  return { count: Number(row.count), resetAt: Number(row.reset_at) };
 }
 
 function positiveInteger(value: number | undefined, fallback: number): number {

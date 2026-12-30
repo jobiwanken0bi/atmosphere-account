@@ -13,37 +13,10 @@ import {
   type ResolvedIdentity,
   resolveIdentity,
 } from "./identity.ts";
+import { shortMemory } from "./short-memory.ts";
 
 const IDENTITY_MS = 60_000;
 const HOST_MS = 5 * 60_000;
-const MOST_KEPT = 1_000;
-
-/** One answer per question for a while. Failures are never kept. */
-export function shortMemory<T>(
-  load: (key: string) => Promise<T>,
-  keepForMs: number,
-  now: () => number = Date.now,
-): (key: string) => Promise<T> {
-  const kept = new Map<string, { answer: Promise<T>; until: number }>();
-  return (key) => {
-    const at = now();
-    const known = kept.get(key);
-    if (known && known.until > at) return known.answer;
-    kept.delete(key);
-    // The oldest go first, because a Map remembers the order.
-    for (const [oldest, { until }] of kept) {
-      if (until > at && kept.size < MOST_KEPT) break;
-      kept.delete(oldest);
-    }
-    const answer = load(key);
-    const entry = { answer, until: at + keepForMs };
-    kept.set(key, entry);
-    answer.catch(() => {
-      if (kept.get(key) === entry) kept.delete(key);
-    });
-    return answer;
-  };
-}
 
 const identities = shortMemory(resolveIdentity, IDENTITY_MS);
 const hosts = shortMemory((pdsUrl) => discoverAuthServer(pdsUrl), HOST_MS);

@@ -24,8 +24,10 @@ const LOGIN_HOST_PATHS = [
   // Each origin reports its own health to the deployment router.
   "/api/health",
   "/api/health/ready",
+  "/api/health/serving",
   "/api/locale",
   "/favicon.ico",
+  "/robots.txt",
   "/union.svg",
   "/styles.css",
   "/signin-preview.js",

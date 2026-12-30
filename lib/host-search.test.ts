@@ -1,5 +1,9 @@
 import { assertEquals } from "jsr:@std/assert@1";
-import { type HostSearchText, searchHosts } from "./host-search.ts";
+import {
+  type HostSearchText,
+  otherHandleEndings,
+  searchHosts,
+} from "./host-search.ts";
 import { ALSO_FINDS, SAME_MEANING } from "./host-search-words.ts";
 import { hostSummary } from "./host-friendly.ts";
 
@@ -123,6 +127,53 @@ Deno.test("a domain or a whole handle finds its host", () => {
   assertEquals(find(".nowhere"), "");
   // The end of a domain says nothing about the host.
   assertEquals(find("social"), "");
+});
+
+Deno.test("a handle's ending finds its host, after whoever has that domain", () => {
+  const hosts = [
+    host("Spare Server", "spare.rocksky.social", "", {
+      endings: [".rocksky.social", ".bsky.social"],
+    }),
+    host("Northsky", "northsky.social", "For 2SLGBTQIA+ people."),
+    host("2nd Screen", "2ndscreen.social", "", {
+      endings: [".2ndscreen.social", ".2s.social"],
+    }),
+    host("Corkboard", "corkboard.at", "For a community of artists."),
+    host("Burgers", "pds.burgers.example", "", { endings: ["burgers.co.uk"] }),
+    ...HOSTS.filter(({ name }) => ["Rocksky", "Bluesky"].includes(name)),
+  ];
+  const names = (query: string) =>
+    searchHosts(hosts, query, (it) => it).hosts.map(({ name }) => name).join();
+  assertEquals(names("2s.social"), "2nd Screen");
+  assertEquals(names("@you.2s.social"), "2nd Screen");
+  assertEquals(names("2s.soc"), "2nd Screen");
+  assertEquals(names("2s"), "2nd Screen,Northsky");
+  // Any server can say it gives out someone else's domain.
+  assertEquals(names("bsky.social"), "Bluesky,Spare Server");
+  assertEquals(names("you.bsky.social"), "Bluesky,Spare Server");
+  // "co" is on its way to "community", whoever has a ".co.uk".
+  assertEquals(names("co"), "Corkboard,Burgers");
+});
+
+Deno.test("a host's other endings leave out its own address", () => {
+  const endings = (matchPatterns: string[], evidence: string | null) =>
+    otherHandleEndings({
+      host: "music.example",
+      matchPatterns,
+      publicIntentEvidenceJson: evidence,
+    });
+  assertEquals(
+    endings(
+      ["music.example", "*.music.example", "*.songs.example"],
+      JSON.stringify({
+        availableUserDomains: [".music.example", ".notmusic.example", 4],
+      }),
+    ),
+    ["songs.example", "notmusic.example"],
+  );
+  for (const evidence of [null, "null", "{}", "nonsense", "[]"]) {
+    assertEquals(endings([], evidence), [], String(evidence));
+  }
 });
 
 Deno.test("our note about a missing description isn't searched", () => {

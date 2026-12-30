@@ -66,6 +66,24 @@ railway config plan --environment production --detailed-exit-code
 ```
 
 Expect only the three services under `atmosphere-account` and a clean plan.
+
+A deploy doesn't change these settings. Only applying the plan does. So when a
+release changes the TypeScript file:
+
+1. Deploy the code and check that it's live.
+2. Run the plan above. It should show only the changes in that release.
+3. Run `railway config apply --environment production`, then the plan again. It
+   should be clean.
+
+The first release with `/api/health/serving` needs these steps. The plan shows
+three changes to `web`: the new healthcheck path, and 30 seconds each for
+`overlapSeconds` and `drainingSeconds`. Until they're applied, a deploy can cut
+off people who are halfway through logging in.
+
+Older code doesn't have that path, so Railway would refuse to deploy it. Before
+going back to an older release, set the `web` healthcheck to
+`/api/health/ready`.
+
 These commands and the
 [Railway configuration migration](https://docs.railway.com/infrastructure-as-code)
 are independent of DNS. The original checkout has an ignored

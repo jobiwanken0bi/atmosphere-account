@@ -1,4 +1,4 @@
-import { IS_DEV, sessionSecret } from "./env.ts";
+import { IS_DEV, sessionSecret, sessionSecrets } from "./env.ts";
 import { createDbSelectionReplayStore } from "./atmosphere-login-replay.ts";
 import {
   b64uDecode,
@@ -12,14 +12,19 @@ import {
   cancelOAuthFlow,
   completeCallback,
   isOAuthConfigured,
+  startHostAccountCreation,
   startLogin,
 } from "./oauth.ts";
 
 const EXAMPLE_SESSION_COOKIE = "atmo_example_app";
 const EXAMPLE_SESSION_TTL_SEC = 30 * 60;
-const EXAMPLE_LOGIN_STATE_TTL_SEC = 15 * 60;
+// Long enough to make an account on the way.
+const EXAMPLE_LOGIN_STATE_TTL_SEC = 60 * 60;
 const EXAMPLE_LOGIN_STATE_PATTERN = /^[A-Za-z0-9_-]{32}$/;
 export const EXAMPLE_ATPROTO_OAUTH_SCOPE = "atproto";
+/** Back to the start, with a word about what happened. */
+export const EXAMPLE_NOT_SIGNED_IN_PATH =
+  "/examples/atmosphere-login/app?signed_in=0";
 
 export interface ExampleAppSession {
   did: string;
@@ -35,6 +40,7 @@ const ATMOSPHERE_LOGIN_DYNAMIC_CALLBACK_PARAMS = [
   "state",
   "did",
   "handle",
+  "signup_host",
   "iss",
   "inspect",
 ];
@@ -142,15 +148,8 @@ export async function readExampleLoginState(
   const dot = value.lastIndexOf(".");
   if (dot < 0 || value.slice(0, dot) !== state) return null;
   const signature = value.slice(dot + 1);
-  return signature && await hmacVerify(sessionSecret(), state, signature)
+  return signature && await hmacVerify(sessionSecrets(), state, signature)
     ? state
-    : null;
-}
-
-export function clearExampleLoginStateCookie(state: string): string | null {
-  const name = exampleLoginStateCookieName(state);
-  return name
-    ? `${name}=; ${exampleLoginStateCookieFlags(0).join("; ")}`
     : null;
 }
 
@@ -180,20 +179,43 @@ export function isExampleOAuthConfigured(origin: string): boolean {
   });
 }
 
+interface StartedOAuth {
+  redirectUrl: string;
+  state: string;
+  browserBinding: string;
+}
+
+function exampleOAuthClient(origin: string) {
+  return {
+    clientId: exampleAtprotoOAuthClientId(origin),
+    redirectUri: exampleAtprotoOAuthCallbackUri(origin),
+    scope: EXAMPLE_ATPROTO_OAUTH_SCOPE,
+    persistSession: false,
+  };
+}
+
 export async function startExampleAtprotoOAuth(
   origin: string,
   loginHint: string,
-): Promise<{ redirectUrl: string; state: string; browserBinding: string }> {
+): Promise<StartedOAuth> {
   return await startLogin(
     loginHint,
     "/examples/atmosphere-login/app",
     null,
-    {
-      clientId: exampleAtprotoOAuthClientId(origin),
-      redirectUri: exampleAtprotoOAuthCallbackUri(origin),
-      scope: EXAMPLE_ATPROTO_OAUTH_SCOPE,
-      persistSession: false,
-    },
+    exampleOAuthClient(origin),
+  );
+}
+
+/** Ask the host someone chose for a new account. */
+export async function startExampleSignup(
+  origin: string,
+  signupHost: string,
+): Promise<StartedOAuth> {
+  return await startHostAccountCreation(
+    signupHost,
+    "/examples/atmosphere-login/app",
+    null,
+    exampleOAuthClient(origin),
   );
 }
 
@@ -267,7 +289,7 @@ export async function readExampleAppSession(
   );
   const [payload, sig] = value.split(".");
   if (!payload || !sig) return null;
-  if (!await hmacVerify(sessionSecret(), payload, sig)) return null;
+  if (!await hmacVerify(sessionSecrets(), payload, sig)) return null;
   try {
     const parsed = JSON.parse(
       new TextDecoder().decode(b64uDecode(payload)),

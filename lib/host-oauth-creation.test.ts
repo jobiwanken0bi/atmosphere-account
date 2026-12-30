@@ -250,7 +250,7 @@ Deno.test("create choices paginate past unsupported first-page candidates", asyn
       sort: "recommended" as const,
     });
   };
-  const result = await loadDirectoryCandidates("", load);
+  const result = await loadDirectoryCandidates(load);
   assertEquals(pages, [1, 2]);
   assertEquals(result.map((h) => h.host), ["second.example.com"]);
   pages.length = 0;

@@ -26,6 +26,9 @@
     ]
   },
   "deploy": {
-    "preDeployCommand": "deno task db:prepare:postgres"
+    "preDeployCommand": "deno task db:prepare:postgres",
+    "healthcheckPath": "/api/health/serving",
+    "overlapSeconds": 30,
+    "drainingSeconds": 30
   }
 }

@@ -96,6 +96,9 @@ function setupFilm(root) {
     start();
   });
 
+  // The login screens link straight to the film.
+  if (location.hash === `#${root.id}`) link.click();
+
   async function close() {
     if (!dialog.open || dialog.classList.contains("closing")) return;
     movie.pause();

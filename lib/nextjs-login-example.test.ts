@@ -10,7 +10,9 @@ Deno.test("the Next.js example starts a login, checks it and hands it to the app
   const files = [
     "lib/atmosphere.ts",
     "app/login/route.ts",
+    "app/signup/route.ts",
     "app/login/callback/route.ts",
+    "app/login/handle/route.ts",
   ];
   for (const file of files) {
     const source = await Deno.readTextFile(
@@ -22,7 +24,7 @@ Deno.test("the Next.js example starts a login, checks it and hands it to the app
     // Next.js finds these without their endings. Deno wants them.
     await Deno.writeTextFile(
       `${project}/${file}`,
-      source.replace(/(lib\/(?:atmosphere|oauth))"/g, '$1.ts"'),
+      source.replace(/((?:lib|\.)\/(?:atmosphere|oauth))"/g, '$1.ts"'),
     );
   }
   await Deno.copyFile(
@@ -31,12 +33,28 @@ Deno.test("the Next.js example starts a login, checks it and hands it to the app
   );
   await Deno.writeTextFile(
     `${project}/lib/oauth.ts`,
-    "export const startOAuth = (did: string) => Promise.resolve(`https://host.example/authorize?for=${did}`);",
+    `export const returnUri = "${CALLBACK}";
+export const clientMetadata = { client_id: "https://app.example/oauth/client-metadata.json" };
+export const origin = "https://app.example";
+export const findPerson = async (typed: string) => {
+  if (typed !== "alice.example") throw new Error("no such handle");
+  return { did: "did:plc:alice" };
+};
+export const startOAuth = async ({ did }: { did: string }) => {
+  if (did === "did:plc:unreachable") throw new Error("host is down");
+  return \`https://host.example/authorize?for=\${did}\`;
+};
+export const startSignup = async (host: string) => {
+  if (host === "https://down.example") throw new Error("host is down");
+  return \`\${host}/authorize?prompt=create\`;
+};`,
   );
   const start = await import(`file://${project}/app/login/route.ts`);
+  const signup = await import(`file://${project}/app/signup/route.ts`);
   const callback = await import(
     `file://${project}/app/login/callback/route.ts`
   );
+  const byHandle = await import(`file://${project}/app/login/handle/route.ts`);
 
   const pair = await crypto.subtle.generateKey(
     { name: "ECDSA", namedCurve: "P-256" },
@@ -54,8 +72,8 @@ Deno.test("the Next.js example starts a login, checks it and hands it to the app
     );
   }) as typeof fetch;
 
-  const begin = () => {
-    const response: Response = start.GET();
+  const begin = (route = start) => {
+    const response: Response = route.GET();
     const picker = new URL(response.headers.get("location")!);
     return {
       picker,
@@ -81,21 +99,26 @@ Deno.test("the Next.js example starts a login, checks it and hands it to the app
   const choose = async (
     state: string,
     change: Record<string, unknown> = {},
+    typ?: string,
   ) => {
     const now = Math.floor(Date.now() / 1000);
-    const token = await signSelection({
-      iss: LOGIN,
-      aud: "https://app.example/oauth/client-metadata.json",
-      sub: "did:plc:alice",
-      handle: "alice.example",
-      return_uri: CALLBACK,
-      state,
-      app_name: "Example",
-      iat: now,
-      exp: now + 120,
-      jti: crypto.randomUUID(),
-      ...change,
-    }, pair.privateKey);
+    const token = await signSelection(
+      {
+        iss: LOGIN,
+        aud: "https://app.example/oauth/client-metadata.json",
+        sub: "did:plc:alice",
+        handle: "alice.example",
+        return_uri: CALLBACK,
+        state,
+        app_name: "Example",
+        iat: now,
+        exp: now + 120,
+        jti: crypto.randomUUID(),
+        ...change,
+      },
+      pair.privateKey,
+      typ,
+    );
     return {
       selection_token: token,
       client_id: "https://app.example/oauth/client-metadata.json",
@@ -125,10 +148,21 @@ Deno.test("the Next.js example starts a login, checks it and hands it to the app
           response.headers.get("location"),
           "https://host.example/authorize?for=did:plc:alice",
         );
-        assertStringIncludes(response.headers.get("set-cookie")!, "Max-Age=0");
         assertEquals(
           (await comeBack(answer, cookie)).headers.get("location"),
           "/?login=failed",
+        );
+
+        // Back from their host to the picker, and on with another account.
+        const kept = response.headers.get("set-cookie")!;
+        assertEquals(kept, cookie);
+        const other = await comeBack(
+          await choose(state, { sub: "did:plc:other" }),
+          kept,
+        );
+        assertEquals(
+          other.headers.get("location"),
+          "https://host.example/authorize?for=did:plc:other",
         );
       },
     );
@@ -173,6 +207,57 @@ Deno.test("the Next.js example starts a login, checks it and hands it to the app
       assertEquals(response.headers.get("location"), "/");
     });
 
+    await t.step("a host that's down is a failed login", async () => {
+      const { state, cookie } = begin();
+      const response = await comeBack(
+        await choose(state, { sub: "did:plc:unreachable" }),
+        cookie,
+      );
+      assertEquals(response.headers.get("location"), "/?login=failed");
+    });
+
+    await t.step("a new account is made at the host they chose", async () => {
+      const make = async (signup_host: string) => {
+        const { picker, state, cookie } = begin(signup);
+        assertEquals(picker.searchParams.get("prompt"), "create");
+        assertEquals(picker.searchParams.get("signup"), "host");
+        const answer = await choose(
+          state,
+          { sub: undefined, handle: undefined, signup_host },
+          "atmosphere-signup+jwt",
+        );
+        return (await comeBack(answer, cookie)).headers.get("location");
+      };
+      assertEquals(
+        await make("https://new.example"),
+        "https://new.example/authorize?prompt=create",
+      );
+      assertEquals(await make("https://down.example"), "/?login=failed");
+    });
+
+    await t.step("a handle works without the picker", async () => {
+      const type = async (handle: string, from = "same-origin") => {
+        const response: Response = await byHandle.GET(
+          new Request(`http://10.0.0.4:3000/login/handle?handle=${handle}`, {
+            headers: { "sec-fetch-site": from },
+          }),
+        );
+        return response.headers.get("location");
+      };
+      assertEquals(
+        await type("alice.example"),
+        "https://host.example/authorize?for=did:plc:alice",
+      );
+      assertEquals(
+        await type("nobody.example"),
+        "https://app.example/?login=failed",
+      );
+      assertEquals(
+        await type("alice.example", "cross-site"),
+        "https://app.example/",
+      );
+    });
+
     await t.step(
       "the keys are only fetched once",
       () => assertEquals(keyRequests, 1),
@@ -183,11 +268,13 @@ Deno.test("the Next.js example starts a login, checks it and hands it to the app
   }
 });
 
-async function signSelection(claims: Record<string, unknown>, key: CryptoKey) {
+async function signSelection(
+  claims: Record<string, unknown>,
+  key: CryptoKey,
+  typ = "atmosphere-login+jwt",
+) {
   const part = (value: unknown) => b64uEncode(JSON.stringify(value));
-  const signed = `${
-    part({ alg: "ES256", typ: "atmosphere-login+jwt", kid: "now" })
-  }.${part(claims)}`;
+  const signed = `${part({ alg: "ES256", typ, kid: "now" })}.${part(claims)}`;
   const signature = await crypto.subtle.sign(
     { name: "ECDSA", hash: "SHA-256" },
     key,

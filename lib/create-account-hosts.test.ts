@@ -3,9 +3,11 @@ import {
   listSeededAccountHostFallback,
 } from "./account-hosts.ts";
 import {
+  type CreateAccountHostOption,
   HOST_CAPABILITY_OAUTH_ACCOUNT_CREATION,
   hostSignupPage,
   isCreateAccountHostEligible as eligible,
+  listCreateAccountHostOptions,
   matchingPreviewSignups,
   sortCreateAccountHostOptions,
   supportsOAuthAccountCreation,
@@ -143,6 +145,24 @@ Deno.test("selfhosted.social advertises direct OAuth account creation", () => {
   assertEquals(supportsOAuthAccountCreation(host!), true);
 });
 
+function signupChoices(hosts: AccountHost[]): CreateAccountHostOption[] {
+  return hosts.map((host) => ({
+    name: host.host,
+    host: host.host,
+    href: `https://${host.host}/signup`,
+    description: "Test host",
+    location: null,
+    avatarUrl: null,
+    signupStatus: host.host.startsWith("open") ? "open" : "invite_required",
+    oauthAccountCreation: true,
+    statusLabel: "",
+    recommended: host.host === "invite-big.example",
+    recommendationLabel: host.host === "invite-big.example"
+      ? "Recommended by Test app"
+      : null,
+  }));
+}
+
 Deno.test("signup choices put popular open hosts before invite hosts, including app recommendations", () => {
   const base = listSeededAccountHostFallback()[0];
   const hosts = [
@@ -151,23 +171,7 @@ Deno.test("signup choices put popular open hosts before invite hosts, including 
     { ...base, host: "invite-small.example", observedAccountCount: 2 },
     { ...base, host: "open-big.example", observedAccountCount: 100 },
   ];
-  const choices = hosts.map((host) => ({
-    name: host.host,
-    host: host.host,
-    href: `https://${host.host}/signup`,
-    description: "Test host",
-    location: null,
-    avatarUrl: null,
-    signupStatus: host.host.startsWith("open")
-      ? "open" as const
-      : "invite_required" as const,
-    oauthAccountCreation: true,
-    statusLabel: "",
-    recommended: host.host === "invite-big.example",
-    recommendationLabel: host.host === "invite-big.example"
-      ? "Recommended by Test app"
-      : null,
-  }));
+  const choices = signupChoices(hosts);
   const sorted = sortCreateAccountHostOptions(choices, hosts);
   assertEquals(
     sorted.map((host) => host.host).join(","),
@@ -175,6 +179,30 @@ Deno.test("signup choices put popular open hosts before invite hosts, including 
   );
   assertEquals(sorted[2].recommendationLabel, "Recommended by Test app");
   assertEquals(choices[0].host, "invite-big.example");
+});
+
+Deno.test("signup choices start with established hosts that are for anyone", () => {
+  const base = listSeededAccountHostFallback()[0];
+  const kinds = {
+    "open-app.example": "app",
+    "open-anyone.example": "general",
+    "open-new.example": "general",
+    "invite-anyone.example": "general",
+  } as const;
+  const hosts = [
+    { ...base, host: "open-app.example", observedAccountCount: 9_000 },
+    { ...base, host: "open-new.example", observedAccountCount: 8 },
+    { ...base, host: "open-anyone.example", observedAccountCount: 2_000 },
+    { ...base, host: "invite-anyone.example", observedAccountCount: 50_000 },
+  ];
+  const choices = signupChoices(hosts).map((choice) => ({
+    ...choice,
+    kind: kinds[choice.host as keyof typeof kinds],
+  }));
+  assertEquals(
+    sortCreateAccountHostOptions(choices, hosts).map(({ host }) => host).join(),
+    "open-anyone.example,open-app.example,open-new.example,invite-anyone.example",
+  );
 });
 
 Deno.test("an unclaimed host can't choose where people are sent to sign up", () => {
@@ -194,4 +222,36 @@ Deno.test("an unclaimed host can't choose where people are sent to sign up", () 
     "https://somewhere-else.com/join",
   );
   assertEquals(hostSignupPage({ ...host, signupStatus: "closed" }), null);
+});
+
+Deno.test("a crowd on the create page reads the directory once", async () => {
+  const before = Deno.env.get("TURSO_DATABASE_URL");
+  Deno.env.set("TURSO_DATABASE_URL", "file::memory:");
+  const realFetch = globalThis.fetch;
+  // Running on localhost, the list is filled in from the live site.
+  globalThis.fetch = () => Promise.resolve(Response.json({ hosts: [] }));
+  try {
+    const { migrate, withDb } = await import("./db.ts");
+    await migrate();
+    const db = await withDb((c) => Promise.resolve(c));
+    const { execute } = db;
+    let queries = 0;
+    db.execute = ((...args: Parameters<typeof execute>) => {
+      queries++;
+      return execute.apply(db, args);
+    }) as typeof execute;
+    await listCreateAccountHostOptions();
+    assertEquals(queries > 0, true);
+    queries = 0;
+    await Promise.all(
+      Array.from({ length: 50 }, () => listCreateAccountHostOptions()),
+    );
+    await listCreateAccountHostOptions({ query: "social" });
+    assertEquals(queries, 0);
+    db.execute = execute;
+  } finally {
+    globalThis.fetch = realFetch;
+    if (before === undefined) Deno.env.delete("TURSO_DATABASE_URL");
+    else Deno.env.set("TURSO_DATABASE_URL", before);
+  }
 });

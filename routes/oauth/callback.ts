@@ -18,6 +18,7 @@ import {
   cancelOAuthFlow,
   completeCallback,
   isOAuthConfigured,
+  LoginAlreadyUsedError,
   type SignInIntent,
 } from "../../lib/oauth.ts";
 import { oauthClientConfigForRequest } from "../../lib/atmosphere-origins.ts";
@@ -60,7 +61,12 @@ import {
   readOAuthFlowBindingCookie,
 } from "../../lib/oauth-flow-binding.ts";
 import { normalizeSignInHandleHint } from "../../lib/signin-handle.ts";
-import { logOAuthFailure } from "../../lib/oauth-failure.ts";
+import {
+  logOAuthFailure,
+  oauthFailureReason,
+  signInProblem,
+} from "../../lib/oauth-failure.ts";
+import { countLogin } from "../../lib/login-metrics.ts";
 
 const MAX_OAUTH_CALLBACK_QUERY_BYTES = 16_384;
 
@@ -98,37 +104,6 @@ export function oauthErrorPermission(error: string): "denied" | "failed" {
   return error === "access_denied" || error === "user_cancelled"
     ? "denied"
     : "failed";
-}
-
-export function oauthCompletedFailureLocation(
-  result:
-    & Pick<
-      CallbackResult,
-      | "returnTo"
-      | "continuation"
-      | "capabilities"
-      | "intent"
-      | "mode"
-      | "chooseAnotherAccount"
-      | "action"
-      | "targetName"
-    >
-    & { handle?: string },
-): string {
-  const returnTo = result.returnTo && isSafeRelativePath(result.returnTo)
-    ? result.returnTo
-    : "/account";
-  if (result.continuation === "login_selection") return returnTo;
-  return oauthRetryLocation({
-    next: returnTo,
-    permission: "failed",
-    capabilities: result.capabilities ?? ["identity"],
-    intent: result.intent,
-    chooseAnotherAccount: true,
-    action: result.action,
-    targetName: result.targetName,
-    handle: result.handle,
-  });
 }
 
 export function readOAuthCallbackParameters(url: URL): {
@@ -178,6 +153,7 @@ export const handler = define.handlers({
     }
     const browserBinding = readOAuthFlowBindingCookie(ctx.req, state);
     if (!browserBinding) {
+      countLogin("callback", "different_browser");
       return await loginMessageResponse({
         title: EXPIRED_LOGIN.title,
         message: "It may already be finished, or have opened in a different " +
@@ -185,95 +161,76 @@ export const handler = define.handlers({
           "again.",
       }, 400);
     }
-    if (error) {
-      const cancelled = await cancelOAuthFlow(
-        state,
-        { clientId: oauth.clientId, redirectUri: oauth.redirectUri },
-        browserBinding,
-      ).catch(() => null);
-      if (cancelled) {
-        const permission = oauthErrorPermission(error);
-        const location = permission === "denied"
-          ? oauthCancellationRedirect(cancelled)
-          : oauthFailureRedirect(cancelled);
-        return withClearedOAuthFlowBinding(
-          new Response(null, {
-            status: 303,
-            headers: { location, "cache-control": "no-store" },
-          }),
-          state,
-        );
-      }
-      return withClearedOAuthFlowBinding(
+    const client = { clientId: oauth.clientId, redirectUri: oauth.redirectUri };
+    // This keeps the cookie, so the same address can still finish the login.
+    const tryAgain = () => loginMessageResponse(unavailableLogin(ctx.url), 503);
+    const goTo = (location: string) =>
+      withClearedOAuthFlowBinding(
         new Response(null, {
           status: 303,
-          headers: {
-            location: oauthRetryLocation({
-              next: "/account",
-              permission: oauthErrorPermission(error),
-              capabilities: ["identity"],
-              action: "account",
-            }),
-            "cache-control": "no-store",
-          },
+          headers: { location, "cache-control": "no-store" },
         }),
         state,
       );
-    }
-    if (!code || !iss) {
-      return withClearedOAuthFlowBinding(
-        await loginMessageResponse(EXPIRED_LOGIN, 400),
-        state,
-      );
-    }
-    let completedResult: Awaited<ReturnType<typeof completeCallback>> | null =
-      null;
+    const lostLogin = (permission: "denied" | "failed") =>
+      oauthRetryLocation({
+        next: "/account",
+        permission,
+        capabilities: ["identity"],
+        action: "account",
+      });
+    let completedResult: CallbackResult | null = null;
     try {
-      const result = await completeCallback(
+      if (error) {
+        const permission = oauthErrorPermission(error);
+        countLogin("callback", permission);
+        const cancelled = await cancelOAuthFlow(state, client, browserBinding);
+        if (!cancelled) return goTo(lostLogin(permission));
+        return goTo(
+          permission === "denied"
+            ? oauthCancellationRedirect(cancelled)
+            : oauthFailureRedirect(cancelled),
+        );
+      }
+      if (!code || !iss) {
+        return withClearedOAuthFlowBinding(
+          await loginMessageResponse(EXPIRED_LOGIN, 400),
+          state,
+        );
+      }
+      completedResult = await completeCallback(
         { state, code, iss },
-        { clientId: oauth.clientId, redirectUri: oauth.redirectUri },
+        client,
         browserBinding,
       );
-      completedResult = result;
-      return await finishCallback(result, ctx.req, state);
+      return await finishCallback(completedResult, ctx.req, state);
     } catch (failure) {
+      countLogin("callback", oauthFailureReason(failure));
       logOAuthFailure(completedResult ? "finish" : "callback", failure, {
         forApp: completedResult?.continuation === "login_selection",
       });
-      if (completedResult) {
-        return withClearedOAuthFlowBinding(
-          new Response(null, {
-            status: 303,
-            headers: {
-              location: oauthCompletedFailureLocation(completedResult),
-              "cache-control": "no-store",
-            },
-          }),
-          state,
+      if (failure instanceof LoginAlreadyUsedError) {
+        const { returnTo } = failure;
+        return goTo(
+          returnTo && isSafeRelativePath(returnTo) ? returnTo : "/account",
         );
       }
-      const failed = await cancelOAuthFlow(
-        state,
-        { clientId: oauth.clientId, redirectUri: oauth.redirectUri },
-        browserBinding,
-      ).catch(() => null);
-      return withClearedOAuthFlowBinding(
-        new Response(null, {
-          status: 303,
-          headers: {
-            location: failed
-              ? oauthFailureRedirect(failed)
-              : oauthRetryLocation({
-                next: "/account",
-                permission: "failed",
-                capabilities: ["identity"],
-                action: "account",
-              }),
-            "cache-control": "no-store",
-          },
-        }),
-        state,
-      );
+      // Once the host has said yes, whatever goes wrong is ours.
+      // When a host's address can't be looked up, the login isn't used yet.
+      if (
+        completedResult || signInProblem(failure) === "ours" ||
+        oauthFailureReason(failure) === "host_dns"
+      ) {
+        return await tryAgain();
+      }
+      try {
+        const failed = await cancelOAuthFlow(state, client, browserBinding);
+        return goTo(
+          failed ? oauthFailureRedirect(failed) : lostLogin("failed"),
+        );
+      } catch {
+        return await tryAgain();
+      }
     }
   },
 });
@@ -320,11 +277,11 @@ export async function finishCallback(
   const session = staysLoggedIn
     ? await via.createSession({ did: result.did, handle: result.handle })
     : null;
-  // Nice to have, so a slow host doesn't hold anyone up for them.
-  const [bskyProfile] = await Promise.all([
-    withinReason(via.getBskyProfile(result.pdsUrl, result.did)),
-    withinReason(via.observeAccountHost(result.pdsUrl)),
-  ]);
+  // Nice to have, so a slow host doesn't hold anyone up for it.
+  const bskyProfile = await withinReason(
+    via.getBskyProfile(result.pdsUrl, result.did),
+  );
+  void via.observeAccountHost(result.pdsUrl).catch(() => {});
   const identityProfile = microblogAccountIdentity(bskyProfile);
   const remembered = await readRememberedAccountsFromHeader(
     req.headers.get("cookie"),
@@ -336,6 +293,7 @@ export async function finishCallback(
       handle: result.handle,
       pdsUrl: result.pdsUrl,
       avatarCid: identityProfile.avatarCid,
+      checkedAt: Math.floor(Date.now() / 1000),
     })
   ) headers.append("set-cookie", cookie);
   const clearBinding = clearOAuthFlowBindingCookie(state);
@@ -405,6 +363,7 @@ export async function finishCallback(
     await via.destroySession(req);
     headers.append("set-cookie", buildSessionCookie(session));
   }
+  countLogin("callback", "ok");
   return new Response(null, { status: 303, headers });
 }
 
@@ -428,6 +387,7 @@ export function oauthCancellationRedirect(
       capabilities,
       action,
       name: cancelled.targetName,
+      continuation: cancelled.continuation,
       error: "authorization_cancelled",
     });
   }
@@ -472,6 +432,7 @@ function oauthFailureRedirect(failed: CancelledOAuthFlow): string {
       capabilities,
       action,
       name: failed.targetName,
+      continuation: failed.continuation,
       error: "creation_unavailable",
     });
   }

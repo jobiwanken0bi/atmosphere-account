@@ -8,6 +8,7 @@ import type { PreviewId } from "./lib/social-previews.ts";
 export interface SessionUser {
   did: string;
   handle: string;
+  loggedInAt?: number;
 }
 
 /**
@@ -38,6 +39,8 @@ export interface PageMeta {
    * pages so crawlers dedupe trailing-slash vs non-slash variants.
    */
   canonicalUrl?: string;
+  /** Where the same page is as Markdown, for agents that read the head. */
+  markdownUrl?: string;
   /** AT URI asserted by a canonical Standard.site document permalink. */
   standardSiteDocumentUri?: string;
 }

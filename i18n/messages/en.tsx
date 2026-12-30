@@ -41,6 +41,7 @@ const en = {
   },
 
   hero: {
+    create: "Create an account",
     learn: "How it works",
     headline: (): VNode => (
       <>
@@ -287,25 +288,6 @@ const en = {
     searchLabel: "Search account hosts",
     searchPlaceholder: "Name, place, interest…",
     search: "Search",
-    clearSearch: "Clear Search",
-    showAll: "Show All Hosts",
-    sortLabel: "Sort hosts",
-    sortRecommended: "Popular",
-    sortBest: "Best",
-    sortName: "A–Z",
-    signupLabel: "Filter by who can join",
-    count: (count: number): string =>
-      `${count.toLocaleString("en")} ${count === 1 ? "host" : "hosts"}`,
-    matches: (count: number, query: string): string =>
-      `${count.toLocaleString("en")} ${
-        count === 1 ? "host matches" : "hosts match"
-      } “${query}”`,
-    noQueryMatch: (query: string): string => `No hosts match “${query}”.`,
-    noFilterMatch: "No hosts match that.",
-    loadError: "The host list didn’t load. Try again in a moment.",
-    loadingMore: "Loading…",
-    showing: (shown: number, total: number): string =>
-      `Showing ${shown.toLocaleString("en")} of ${total.toLocaleString("en")}`,
     accounts: (count: number): string =>
       `${count.toLocaleString("en")} account${count === 1 ? "" : "s"}`,
     compactAccounts: (count: number): string =>
@@ -652,7 +634,7 @@ const en = {
         <span style={{ opacity: 0.9 }}>— Buckminster Fuller</span>
       </>
     ),
-    backToTop: "Back to top",
+    backToTop: "Back to Top",
   },
 
   appShowcase: {

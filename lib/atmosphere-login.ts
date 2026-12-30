@@ -1,14 +1,18 @@
-import { type DbClient, isPostgresBackend, withDb } from "./db.ts";
+import { type DbClient, withDb } from "./db.ts";
 import { b64uDecode, loadSigningKey, randomB64u, signEs256 } from "./jose.ts";
 import {
   loginSelectionPublicJwks,
   oauthSelectionPublicKey,
 } from "./oauth-public-jwks.ts";
 import {
+  type AtmosphereAnswerClaims,
   type AtmosphereSelectionClaims,
   type AtmosphereSelectionReplayStore,
   type AtmosphereSelectionVerificationResult,
+  type AtmosphereSignupClaims,
+  type VerifyAtmosphereSelectionOptions,
   verifyAtmosphereSelectionToken,
+  verifyAtmosphereSignupToken,
 } from "./atmosphere-login-sdk.ts";
 import {
   clientId as atmosphereClientId,
@@ -37,9 +41,13 @@ import {
 import {
   type LoginAvailability,
   type LoginIdentity,
+  loginIdentityFromRow,
   readLoginIdentity,
 } from "./login-identity.ts";
 import { listApprovedLoginHosts } from "./login-host-grants.ts";
+import { createLoginAppCache } from "./login-app-cache.ts";
+import { shortMemory } from "./short-memory.ts";
+import { fetchPinnedPublicHttps } from "./pinned-public-https.ts";
 
 const SELECTION_TOKEN_TTL_SEC = 2 * 60;
 const MAX_STATE_LEN = 500;
@@ -47,15 +55,19 @@ const MAX_SCOPE_LEN = 1000;
 const MAX_URL_LEN = 2048;
 const MAX_ALLOWED_RETURN_URIS = 20;
 const MAX_REVIEW_NOTES_LEN = 2000;
+const MAX_LOGIN_APPS_PER_OWNER = 50;
 export const LOGIN_APP_CLIENT_ID_CONFLICT_MESSAGE =
   "This client ID is already registered to another app account. If you run its website, add your account’s DID as owner_did in /.well-known/atmosphere-login.json there, then try again.";
 export const LOGIN_APP_BLOCKED_OWNER_MESSAGE =
   "One of your apps is blocked from Login with Atmosphere. Contact Atmosphere Account before deleting it or adding another.";
+const LOGIN_APP_LIMIT_MESSAGE =
+  `You have ${MAX_LOGIN_APPS_PER_OWNER} login environments, and that’s the most one account can have. Delete one you don’t use, then try again.`;
 export const LOGIN_APP_STALE_ENVIRONMENT_MESSAGE =
   "This login environment changed in another tab. Reload before saving.";
 export const ATMOSPHERE_LOGIN_MANIFEST_VERSION = "atmosphere.login.v0.1";
 const ATMOSPHERE_LOGIN_MANIFEST_PATH = "/.well-known/atmosphere-login.json";
 const ATMOSPHERE_LOGIN_MANIFEST_TIMEOUT_MS = 3_000;
+const ATMOSPHERE_LOGIN_MANIFEST_KEPT_MS = 60_000;
 const MAX_ATMOSPHERE_LOGIN_MANIFEST_BYTES = 64_000;
 const EXAMPLE_LOGIN_CLIENT_METADATA_PATH =
   "/examples/atmosphere-login/client-metadata.json";
@@ -66,6 +78,8 @@ export interface LoginRequest {
   returnUri: string;
   state: string;
   scope: string | null;
+  /** The app starts signups itself, so it only needs the host's address. */
+  signup?: "host";
 }
 
 export interface LoginApp {
@@ -162,6 +176,9 @@ export class LoginRequestError extends Error {
   status: number;
   /** Only the app's developer can fix this one. */
   forDeveloper: boolean;
+  /** For counting. The app is only named when it's registered. */
+  reason = "bad_request";
+  registeredClientId?: string;
 
   constructor(message: string, status = 400, forDeveloper = status === 400) {
     super(message);
@@ -477,6 +494,7 @@ export function readLoginRequest(url: URL): LoginRequest {
   const returnUri = (returnUriValue ?? redirectUriValue)?.trim();
   const state = singleLoginRequestValue(url, "state")?.trim();
   const scope = singleLoginRequestValue(url, "scope")?.trim() || null;
+  const signup = singleLoginRequestValue(url, "signup");
   if (!clientId) throw new LoginRequestError("missing client_id");
   if (!returnUri) throw new LoginRequestError("missing return_uri");
   if (!state) throw new LoginRequestError("missing state");
@@ -492,7 +510,10 @@ export function readLoginRequest(url: URL): LoginRequest {
   if (scope && scope.length > MAX_SCOPE_LEN) {
     throw new LoginRequestError("scope is too long");
   }
-  return { clientId, returnUri, state, scope };
+  if (signup !== null && signup !== "host") {
+    throw new LoginRequestError("signup can only be host");
+  }
+  return { clientId, returnUri, state, scope, ...(signup && { signup }) };
 }
 
 function singleLoginRequestValue(url: URL, key: string): string | null {
@@ -510,6 +531,7 @@ export function loginRequestToPath(req: LoginRequest): string {
     state: req.state,
   });
   if (req.scope) params.set("scope", req.scope);
+  if (req.signup) params.set("signup", req.signup);
   return `/login/select?${params.toString()}`;
 }
 
@@ -840,30 +862,103 @@ export async function syncLoginAppProfileIdentityWithClient(
 
 async function hydrateLoginAppRow(
   input: Record<string, unknown>,
-  knownOwnerProfile?: LoginAppProfileIdentity,
 ): Promise<LoginApp> {
-  const linkStatus = readLinkStatus(input.link_status);
-  if (linkStatus === "system_fixture") return rowToLoginApp(input);
-
-  const rowAppDid = typeof input.app_did === "string" ? input.app_did : null;
-  const rowProfileUri = typeof input.app_profile_uri === "string"
-    ? input.app_profile_uri
+  const profile = readLinkStatus(input.link_status) === "linked"
+    ? await getLinkedLoginAppProfile(
+      typeof input.app_did === "string" ? input.app_did : null,
+      typeof input.app_profile_uri === "string" ? input.app_profile_uri : null,
+    )
     : null;
-  const profile = linkStatus === "linked"
-    ? knownOwnerProfile
-      ? rowAppDid === knownOwnerProfile.did ? knownOwnerProfile : null
-      : await getLinkedLoginAppProfile(rowAppDid, rowProfileUri)
-    : null;
-  // A missing binding must remain unavailable even if that owner creates
-  // another identity later. Only an exact, existing binding can be used.
-  if (
-    !profile || linkStatus !== "linked" ||
-    profile.profileUri !== rowProfileUri ||
-    profile.did !== rowAppDid || input.contact_did !== profile.did
-  ) return rowToLoginApp(input);
+  if (!profile || !isBoundToProfile(input, profile)) {
+    return rowToLoginApp(input);
+  }
   const row = await bindLoginAppRowToProfile(input, profile);
   return rowToLoginApp(row, profile);
 }
+
+/** A missing binding must remain unavailable even if that owner creates
+ * another identity later. Only an exact, existing binding can be used. */
+function isBoundToProfile(
+  row: Record<string, unknown>,
+  profile: LoginAppProfileIdentity,
+): boolean {
+  return readLinkStatus(row.link_status) === "linked" &&
+    row.app_profile_uri === profile.profileUri &&
+    row.app_did === profile.did && row.contact_did === profile.did;
+}
+
+/** The same answer as hydrating it, without saving anything. */
+function loginAppFromRow(
+  row: Record<string, unknown>,
+  profile: LoginAppProfileIdentity | null,
+): LoginApp {
+  if (!profile || !isBoundToProfile(row, profile)) return rowToLoginApp(row);
+  const app = rowToLoginApp(row, profile);
+  // Trust was given to the name and logo saved with it.
+  return rowIdentityChanged(row, profile)
+    ? {
+      ...app,
+      status: loginAppStatusAfterProfileIdentityChange(
+        app.status,
+        app.clientId,
+        app.allowedReturnUris,
+      ),
+    }
+    : app;
+}
+
+const LOGIN_PROFILE_COLUMNS = [
+  "owner_did",
+  "id",
+  "profile_uri",
+  "name",
+  "homepage",
+  "logo_uri",
+  "updated_at",
+  "availability",
+];
+
+/** One small read and no writes, for what every login goes through. */
+export async function readLoginApp(
+  clientId: string,
+): Promise<LoginApp | null> {
+  const { rows } = await withDb((c) =>
+    c.execute({
+      sql: `
+        SELECT a.*, ${
+        LOGIN_PROFILE_COLUMNS.map((name) => `p.${name} AS p_${name}`).join(", ")
+      }
+        FROM login_app a
+        LEFT JOIN login_profile p ON p.owner_did = a.app_did
+        WHERE a.client_id = ?
+      `,
+      args: [clientId],
+    })
+  );
+  const row = rows[0];
+  if (!row) return null;
+  const owner = String(row.app_did);
+  const identity = loginIdentityFromRow(
+    Object.fromEntries(
+      LOGIN_PROFILE_COLUMNS.map((name) => [name, row[`p_${name}`]]),
+    ),
+    owner,
+  );
+  return loginAppFromRow(
+    row,
+    identity &&
+      loginAppProfileIdentityFromListing(
+        owner,
+        identity,
+        identity.availability,
+      ),
+  );
+}
+
+const pickerApps = createLoginAppCache(readLoginApp);
+/** Only for the picker. It can be a little behind, and longer when the database
+ * is down. */
+export const getLoginAppForPicker = pickerApps.get;
 
 export async function getLoginApp(
   clientId: string,
@@ -890,27 +985,77 @@ export async function listLoginAppsForOwner(
   const profile = knownOwnerProfile ?? await getLoginAppProfileForOwner(owner);
   if (!profile) return [];
   const rows = await withDb(async (c) => {
-    const appNameOrder = isPostgresBackend()
-      ? "lower(app_name)"
-      : "app_name COLLATE NOCASE";
-    const result = await c.execute({
+    const renamed = await shareLoginIdentityWithClient(c, profile);
+    const { rows } = await c.execute({
       sql: `
         SELECT * FROM login_app
         WHERE app_did = ?
           OR (app_did IS NULL AND contact_did = ?)
-        ORDER BY updated_at DESC, ${appNameOrder}
+        ORDER BY updated_at DESC, client_id ASC
+        LIMIT ${MAX_LOGIN_APPS_PER_OWNER}
       `,
       args: [owner, owner],
     });
-    return result.rows as Record<string, unknown>[];
+    if (renamed) {
+      rows.forEach((row) => pickerApps.forget(String(row.client_id)));
+    }
+    return rows;
   });
-  const apps = await Promise.all(
-    rows.map((row) => hydrateLoginAppRow(row, profile)),
-  );
-  return apps.filter((app) =>
+  return rows.map((row) => loginAppFromRow(row, profile)).filter((app) =>
     app.identityAvailable && app.appDid === profile.did &&
     app.appProfileUri === profile.profileUri
   );
+}
+
+/** An owner's apps share one name, website and logo, so a change reaches them
+ * all at once. Whatever trust they had was given to the old ones. */
+async function shareLoginIdentityWithClient(
+  c: DbClient,
+  profile: LoginAppProfileIdentity,
+): Promise<boolean> {
+  const revision = randomB64u(18);
+  const unlessBlocked = (column: string, value: string) =>
+    `${column} = CASE WHEN status = 'blocked' THEN ${column} ELSE ${value} END`;
+  const result = await c.execute({
+    sql: `
+      UPDATE login_app
+      SET app_name = ?,
+          app_uri = ?,
+          logo_uri = ?,
+          profile_identity_fingerprint = ?,
+          profile_identity_updated_at = ?,
+          review_revision = ?,
+          environment_revision = ?,
+          status = CASE WHEN status = 'trusted' THEN 'unverified' ELSE status END,
+          ${unlessBlocked("review_status", "'none'")},
+          ${unlessBlocked("review_requested_at", "NULL")},
+          ${unlessBlocked("review_notes", "NULL")},
+          ${unlessBlocked("review_decision_at", "NULL")},
+          ${unlessBlocked("review_decision_by", "NULL")},
+          ${unlessBlocked("review_decision_reason", "NULL")},
+          updated_at = ?
+      WHERE app_did = ?
+        AND contact_did = ?
+        AND app_profile_uri = ?
+        AND link_status = 'linked'
+        AND profile_identity_fingerprint <> ?
+    `,
+    args: [
+      profile.name,
+      profile.homepage,
+      profile.logoUri,
+      profile.identityFingerprint,
+      profile.updatedAt,
+      revision,
+      revision,
+      Date.now(),
+      profile.did,
+      profile.did,
+      profile.profileUri,
+      profile.identityFingerprint,
+    ],
+  });
+  return result.rowsAffected > 0;
 }
 
 /**
@@ -939,18 +1084,13 @@ export async function listRecoverableLoginAppsForOwner(
             (app_did IS NULL AND contact_did = ?)
           )
         ORDER BY updated_at DESC, client_id ASC
+        LIMIT ${MAX_LOGIN_APPS_PER_OWNER}
       `,
       args: [owner, owner],
     });
     return result.rows as Record<string, unknown>[];
   });
-  return await Promise.all(rows.map(async (row) => {
-    try {
-      return await hydrateLoginAppRow(row, profile ?? undefined);
-    } catch {
-      return rowToLoginApp(row);
-    }
-  }));
+  return rows.map((row) => loginAppFromRow(row, profile));
 }
 
 export async function getLoginAppForOwner(
@@ -976,6 +1116,7 @@ export async function deleteLoginAppForOwner(
   const deleted = await withDb((c) =>
     deleteLoginAppForOwnerWithClient(c, owner, clientId)
   );
+  pickerApps.forget(clientId.trim());
   if (!deleted) {
     const app = await getLoginApp(clientId.trim());
     if (app?.status === "blocked" && isLoginAppOwner(app, owner)) {
@@ -1285,12 +1426,6 @@ export interface LoginAppUpsertInput {
   preferredAccountHost?: string | null;
 }
 
-export async function upsertLoginApp(
-  app: LoginAppUpsertInput,
-): Promise<boolean> {
-  return await withDb((c) => upsertLoginAppWithClient(c, app));
-}
-
 export async function upsertLoginAppWithClient(
   c: DbClient,
   app: LoginAppUpsertInput,
@@ -1331,12 +1466,18 @@ export async function upsertLoginAppWithClient(
         )
         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
         WHERE ? <> 'linked'
-          OR EXISTS (
-            SELECT 1
-            FROM login_profile
-            WHERE profile_uri = ? AND updated_at = ?
-              AND owner_did = ? AND owner_did = ?
-              AND availability = 'available'
+          OR (
+            EXISTS (
+              SELECT 1
+              FROM login_profile
+              WHERE profile_uri = ? AND updated_at = ?
+                AND owner_did = ? AND owner_did = ?
+                AND availability = 'available'
+            )
+            AND (
+              EXISTS (SELECT 1 FROM login_app WHERE client_id = ?)
+              OR (${OWNED_LOGIN_APPS_COUNT}) < ${MAX_LOGIN_APPS_PER_OWNER}
+            )
           )
         ON CONFLICT(client_id) DO UPDATE SET
           app_name = excluded.app_name,
@@ -1454,6 +1595,9 @@ export async function upsertLoginAppWithClient(
       app.profileIdentityUpdatedAt ?? null,
       app.appDid ?? null,
       app.contactDid ?? null,
+      app.clientId,
+      app.appDid ?? null,
+      app.contactDid ?? null,
       expectedEnvironmentRevision,
       expectedEnvironmentRevision,
       app.insertOnly ? 1 : 0,
@@ -1466,6 +1610,11 @@ function isLoginAppOwner(app: LoginApp, owner: string): boolean {
   return app.linkStatus !== "system_fixture" &&
     (app.appDid ?? app.contactDid) === owner;
 }
+
+const OWNED_LOGIN_APPS_COUNT = `
+  SELECT COUNT(*) FROM login_app
+  WHERE app_did = ? OR (app_did IS NULL AND contact_did = ?)
+`;
 
 export async function ownerHasBlockedApp(
   c: DbClient,
@@ -1483,6 +1632,36 @@ export async function ownerHasBlockedApp(
   return rows.length > 0;
 }
 
+async function assertMayAddLoginApp(owner: string): Promise<void> {
+  await withDb(async (c) => {
+    if (await ownerHasBlockedApp(c, owner)) {
+      throw new LoginRequestError(LOGIN_APP_BLOCKED_OWNER_MESSAGE, 403);
+    }
+    const { rows } = await c.execute({
+      sql: `SELECT (${OWNED_LOGIN_APPS_COUNT}) AS count`,
+      args: [owner, owner],
+    });
+    if (Number(rows[0].count) >= MAX_LOGIN_APPS_PER_OWNER) {
+      throw new LoginRequestError(LOGIN_APP_LIMIT_MESSAGE, 409);
+    }
+  });
+}
+
+/** Two apps added at once wouldn't count each other, so on Postgres one waits
+ * for the other. SQLite only ever does one thing at a time. */
+async function saveLoginAppInTurn(app: LoginAppUpsertInput): Promise<boolean> {
+  return await withDb(async (c) => {
+    if (!c.withTransaction) return await upsertLoginAppWithClient(c, app);
+    return await c.withTransaction(async (c) => {
+      await c.execute({
+        sql: "SELECT 1 FROM login_profile WHERE owner_did = ? FOR UPDATE",
+        args: [app.appDid],
+      });
+      return await upsertLoginAppWithClient(c, app);
+    });
+  });
+}
+
 /**
  * Registering a client ID doesn't prove you run its website, so somebody else
  * can get there first. The website can: when its own file names this account
@@ -1494,13 +1673,54 @@ async function reclaimLoginAppClientId(
   owner: string,
   options: FetchLoginManifestOptions,
 ): Promise<boolean> {
-  if (app.linkStatus === "system_fixture" || app.status === "blocked") {
-    return false;
-  }
+  if (app.linkStatus === "system_fixture") return false;
+  const blocked = app.status === "blocked";
+  // One that sends people back to its own website was most likely blocked with
+  // whoever runs it, so naming a second account there doesn't let it back in.
+  if (blocked && returnsToOwnWebsite(app)) return false;
   if (!await clientIdWebsiteNamesOwner(app.clientId, owner, options)) {
     return false;
   }
-  return await withDb((c) => releaseLoginAppClientId(c, app));
+  const released = await withDb((c) =>
+    blocked ? setAsideBlockedLoginApp(c, app) : releaseLoginAppClientId(c, app)
+  );
+  pickerApps.forget(app.clientId);
+  return released;
+}
+
+function returnsToOwnWebsite(app: LoginApp): boolean {
+  const { hostname } = new URL(app.clientId);
+  return app.allowedReturnUris.every((uri) =>
+    hostsRelated(new URL(uri).hostname, hostname)
+  );
+}
+
+/** The client ID is free again, and the account that was blocked stays blocked.
+ * No app can use the new address, because a client ID never keeps its `#`. */
+async function setAsideBlockedLoginApp(
+  c: DbClient,
+  app: LoginApp,
+): Promise<boolean> {
+  // Nothing uses these any more, but old ones would hold it in place.
+  await c.execute({
+    sql: "DELETE FROM login_app_connection WHERE client_id = ?",
+    args: [app.clientId],
+  });
+  const result = await c.execute({
+    sql: `
+      UPDATE login_app SET client_id = ?
+      WHERE client_id = ?
+        AND status = 'blocked'
+        AND link_status <> 'system_fixture'
+        AND COALESCE(environment_revision, '') = ?
+    `,
+    args: [
+      `${app.clientId}#blocked-${randomB64u(9)}`,
+      app.clientId,
+      app.environmentRevision ?? "",
+    ],
+  });
+  return Number(result.rowsAffected ?? 0) === 1;
 }
 
 export async function releaseLoginAppClientId(
@@ -1561,22 +1781,26 @@ export async function registerLoginAppForOwner(
     input.allowedReturnUris,
   );
 
-  let existing = await getLoginApp(clientId);
-  if (existing && !isLoginAppOwner(existing, owner)) {
-    if (!await reclaimLoginAppClientId(existing, owner, options)) {
-      throw new LoginRequestError(LOGIN_APP_CLIENT_ID_CONFLICT_MESSAGE, 409);
-    }
-    existing = null;
-  }
-  if (!existing && await withDb((c) => ownerHasBlockedApp(c, owner))) {
-    throw new LoginRequestError(LOGIN_APP_BLOCKED_OWNER_MESSAGE, 403);
-  }
-  const preferredAccountHost = input.preferredAccountHost === undefined
-    ? (existing?.preferredAccountHost ?? null)
+  // These come before anything is taken from anybody else.
+  const requestedHost = input.preferredAccountHost === undefined
+    ? undefined
     : await verifyPreferredAccountHostForOwner(
       owner,
       input.preferredAccountHost,
     );
+  let existing = await getLoginApp(clientId);
+  if (!existing || !isLoginAppOwner(existing, owner)) {
+    await assertMayAddLoginApp(owner);
+    if (
+      existing && !await reclaimLoginAppClientId(existing, owner, options)
+    ) {
+      throw new LoginRequestError(LOGIN_APP_CLIENT_ID_CONFLICT_MESSAGE, 409);
+    }
+    existing = null;
+  }
+  const preferredAccountHost = requestedHost === undefined
+    ? existing?.preferredAccountHost ?? null
+    : requestedHost;
   const expectedEnvironmentRevision =
     input.expectedEnvironmentRevision?.trim() || null;
   const desiredEnvironment = {
@@ -1604,7 +1828,7 @@ export async function registerLoginAppForOwner(
   const writeRevision = randomB64u(18);
   const writeEnvironmentRevision = randomB64u(18);
 
-  const saved = await upsertLoginApp({
+  const saved = await saveLoginAppInTurn({
     clientId,
     appName: profile.name,
     appUri: profile.homepage,
@@ -1624,6 +1848,7 @@ export async function registerLoginAppForOwner(
     insertOnly: !existing,
     preferredAccountHost,
   });
+  pickerApps.forget(clientId);
   if (!saved) {
     const current = await getLoginAppForOwner(owner, clientId).catch(() =>
       null
@@ -1636,6 +1861,7 @@ export async function registerLoginAppForOwner(
     ) {
       return current;
     }
+    if (!existing) await assertMayAddLoginApp(owner);
     throw new LoginRequestError(
       existing
         ? LOGIN_APP_STALE_ENVIRONMENT_MESSAGE
@@ -1819,6 +2045,8 @@ export interface LoginAppTrustReviewDecisionInput {
   adminDid: string;
   action: "approve" | "reject" | "block" | "unblock";
   reason?: string | null;
+  /** Block its owner's other apps as well. */
+  allApps?: boolean;
   /**
    * Revision rendered with the admin review. Approval requires a non-empty
    * revision, and a rejection has to match too. Blocking and unblocking don't
@@ -1884,6 +2112,7 @@ export async function applyLoginAppTrustReviewDecisionWithClient(
 
   if (input.action === "block" || input.action === "unblock") {
     const block = input.action === "block";
+    const allApps = block && input.allApps === true;
     const result = await c.execute({
       sql: `
         UPDATE login_app
@@ -1894,7 +2123,14 @@ export async function applyLoginAppTrustReviewDecisionWithClient(
             review_decision_reason = ?,
             review_revision = ?,
             updated_at = ?
-        WHERE client_id = ?
+        WHERE ${
+        allApps
+          ? `(client_id = ? OR COALESCE(app_did, contact_did) = (
+              SELECT COALESCE(app_did, contact_did) FROM login_app
+              WHERE client_id = ?
+            ))`
+          : "client_id = ?"
+      }
           AND link_status <> 'system_fixture'
           AND ${block ? "status <> 'blocked'" : "status = 'blocked'"}
       `,
@@ -1908,9 +2144,10 @@ export async function applyLoginAppTrustReviewDecisionWithClient(
         nextReviewRevision,
         now,
         input.clientId,
+        ...(allApps ? [input.clientId] : []),
       ],
     });
-    return Number(result.rowsAffected ?? 0) === 1;
+    return Number(result.rowsAffected ?? 0) > 0;
   }
 
   const result = await c.execute({
@@ -1962,6 +2199,8 @@ export async function moderateLoginAppTrustReview(
   const changed = await withDb((c) =>
     applyLoginAppTrustReviewDecisionWithClient(c, input)
   );
+  if (input.allApps) pickerApps.forgetAll();
+  else pickerApps.forget(input.clientId);
   if (!changed) {
     throw new LoginRequestError(
       input.action === "approve"
@@ -2348,7 +2587,9 @@ export async function verifyLoginAppDomainManifest(
     };
   }
 
-  const fetched = await fetchLoginManifest(manifestUrl, options);
+  const fetched = options.fetchImpl
+    ? await fetchLoginManifest(manifestUrl, options)
+    : await recentManifests(manifestUrl);
   return fetched.ok
     ? evaluateLoginAppDomainManifest(app, fetched.manifest, manifestUrl)
     : {
@@ -2361,15 +2602,31 @@ export async function verifyLoginAppDomainManifest(
     };
 }
 
+type FetchedLoginManifest =
+  | { ok: true; manifest: unknown }
+  | { ok: false; problem: string };
+
+/** For the checks on a page, so reloading it doesn't ask the website again. */
+const recentManifests = shortMemory(
+  (manifestUrl) => fetchLoginManifest(manifestUrl, {}),
+  ATMOSPHERE_LOGIN_MANIFEST_KEPT_MS,
+);
+
+/** The developer picks this address, so it can't lead into our own network. */
+const fetchPublicManifest =
+  ((url: string, init: RequestInit) =>
+    fetchPinnedPublicHttps(url, init, {
+      maxBodyBytes: MAX_ATMOSPHERE_LOGIN_MANIFEST_BYTES,
+    })) as typeof fetch;
+
 async function fetchLoginManifest(
   manifestUrl: string,
   options: FetchLoginManifestOptions,
-): Promise<
-  { ok: true; manifest: unknown } | { ok: false; problem: string }
-> {
+): Promise<FetchedLoginManifest> {
   const problem = (text: string) => ({ ok: false as const, problem: text });
+  const request = options.fetchImpl ?? fetchPublicManifest;
   try {
-    const response = await (options.fetchImpl ?? fetch)(manifestUrl, {
+    const response = await request(manifestUrl, {
       headers: { accept: "application/json" },
       redirect: "manual",
       signal: AbortSignal.timeout(
@@ -2696,23 +2953,28 @@ export async function resolveLoginAppForRequest(
     normalizedClientId,
   );
   const registered = foundApp ? withExampleLoginAppLogo(foundApp) : null;
+  const refused = (reason: string, message: string, forDeveloper = false) =>
+    Object.assign(new LoginRequestError(message, 403, forDeveloper), {
+      reason,
+      registeredClientId: registered?.clientId,
+    });
   if (registered && !registered.identityAvailable) {
-    throw new LoginRequestError(
+    throw refused(
+      "app_unlinked",
       "This Login with Atmosphere environment is not linked to a live app profile.",
-      403,
     );
   }
   const app = registered ?? appFromClientId(normalizedClientId);
   if (app.loginAvailability !== "available") {
-    throw new LoginRequestError(
+    throw refused(
+      "app_unavailable",
       "This app is not available for Login with Atmosphere.",
-      403,
     );
   }
   if (app.status === "blocked") {
-    throw new LoginRequestError(
+    throw refused(
+      "app_blocked",
       "This app is blocked and cannot use Login with Atmosphere.",
-      403,
     );
   }
 
@@ -2727,11 +2989,15 @@ export async function resolveLoginAppForRequest(
     loopbackDevClientAllowsReturn(client, returnUri);
 
   if (!exactAllowed && !dynamicAllowed) {
-    throw new LoginRequestError(
+    throw refused(
+      registered || isLoopbackHttpUrl(client)
+        ? "return_uri_unknown"
+        : "app_unregistered",
       registered
         ? "return_uri must exactly match an allowed return URI for this registered app"
-        : "return_uri is not allowed for this client_id",
-      403,
+        : isLoopbackHttpUrl(client)
+        ? "return_uri isn’t one of the addresses in this client_id"
+        : "this client_id isn’t registered",
       true,
     );
   }
@@ -2739,7 +3005,7 @@ export async function resolveLoginAppForRequest(
   return { app, returnUri };
 }
 
-function selectionSigner() {
+export function selectionSigner() {
   if (
     LOGIN_SELECTION_PRIVATE_JWK && LOGIN_SELECTION_KID &&
     LOGIN_SELECTION_PUBLIC_JWK
@@ -2759,16 +3025,39 @@ function selectionSigner() {
     : null;
 }
 
-export async function signLoginSelection(input: {
+interface LoginAnswer {
   app: LoginApp;
-  did: string;
-  handle: string;
   issuer?: string;
-  pdsUrl?: string | null;
   returnUri: string;
   state: string;
   scope?: string | null;
-}): Promise<{ token: string; payload: LoginSelectionPayload }> {
+}
+
+/** The account someone chose. */
+export async function signLoginSelection(
+  input: LoginAnswer & { did: string; handle: string; pdsUrl?: string | null },
+): Promise<{ token: string; payload: LoginSelectionPayload }> {
+  return await signForApp("atmosphere-login+jwt", input, {
+    sub: input.did,
+    handle: input.handle,
+    ...(input.pdsUrl && { pds_url: input.pdsUrl }),
+  });
+}
+
+/** The host someone chose for a new account. */
+export async function signSignupHost(
+  input: LoginAnswer & { signupHost: string },
+): Promise<{ token: string; payload: AtmosphereSignupClaims }> {
+  return await signForApp("atmosphere-signup+jwt", input, {
+    signup_host: input.signupHost,
+  });
+}
+
+async function signForApp<Chosen extends Record<string, string>>(
+  typ: string,
+  input: LoginAnswer,
+  chosen: Chosen,
+) {
   if (
     !input.app.identityAvailable ||
     input.app.loginAvailability !== "available" ||
@@ -2781,52 +3070,65 @@ export async function signLoginSelection(input: {
   }
   const signer = selectionSigner();
   if (!signer) {
-    throw new LoginRequestError(
-      "Login with Atmosphere signing is not configured",
-      503,
+    throw Object.assign(
+      new LoginRequestError(
+        "Login with Atmosphere signing is not configured",
+        503,
+      ),
+      { reason: "not_configured" },
     );
   }
   const now = Math.floor(Date.now() / 1000);
-  const issuer = input.issuer ?? siteOrigin();
-  const payload: LoginSelectionPayload = {
-    iss: issuer,
+  const payload = {
+    iss: input.issuer ?? siteOrigin(),
     aud: input.app.clientId,
-    sub: input.did,
-    handle: input.handle,
+    ...chosen,
     return_uri: input.returnUri,
     state: input.state,
     app_name: input.app.appName,
     iat: now,
     exp: now + SELECTION_TOKEN_TTL_SEC,
     jti: randomB64u(16),
+    ...(input.scope && { scope: input.scope }),
   };
-  if (input.scope) payload.scope = input.scope;
-  if (input.pdsUrl) payload.pds_url = input.pdsUrl;
   const token = await signEs256({
-    header: { typ: "atmosphere-login+jwt", kid: signer.kid },
-    payload: payload as unknown as Record<string, unknown>,
+    header: { typ, kid: signer.kid },
+    payload,
     privateKey: await loadSigningKey(signer.varName, signer.jwk),
   });
   return { token, payload };
 }
 
-export async function verifyLoginSelectionToken(
-  token: string,
-): Promise<LoginSelectionPayload | null> {
-  const result = await verifyLoginSelectionTokenDetailed(token);
-  return result.ok ? result.claims : null;
+interface ExpectedAnswer {
+  expectedIssuer?: string;
+  expectedAudience?: string;
+  expectedState?: string;
+  expectedReturnUri?: string;
+  replayStore?: AtmosphereSelectionReplayStore;
 }
 
 export async function verifyLoginSelectionTokenDetailed(
   token: string,
-  expected?: {
-    expectedIssuer?: string;
-    expectedAudience?: string;
-    expectedState?: string;
-    expectedReturnUri?: string;
-    replayStore?: AtmosphereSelectionReplayStore;
-  },
+  expected?: ExpectedAnswer,
 ): Promise<AtmosphereSelectionVerificationResult> {
+  return await verifyOurAnswer(token, verifyAtmosphereSelectionToken, expected);
+}
+
+/** The same checks, for the host an app was sent instead of an account. */
+export async function verifySignupHostToken(
+  token: string,
+  expected?: ExpectedAnswer,
+): Promise<AtmosphereSelectionVerificationResult<AtmosphereSignupClaims>> {
+  return await verifyOurAnswer(token, verifyAtmosphereSignupToken, expected);
+}
+
+async function verifyOurAnswer<Claims extends AtmosphereAnswerClaims>(
+  token: string,
+  verify: (
+    options: VerifyAtmosphereSelectionOptions,
+  ) => Promise<AtmosphereSelectionVerificationResult<Claims>>,
+  expected?: ExpectedAnswer,
+): Promise<AtmosphereSelectionVerificationResult<Claims>> {
   if (!OAUTH_PUBLIC_JWK) {
     return {
       ok: false,
@@ -2848,7 +3150,7 @@ export async function verifyLoginSelectionTokenDetailed(
   }
   if (!publicJwk) return { ok: false, error: "invalid signature" };
   const replayStore = expected?.replayStore;
-  const result = await verifyAtmosphereSelectionToken({
+  const result = await verify({
     token,
     publicJwk,
     expectedIssuer: expected?.expectedIssuer,
@@ -2884,20 +3186,24 @@ export async function verifyLoginSelectionTokenDetailed(
   return result;
 }
 
-export function appendSelectionToReturnUri(input: {
-  returnUri: URL;
-  clientId: string;
-  did: string;
-  handle: string;
-  issuer?: string;
-  state: string;
-  token: string;
-}): string {
+export function appendSelectionToReturnUri(
+  input: {
+    returnUri: URL;
+    clientId: string;
+    issuer?: string;
+    state: string;
+    token: string;
+  } & ({ did: string; handle: string } | { signupHost: string }),
+): string {
   const url = new URL(input.returnUri);
   url.searchParams.set("iss", input.issuer ?? siteOrigin());
   url.searchParams.set("client_id", input.clientId);
-  url.searchParams.set("did", input.did);
-  url.searchParams.set("handle", input.handle);
+  if ("signupHost" in input) {
+    url.searchParams.set("signup_host", input.signupHost);
+  } else {
+    url.searchParams.set("did", input.did);
+    url.searchParams.set("handle", input.handle);
+  }
   url.searchParams.set("state", input.state);
   url.searchParams.set("selection_token", input.token);
   return url.toString();

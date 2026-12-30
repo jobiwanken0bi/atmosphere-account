@@ -42,6 +42,17 @@ Deno.test("Railway manages only the apps and matches each release manifest", asy
         throw new Error(`${service.name} must match ${path} build.${key}`);
       }
     }
+    for (
+      const key of [
+        "healthcheckPath",
+        "overlapSeconds",
+        "drainingSeconds",
+      ] as const
+    ) {
+      if (service.deploy?.[key] !== manifest.deploy[key]) {
+        throw new Error(`${service.name} must match ${path} deploy.${key}`);
+      }
+    }
     if (
       JSON.stringify(service.deploy?.preDeployCommand) !==
         JSON.stringify([manifest.deploy.preDeployCommand])

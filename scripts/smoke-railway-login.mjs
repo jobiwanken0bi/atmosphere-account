@@ -60,7 +60,9 @@ async function checkPicker(width, height) {
     const page = await context.newPage();
     // The button works before its script arrives, so wait for that too.
     await page.goto(example + "/app", { waitUntil: "load" });
-    const button = page.locator("a[data-atmosphere-login]");
+    const button = page.locator(
+      'a[data-atmosphere-login][href="/examples/atmosphere-login/start"]',
+    );
     await button.waitFor({ state: "visible" });
     assert(
       scripts.has(site + "/atmosphere-login.js"),

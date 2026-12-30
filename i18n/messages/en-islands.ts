@@ -25,14 +25,33 @@ export const islands = {
 
   hostsDirectory: {
     retry: "Try Again",
+    signupLabel: "Filter by who can join",
     signupAll: "All",
     signupOpen: "Open",
     signupInvite: "Invite Only",
+    sortLabel: "Sort hosts",
+    sortRecommended: "Popular",
+    sortBest: "Best",
+    sortName: "A–Z",
+    count: (count: number): string =>
+      `${count.toLocaleString("en")} ${count === 1 ? "host" : "hosts"}`,
+    matches: (count: number, query: string): string =>
+      `${count.toLocaleString("en")} ${
+        count === 1 ? "host matches" : "hosts match"
+      } “${query}”`,
     closeMatches: (count: number, query: string): string =>
       `${count.toLocaleString("en")} ${
         count === 1 ? "host" : "hosts"
       } close to “${query}”`,
+    noQueryMatch: (query: string): string => `No hosts match “${query}”.`,
+    noFilterMatch: "No hosts match that.",
+    loadError: "The host list didn’t load. Try again in a moment.",
+    clearSearch: "Clear Search",
+    showAll: "Show All Hosts",
     showMore: (count: number): string => `Show ${count} More…`,
+    showing: (shown: number, total: number): string =>
+      `Showing ${shown.toLocaleString("en")} of ${total.toLocaleString("en")}`,
+    loadingMore: "Loading…",
   },
 
   join: {

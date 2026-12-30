@@ -1,6 +1,5 @@
+import SkyScreen from "../../components/SkyScreen.tsx";
 import { define } from "../../utils.ts";
-import Nav from "../../components/Nav.tsx";
-import Footer from "../../components/Footer.tsx";
 import { buildAccountMenuProps } from "../../lib/account-menu-props.ts";
 import {
   accountHostKeyForEndpoint,
@@ -95,86 +94,80 @@ function DetectedHostClaimPage(
   },
 ) {
   return (
-    <div id="page-top">
-      <div class="content-layer">
-        <Nav account={account} active="hosts" />
-        <main class="page page-screen" id="main-content">
-          <article class="screen claim">
-            <div class="screen-bar">
-              <a href="/hosts" class="back">Hosts</a>
-              <h1>Claim Your Host</h1>
+    <SkyScreen
+      account={account}
+      active="hosts"
+      back={{ href: "/hosts", text: "Hosts" }}
+      class="claim"
+    >
+      <div class="screen-body">
+        <h1>Claim Your Host</h1>
+        <p class="screen-intro">
+          Run an account host? Look it up, prove that it’s yours, and correct
+          what people see.
+        </p>
+        <form method="GET" action="/hosts/claim">
+          <div class="list">
+            <div class={`cell cell-drop${error ? " cell-wrong" : ""}`}>
+              <label for="claim-domain">Host Domain</label>
+              <input
+                id="claim-domain"
+                type="text"
+                inputMode="url"
+                name="domain"
+                value={input}
+                placeholder="pds.example.com"
+                autoComplete="url"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellcheck={false}
+                required
+                aria-invalid={error ? "true" : undefined}
+                aria-describedby={error
+                  ? "claim-domain-error claim-domain-note"
+                  : "claim-domain-note"}
+              />
             </div>
-            <div class="screen-body">
-              <p class="screen-intro">
-                Run an account host? Look it up, prove that it’s yours, and
-                correct what people see.
-              </p>
-              <form method="GET" action="/hosts/claim">
-                <div class="list">
-                  <div class={`cell cell-drop${error ? " cell-wrong" : ""}`}>
-                    <label for="claim-domain">Host Domain</label>
-                    <input
-                      id="claim-domain"
-                      type="text"
-                      inputMode="url"
-                      name="domain"
-                      value={input}
-                      placeholder="pds.example.com"
-                      autoComplete="url"
-                      autoCapitalize="none"
-                      autoCorrect="off"
-                      spellcheck={false}
-                      required
-                      aria-invalid={error ? "true" : undefined}
-                      aria-describedby={error
-                        ? "claim-domain-error claim-domain-note"
-                        : "claim-domain-note"}
-                    />
-                  </div>
-                </div>
-                {error && (
-                  <p
-                    class="list-note cell-error"
-                    id="claim-domain-error"
-                    role="alert"
-                  >
-                    {error}
-                  </p>
-                )}
-                <p class="list-note" id="claim-domain-note">
-                  Use the server’s own address, not your handle.
-                </p>
-                <button type="submit" class="gel gel-block">Find Host</button>
-              </form>
-              {addHref && (
-                <>
-                  <h2 class="list-title">Sure It’s Right?</h2>
-                  <div class="list">
-                    <a class="cell cell-go" href={addHref}>
-                      <span class="cell-main">
-                        Log In to Add It
-                        <small>Use an account that lives on that host.</small>
-                      </span>
-                    </a>
-                  </div>
-                </>
-              )}
-              <h2 class="list-title">Already in the Directory?</h2>
-              <div class="list">
-                <a class="cell cell-go" href="/hosts">
-                  <span class="cell-main">Choose from All Hosts</span>
-                </a>
-              </div>
-              <p class="list-note">
-                Personal hosts stay out of the directory unless their owner
-                lists them. Only an exact address finds one here.
-              </p>
+          </div>
+          {error && (
+            <p
+              class="list-note cell-error"
+              id="claim-domain-error"
+              role="alert"
+            >
+              {error}
+            </p>
+          )}
+          <p class="list-note" id="claim-domain-note">
+            Use the server’s own address, not your handle.
+          </p>
+          <button type="submit" class="gel gel-block">Find Host</button>
+        </form>
+        {addHref && (
+          <>
+            <h2 class="list-title">Sure It’s Right?</h2>
+            <div class="list">
+              <a class="cell cell-go" href={addHref}>
+                <span class="cell-main">
+                  Log In to Add It
+                  <small>Use an account that lives on that host.</small>
+                </span>
+              </a>
             </div>
-          </article>
-        </main>
-        <Footer variant="compact" />
+          </>
+        )}
+        <h2 class="list-title">Already in the Directory?</h2>
+        <div class="list">
+          <a class="cell cell-go" href="/hosts">
+            <span class="cell-main">Choose from All Hosts</span>
+          </a>
+        </div>
+        <p class="list-note">
+          Personal hosts stay out of the directory unless their owner lists
+          them. Only an exact address finds one here.
+        </p>
       </div>
-    </div>
+    </SkyScreen>
   );
 }
 

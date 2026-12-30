@@ -18,9 +18,11 @@ export const handler = define.handlers({
       did: current.did,
       handle: current.handle,
     });
+    // They don't exist, so there'd be nothing to find when one is chosen.
+    const checkedAt = Math.floor(Date.now() / 1000);
     const rememberedCookies = await addRememberedAccountCookies(
-      [...DEV_PICKER_ACCOUNTS],
-      current,
+      DEV_PICKER_ACCOUNTS.map((account) => ({ ...account, checkedAt })),
+      { ...current, checkedAt },
     );
     const handoff = await buildDevPickerHandoff(url);
 

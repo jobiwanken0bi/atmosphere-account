@@ -1,11 +1,13 @@
 import type { PageProps } from "fresh";
 import { define, type State } from "../../utils.ts";
-import Nav from "../../components/Nav.tsx";
-import Footer from "../../components/Footer.tsx";
+import SkyScreen from "../../components/SkyScreen.tsx";
 import AtmosphereHandle from "../../components/AtmosphereHandle.tsx";
 import HostMark from "../../components/hosts/HostMark.tsx";
 import { buildAccountMenuProps } from "../../lib/account-menu-props.ts";
-import { proxyAppviewPageResponse } from "../../lib/appview-client.ts";
+import {
+  proxyAppviewPageResponse,
+  stagingManagedHosts,
+} from "../../lib/appview-client.ts";
 import { getLoginAppProfileForOwner } from "../../lib/atmosphere-login.ts";
 import {
   type AccountHost,
@@ -65,41 +67,33 @@ async function ManagePage(ctx: PageProps<unknown, State>) {
     incomplete = true;
     return instead;
   };
-  const [hosts, app, takeovers, home] = await Promise.all([
+  const [own, app, takeovers, home, copied] = await Promise.all([
     listManagedAccountHosts(user.did, { onUnchecked: missing(undefined) })
       .catch(missing([])),
     getLoginAppProfileForOwner(user.did).catch(missing(null)),
     listPendingAccountHostClaimRecoveriesForDid(user.did).catch(missing([])),
     lives ? getAccountHost(lives.host).catch(() => null) : null,
+    stagingManagedHosts(user.did).catch(missing([])),
   ]);
+  const owned = new Set(own.map((host) => host.host));
+  const hosts = [...own, ...copied.filter((host) => !owned.has(host.host))];
   return (
-    <div id="page-top">
-      <div class="content-layer">
-        <Nav account={account} />
-        <main class="page page-screen" id="main-content">
-          <div class="screen">
-            <div class="screen-bar">
-              <h1>Manage</h1>
-            </div>
-            <ManageLists
-              user={user}
-              pictureUrl={account.avatarUrl}
-              hosts={hosts}
-              appName={app?.name ?? null}
-              takeovers={takeovers}
-              incomplete={incomplete}
-              hostedBy={lives
-                ? {
-                  name: home?.displayName ?? lives.displayName,
-                  settingsUrl: hostAccountSettingsUrl(home ?? lives),
-                }
-                : null}
-            />
-          </div>
-        </main>
-        <Footer variant="compact" />
-      </div>
-    </div>
+    <SkyScreen account={account}>
+      <ManageLists
+        user={user}
+        pictureUrl={account.avatarUrl}
+        hosts={hosts}
+        appName={app?.name ?? null}
+        takeovers={takeovers}
+        incomplete={incomplete}
+        hostedBy={lives
+          ? {
+            name: home?.displayName ?? lives.displayName,
+            settingsUrl: hostAccountSettingsUrl(home ?? lives),
+          }
+          : null}
+      />
+    </SkyScreen>
   );
 }
 
@@ -133,6 +127,7 @@ export function ManageLists(
   );
   return (
     <div class="screen-body">
+      <h1>Manage</h1>
       {incomplete && (
         <p class="notice" role="status">
           We couldn’t load everything you run. Try again in a moment.
@@ -238,6 +233,17 @@ export function ManageLists(
         <form method="post" action="/oauth/add-account">
           <button type="submit" class="cell cell-go">
             <span class="cell-main">Use Another Account</span>
+          </button>
+        </form>
+        <form
+          method="post"
+          action={`/oauth/logout?everywhere=${encodeURIComponent(user.did)}`}
+        >
+          <button type="submit" class="cell">
+            <span class="cell-main">
+              Log Out on All Devices
+              <small>Only from this site. Your apps stay logged in.</small>
+            </span>
           </button>
         </form>
       </div>

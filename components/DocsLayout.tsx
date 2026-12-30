@@ -1,5 +1,6 @@
 import type { DocsBlock, DocsPage } from "../lib/platform-docs.ts";
-import { docsPages, groupedDocsPages } from "../lib/platform-docs.ts";
+import { docsHref, docsPages, groupedDocsPages } from "../lib/platform-docs.ts";
+import { docsMarkdownPath } from "../lib/docs-markdown.ts";
 import AtmosphereLoginConsole from "../islands/AtmosphereLoginConsole.tsx";
 import SvgIconDownloads from "../islands/SvgIconDownloads.tsx";
 
@@ -66,18 +67,6 @@ export default function DocsLayout(
           <header class="docs-hero">
             <h1>{page.title}</h1>
             <p>{page.description}</p>
-            {page.status && page.status !== "Stable" && (
-              <p class="docs-status">{page.status}</p>
-            )}
-            <ul class="list docs-summary">
-              {page.summary.map((item) => (
-                <li class="cell" key={item}>
-                  <span class="cell-main">
-                    <InlineText text={item} />
-                  </span>
-                </li>
-              ))}
-            </ul>
             {(page.primaryCta || page.secondaryCta) && (
               <div class="docs-hero-actions">
                 {page.primaryCta && (
@@ -98,6 +87,19 @@ export default function DocsLayout(
                 )}
               </div>
             )}
+            <div class="docs-tools">
+              <button
+                type="button"
+                data-docs-copy-page={docsMarkdownPath(page.slug)}
+              >
+                Copy Page
+              </button>
+              <a href={docsMarkdownPath(page.slug)}>Markdown</a>
+              {page.slug !== "agents" && (
+                <a href="/docs/agents">Use a Coding Agent</a>
+              )}
+              <span class="sr-only" role="status" data-docs-copy-status />
+            </div>
           </header>
 
           <div class="docs-content-grid">
@@ -106,7 +108,9 @@ export default function DocsLayout(
                 <section id={section.id} class="docs-section" key={section.id}>
                   <h2>{section.title}</h2>
                   {section.intro && (
-                    <p class="docs-section-intro">{section.intro}</p>
+                    <p class="docs-section-intro">
+                      <InlineText text={section.intro} />
+                    </p>
                   )}
                   <div class="docs-blocks">
                     {section.blocks.map((block, index) => (
@@ -132,13 +136,6 @@ export default function DocsLayout(
               </div>
             </details>
           </div>
-
-          {page.nextSteps && page.nextSteps.length > 0 && (
-            <section class="docs-next-steps" aria-labelledby="docs-next-title">
-              <h2 id="docs-next-title">Next Steps</h2>
-              <DocsLinks items={page.nextSteps} />
-            </section>
-          )}
 
           <nav class="docs-next-prev" aria-label="Docs pages">
             {previousPage(page)
@@ -199,7 +196,10 @@ function DocsBlockView(
       );
     case "code":
       return (
-        <figure class="docs-code" data-docs-code>
+        <figure
+          class={block.wrap ? "docs-code docs-code--wrap" : "docs-code"}
+          data-docs-code
+        >
           <figcaption>
             <span>{block.caption ?? block.language.toUpperCase()}</span>
             <button
@@ -243,13 +243,6 @@ function DocsBlockView(
       );
     case "cards":
       return <DocsLinks items={block.items} />;
-    case "diagram":
-      return (
-        <>
-          {block.title && <h3>{block.title}</h3>}
-          <DocsSteps items={block.items} />
-        </>
-      );
     case "steps":
       return <DocsSteps items={block.items} />;
     case "table":
@@ -258,12 +251,16 @@ function DocsBlockView(
           class="list docs-table-wrap"
           tabIndex={0}
           role="region"
-          aria-label={`Table: ${block.columns.join(", ")}`}
+          aria-label={`Table: ${block.columns.join(", ").replaceAll("`", "")}`}
         >
           <table class="docs-table">
             <thead>
               <tr>
-                {block.columns.map((column) => <th key={column}>{column}</th>)}
+                {block.columns.map((column) => (
+                  <th key={column}>
+                    <InlineText text={column} />
+                  </th>
+                ))}
               </tr>
             </thead>
             <tbody>
@@ -272,7 +269,10 @@ function DocsBlockView(
                   {row.map((cell, index) => (
                     <td
                       key={cell}
-                      data-label={block.columns[index] ?? ""}
+                      data-label={(block.columns[index] ?? "").replaceAll(
+                        "`",
+                        "",
+                      )}
                     >
                       <InlineText text={cell} />
                     </td>
@@ -306,19 +306,26 @@ function DocsBlockView(
   }
 }
 
+const INLINE = /(`[^`]+`|\*\*[^*]+\*\*|\[[^\]]+\]\([^)]+\))/g;
+
 function InlineText({ text }: { text: string }) {
-  const parts = text.split(/(`[^`]+`)/g).filter((part) => part.length > 0);
   return (
     <>
-      {parts.map((part, index) =>
-        part.startsWith("`") && part.endsWith("`")
+      {text.split(INLINE).filter(Boolean).map((part, index) => {
+        const key = `${part}-${index}`;
+        const link = part.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
+        if (link) return <a href={link[2]} key={key}>{link[1]}</a>;
+        if (/^\*\*.+\*\*$/.test(part)) {
+          return <strong key={key}>{part.slice(2, -2)}</strong>;
+        }
+        return /^`.+`$/.test(part)
           ? (
-            <code class="docs-inline-code" key={`${part}-${index}`}>
+            <code class="docs-inline-code" key={key} translate={false}>
               {part.slice(1, -1)}
             </code>
           )
-          : part
-      )}
+          : part;
+      })}
     </>
   );
 }
@@ -359,10 +366,6 @@ function DocsSteps({ items }: { items: { title: string; body: string }[] }) {
       ))}
     </ol>
   );
-}
-
-function docsHref(slug: string): string {
-  return slug === "overview" ? "/docs" : `/docs/${slug}`;
 }
 
 function previousPage(page: DocsPage): DocsPage | null {

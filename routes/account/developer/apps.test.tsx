@@ -13,15 +13,18 @@ import {
   loginEnvironmentLabel,
   loginEnvironmentStatusLabel,
 } from "../../../lib/login-environment-display.ts";
+import { handler as api } from "../../api/account/developer/apps.ts";
 import {
   DeveloperAccessRecovery,
   DeveloperAppsPage,
+  handler,
   LoginIdentityEditor,
   PreferredHostField,
 } from "./apps.tsx";
 import {
   deleteLoginEnvironmentAction,
   DeveloperAppDetailPage,
+  handler as detailHandler,
 } from "./apps/[...clientId].tsx";
 
 const ACCOUNT = {
@@ -144,7 +147,10 @@ Deno.test("legacy no-app cleanup does not expose app registration", () => {
 
   assertStringIncludes(html, "These Login Environments Are Unlinked");
   assertStringIncludes(html, 'id="main-content"');
-  assertStringIncludes(html, 'href="/account" class="back"');
+  assertStringIncludes(
+    html,
+    'href="/account" aria-label="Back to Manage"',
+  );
   assertStringIncludes(html, 'method="post" action="/oauth/add-account"');
   assertStringIncludes(
     html,
@@ -337,4 +343,59 @@ Deno.test("login environments use concise technical labels", () => {
     "Local development",
   );
   assertEquals(loginEnvironmentStatusLabel("unverified"), "Unverified");
+});
+
+Deno.test("developer limits follow the account, not the office it's in", async () => {
+  type Handler = (ctx: unknown) => Promise<Response>;
+  const { GET, POST } = handler as unknown as Record<string, Handler>;
+  const detail = detailHandler as unknown as Record<string, Handler>;
+  const list = api as unknown as Record<string, Handler>;
+  const { __ATMOSPHERE_DB_RUNTIME_STATE__: db } = globalThis as unknown as {
+    __ATMOSPHERE_DB_RUNTIME_STATE__: { client: unknown; migrated: boolean };
+  };
+  const before = { ...db };
+  db.client = {
+    execute: () => Promise.reject(new Error("no database here")),
+  };
+  db.migrated = true;
+  const { error } = console;
+  console.error = () => {};
+  let from = 0;
+  const ask = async (method: Handler, did: string, body?: string) => {
+    const url = new URL("https://atmosphereaccount.com/account/developer/apps");
+    const response = await method({
+      url,
+      params: { clientId: ENVIRONMENT.clientId },
+      state: { user: { did, handle: "app.example" } },
+      req: new Request(url, {
+        method: body ? "POST" : "GET",
+        body,
+        headers: {
+          "x-forwarded-for": `203.0.113.${++from % 250}`,
+          ...(body ? { "content-length": "99999999" } : {}),
+        },
+      }),
+    });
+    await response.body?.cancel();
+    return response.status;
+  };
+  /** How many it takes before this account is told to wait. */
+  const until429 = async (method: Handler, did: string, body?: string) => {
+    for (let asked = 0; asked < 200; asked++) {
+      if (await ask(method, did, body) === 429) return asked;
+    }
+  };
+  try {
+    assertEquals(await until429(POST, "did:plc:one", "large"), 12);
+    assertEquals(await ask(POST, "did:plc:two", "large"), 413);
+    // Both pages count together.
+    assertEquals(await until429(GET, "did:plc:one"), 60);
+    assertEquals(await ask(detail.GET, "did:plc:one"), 429);
+    assertEquals(await ask(detail.GET, "did:plc:two"), 503);
+    assertEquals(await until429(list.GET, "did:plc:one"), 60);
+    assertEquals(await ask(list.GET, "did:plc:two"), 200);
+  } finally {
+    Object.assign(db, before);
+    console.error = error;
+  }
 });

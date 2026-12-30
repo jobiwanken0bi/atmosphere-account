@@ -27,8 +27,13 @@ export async function readLoginIdentity(
     sql: "SELECT * FROM login_profile WHERE owner_did = ?",
     args: [owner],
   });
-  if (rows.length !== 1) return null;
-  const row = rows[0];
+  return rows.length === 1 ? loginIdentityFromRow(rows[0], owner) : null;
+}
+
+export function loginIdentityFromRow(
+  row: Record<string, unknown>,
+  owner: string,
+): LoginIdentity | null {
   if (
     row.owner_did !== owner || typeof row.profile_uri !== "string" ||
     !row.profile_uri ||

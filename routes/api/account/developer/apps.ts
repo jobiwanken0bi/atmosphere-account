@@ -1,6 +1,7 @@
 import { define } from "../../../../utils.ts";
 import { proxyAppviewApiResponse } from "../../../../lib/appview-client.ts";
 import { listLoginAppsForOwner } from "../../../../lib/atmosphere-login.ts";
+import { checkProxyAwareRateLimit } from "../../../../lib/rate-limit.ts";
 
 export const handler = define.handlers({
   async GET(ctx) {
@@ -16,6 +17,13 @@ export const handler = define.handlers({
     if (!user) {
       return json({ apps: [] }, 200);
     }
+    const limited = await checkProxyAwareRateLimit(ctx.req, {
+      scope: "developer-apps-api",
+      account: user.did,
+      capacity: 60,
+      refillMs: 60_000,
+    });
+    if (!limited.ok) return json({ error: "rate_limited" }, 429);
     const apps = await listLoginAppsForOwner(user.did).catch(() => []);
     return json({
       apps: apps.map((app) => ({

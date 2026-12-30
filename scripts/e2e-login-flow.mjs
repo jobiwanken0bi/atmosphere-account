@@ -86,6 +86,7 @@ async function main() {
     });
     if (PART !== "login") {
       await smokePublicExperience(browser);
+      await smokeHostListSearch(browser);
       await smokeIndependentRegistration(browser);
       await smokeDocsAccessibility(browser);
       await smokeActionHoverColors(browser);
@@ -93,6 +94,7 @@ async function main() {
     }
     if (PART === "site") return;
     await smokeSiteSignIn(browser);
+    await smokeLongSuggestions(browser);
     console.log("[e2e:login] Chromium launched; opening picker");
     const page = await browser.newPage();
     page.setDefaultTimeout(10_000);
@@ -275,6 +277,59 @@ async function smokeEditSavedAccounts(page) {
   console.log("[e2e:login] ok Edit removes a saved account in place");
 }
 
+/** Enough people with similar names to reach past the bottom of the window. */
+const otherMatches = Array.from({ length: 7 }, (_, index) => ({
+  did: `did:plc:${String.fromCharCode(98 + index).repeat(24)}`,
+  handle: `other-${index}.test`,
+  displayName: `Other ${index}`,
+}));
+
+/** Nothing trims the end of the list or shows through on top of it. */
+async function assertSuggestionsInFull(page, label) {
+  const problem = await page.locator(".signin-form-preview:visible")
+    .evaluate((list) => {
+      const inView = list.getBoundingClientRect().bottom <= innerHeight;
+      if (!inView) list.scrollIntoView({ block: "end", behavior: "instant" });
+      const { left, right, top, bottom } = list.getBoundingClientRect();
+      for (let y = top + 6; y < bottom; y += 12) {
+        for (const x of [left + 12, (left + right) / 2, right - 12]) {
+          const there = document.elementFromPoint(x, y);
+          if (!list.contains(there)) {
+            return `${there?.className ?? "nothing"} at ${x}, ${y}`;
+          }
+        }
+      }
+      return bottom - top < 150 ? "too short" : "";
+    });
+  if (problem) throw new Error(`${label} suggestions are cut off: ${problem}`);
+}
+
+async function smokeLongSuggestions(browser) {
+  for (
+    const [width, height] of [[320, 640], [390, 844], [1280, 720], [1440, 1000]]
+  ) {
+    const page = await browser.newPage({ viewport: { width, height } });
+    page.setDefaultTimeout(10_000);
+    try {
+      await page.route("**/api/identity/preview?*", (route) =>
+        route.fulfill({
+          contentType: "application/json",
+          body: JSON.stringify({ found: true, matches: otherMatches }),
+        }));
+      await page.goto(`${ORIGIN}/signin`);
+      const input = page.getByRole("textbox", { name: "Atmosphere Handle" });
+      // The script that looks people up may still be on its way.
+      await page.waitForSelector("[data-signin-preview-enhanced]");
+      await input.fill("other");
+      await page.getByRole("button", { name: /Other 0/ }).waitFor();
+      await assertSuggestionsInFull(page, `${width}x${height}`);
+    } finally {
+      await page.close();
+    }
+  }
+  console.log("[e2e:login] ok long lists of suggestions show in full");
+}
+
 // The site's own sign-in, for hosts and developers.
 async function smokeSiteSignIn(browser) {
   // The local fixture uses separate public and login hostnames. Seed its
@@ -315,7 +370,7 @@ async function smokeSiteSignIn(browser) {
           accountHost: resolveHost
             ? { host: "bsky.network", displayName: "Bluesky" }
             : undefined,
-        }],
+        }, ...otherMatches],
       }),
     }).catch(() => {});
   });
@@ -419,6 +474,7 @@ async function smokeSiteSignIn(browser) {
       name: /Preview account/,
     });
     await suggestion.waitFor({ state: "visible" });
+    await assertSuggestionsInFull(page, `saved accounts ${width}px`);
     const suggestionBox = await suggestion.boundingBox();
     const unobstructed = await suggestion.evaluate((node) => {
       const box = node.getBoundingClientRect();
@@ -718,32 +774,40 @@ async function smokePublicExperience(browser) {
       if (path === "/") {
         const loops = page.locator(".moments [data-loop]");
         await page.emulateMedia({ reducedMotion: "no-preference" });
-        const playing = (state) =>
+        const playing = (state, count) =>
           loops.evaluateAll(
-            (els, expected) =>
-              els.length === 5 && els.every((el) => {
+            (els, [expected, count]) => {
+              const shown = els.filter((el) => el.checkVisibility());
+              return shown.length === count && shown.every((el) => {
                 const animations = el.getAnimations({ subtree: true }).filter(
                   (a) => a.effect.getTiming().iterations === Infinity,
                 );
                 const minimum = el.classList.contains("chat-orb") ? 3 : 1;
                 return animations.length >= minimum &&
                   animations.every((a) => a.playState === expected);
-              }),
-            state,
+              });
+            },
+            [state, count],
           );
         // One switch in the footer holds every loop still.
         const still = page.getByRole("checkbox", { name: "Pause the GIFs" });
-        for (const [key, state] of [[null, "running"], ["Space", "paused"]]) {
-          if (key) await still.press(key);
-          await loops.first().evaluate(() =>
-            scrollTo({ top: 0, behavior: "instant" })
-          );
-          await page.waitForTimeout(120);
-          if (!await playing(state)) {
-            throw new Error(`Hero loops should be ${state}`);
+        // Phones only show two of the five.
+        for (const [width, count] of [[1440, 5], [333, 2]]) {
+          await page.setViewportSize({ width, height: 844 });
+          for (
+            const [key, state] of [[null, "running"], ["Space", "paused"]]
+          ) {
+            if (key) await still.press(key);
+            await loops.first().evaluate(() =>
+              scrollTo({ top: 0, behavior: "instant" })
+            );
+            await page.waitForTimeout(120);
+            if (!await playing(state, count)) {
+              throw new Error(`Hero loops should be ${state} at ${width}px`);
+            }
           }
+          await still.press("Space");
         }
-        await still.press("Space");
         await page.emulateMedia({ reducedMotion: "reduce" });
         if (
           await loops.evaluateAll((els) =>
@@ -1065,7 +1129,7 @@ async function smokePublicExperience(browser) {
         await assertMinimumTarget(page, "#host-search button", 44);
         await assertMinimumTarget(page, ".host-scope a:first-child", 44);
       }
-      const fits = await page.locator(".paper p, .screen-bar").evaluateAll(
+      const fits = await page.locator(".paper p, .window-bar").evaluateAll(
         (items) =>
           items.every((item) => {
             const back = item.querySelector(".back");
@@ -1232,6 +1296,79 @@ async function smokePublicExperience(browser) {
   }
 }
 
+// This browser has no directory of hosts, so give the page a few.
+async function smokeHostListSearch(browser) {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  try {
+    const page = await context.newPage();
+    page.setDefaultTimeout(10_000);
+    const row = (name, description) => {
+      const domain = `${name.toLowerCase()}.example`;
+      const text = JSON.stringify({ name, domains: [domain], description });
+      return `<li class="host-row" data-search='${text}'>
+        <h3><a href="/hosts/${domain}">${name}</a></h3></li>`;
+    };
+    const asked = [];
+    await page.route(/\/hosts(?:\?|$)/, async (route) => {
+      asked.push(new URL(route.request().url()).search);
+      const response = await route.fetch();
+      const body = (await response.text()).replace(
+        /<div class="empty".*?<\/div>/s,
+        `<ul class="host-list">${row("Alder", "For music")}${
+          row("Birch", "For art")
+        }${row("Cedar", "For music and art")}</ul>`,
+      );
+      await route.fulfill({ response, body });
+    });
+    const hosts = page.locator(".host-list h3");
+    const expectHosts = async (label, ...names) => {
+      const shown = await hosts.allTextContents();
+      if (shown.join() !== names.join()) {
+        throw new Error(`${label} showed ${shown.join(", ") || "no hosts"}`);
+      }
+    };
+    const filters = page.locator(".host-scope");
+
+    await openSuccessfulPage(page, `${ORIGIN}/hosts`);
+    await page.waitForLoadState("networkidle");
+    await expectHosts("the host list", "Alder", "Birch", "Cedar");
+    if (await filters.locator("[aria-current]").count() !== 1) {
+      throw new Error("more than one host filter looks chosen");
+    }
+
+    const box = page.getByRole("searchbox", { name: "Search account hosts" });
+    await box.tap();
+    await box.pressSequentially("art");
+    await page.getByRole("heading", { name: "2 hosts match “art”" }).waitFor();
+    await expectHosts("typing", "Birch", "Cedar");
+    if (asked.join() !== ",?page=999") {
+      throw new Error(`typing asked for ${asked.join(", ")}`);
+    }
+    if (await filters.isVisible()) {
+      throw new Error("the filters stay in the way while typing on a phone");
+    }
+
+    await box.press("Enter");
+    await filters.waitFor();
+    await page.waitForURL(`${ORIGIN}/hosts?q=art`);
+    await page.goBack();
+    await hosts.nth(2).waitFor();
+    await expectHosts("going back", "Alder", "Birch", "Cedar");
+    if (page.url() !== `${ORIGIN}/hosts` || await box.inputValue() !== "") {
+      throw new Error("going back once did not undo the whole search");
+    }
+    console.log(
+      "[e2e:login] ok searching hosts on a phone: every letter, one request, room for the list, one step back",
+    );
+  } finally {
+    await context.close();
+  }
+}
+
 async function smokeDocsAccessibility(browser) {
   const page = await browser.newPage();
   page.setDefaultTimeout(10_000);
@@ -1245,6 +1382,9 @@ async function smokeDocsAccessibility(browser) {
         await openSuccessfulPage(page, `${ORIGIN}${path}`);
         await assertPageShell(page, `${path} ${width}px`);
         await assertMinimumTarget(page, ".docs-toc-summary", 44);
+        for (const tool of ["button", "a:first-of-type", "a:last-of-type"]) {
+          await assertMinimumTarget(page, `.docs-tools > ${tool}`, 44);
+        }
         await assertMinimumTarget(page, ".nav-logo", 44);
         if (width <= 760) {
           const compactNavigation = await page.locator(".docs-sidebar")
@@ -1330,8 +1470,27 @@ async function smokeDocsAccessibility(browser) {
       return active.top >= Math.max(0, box.top - 1) &&
         active.bottom <= Math.min(innerHeight, box.bottom + 1);
     });
+    // "Copy Page" is for pasting into a coding agent, so it must be the page's
+    // Markdown, and say when it's done.
+    await page.context().grantPermissions(
+      ["clipboard-read", "clipboard-write"],
+      {
+        origin: ORIGIN,
+      },
+    );
+    const copy = page.getByRole("button", { name: "Copy Page" });
+    await copy.click();
+    await page.getByRole("button", { name: "Copied" }).waitFor();
+    const copied = await page.evaluate(() => navigator.clipboard.readText());
+    const markdown = await page.evaluate(() =>
+      fetch("/docs/reference.md").then((response) => response.text())
+    );
+    if (!copied.startsWith("# ") || copied !== markdown) {
+      throw new Error("Copy Page did not copy the page as Markdown");
+    }
+    await copy.waitFor();
     console.log(
-      "[e2e:login] ok docs reflow, touch targets, active sidebar and keyboard code scrolling",
+      "[e2e:login] ok docs reflow, touch targets, active sidebar, keyboard code scrolling and copying a page",
     );
   } finally {
     await page.close();

@@ -139,6 +139,7 @@ export default function DeveloperAppTestConsole(
           client_id: app.clientId,
           return_uri: returnUri.value,
           state: state.value,
+          iss: defaultOrigin,
         }),
       });
       const body = await response.json().catch(() => null);

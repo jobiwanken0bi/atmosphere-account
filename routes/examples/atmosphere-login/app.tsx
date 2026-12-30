@@ -1,5 +1,4 @@
-import Nav from "../../../components/Nav.tsx";
-import Footer from "../../../components/Footer.tsx";
+import SkyScreen from "../../../components/SkyScreen.tsx";
 import AtmosphereHandle from "../../../components/AtmosphereHandle.tsx";
 import CopyTextButton from "../../../islands/CopyTextButton.tsx";
 import { buildAccountMenuProps } from "../../../lib/account-menu-props.ts";
@@ -26,6 +25,7 @@ interface ExampleAppProps {
   oauthClientId: string;
   oauthCallbackUri: string;
   exampleSession: ExampleAppSession | null;
+  notSignedIn: boolean;
 }
 
 export const handler = define.handlers({
@@ -45,6 +45,7 @@ export const handler = define.handlers({
         oauthClientId={exampleAtprotoOAuthClientId(ctx.url.origin)}
         oauthCallbackUri={exampleAtprotoOAuthCallbackUri(ctx.url.origin)}
         exampleSession={await readExampleAppSession(ctx.req).catch(() => null)}
+        notSignedIn={ctx.url.searchParams.get("signed_in") === "0"}
       />,
     );
     response.headers.set("cache-control", "no-store");
@@ -61,6 +62,7 @@ function ExampleApp(
     oauthClientId,
     oauthCallbackUri,
     exampleSession,
+    notSignedIn,
   }: ExampleAppProps,
 ) {
   const buttonSnippet = loginButtonSnippet({ atmosphereOrigin: pickerOrigin });
@@ -82,131 +84,145 @@ const { did } = await completeAtprotoOAuthCallback(request.url);
 return createAppSession(did); // Now they're signed in.`;
 
   return (
-    <div id="page-top">
-      <div class="content-layer">
-        <Nav account={account} />
-        <main id="main-content" class="page page-screen">
-          <div class="screen acct-developer">
-            <div class="screen-bar">
-              <a href="/docs/atmosphere-login" class="back">Docs</a>
-              <span class="screen-title" aria-hidden="true">Example App</span>
-            </div>
-            <div class="screen-body">
-              <header class="screen-hero">
-                <span class="app-icon" aria-hidden="true">
-                  <img
-                    src="/app-icon.svg"
-                    alt=""
-                    width="80"
-                    height="80"
-                    decoding="async"
-                  />
-                </span>
-                <h1>Login with Atmosphere</h1>
-                <p>
-                  Reference app: pick an account, check the signed answer, then
-                  sign in with your own OAuth.
-                </p>
-              </header>
+    <SkyScreen
+      account={account}
+      back={{ href: "/docs/atmosphere-login", text: "Docs" }}
+      class="acct-developer"
+    >
+      <div class="screen-body">
+        <header class="screen-hero">
+          <span class="app-icon" aria-hidden="true">
+            <img
+              src="/app-icon.svg"
+              alt=""
+              width="80"
+              height="80"
+              decoding="async"
+            />
+          </span>
+          <h1>Login with Atmosphere</h1>
+          <p>
+            Reference app: pick an account, check the signed answer, then sign
+            in with your own OAuth.
+          </p>
+        </header>
 
-              {exampleSession && (
-                <div
-                  class={exampleSession.oauthMode === "dev_simulated"
-                    ? "notice"
-                    : "notice notice-good"}
-                  role="status"
-                  data-example-result
-                >
-                  <div>
-                    <strong>
-                      {exampleSession.oauthMode === "dev_simulated"
-                        ? "Local dev account selected:"
-                        : "Signed in to the example app as"}{" "}
-                      <AtmosphereHandle handle={exampleSession.handle} />
-                    </strong>
-                    <p>
-                      {exampleSession.oauthMode === "dev_simulated"
-                        ? "This .test account isn’t real, so the app made a pretend session to show you the last step."
-                        : "The picker chose the account. This app then signed in by itself, with its own OAuth."}
-                    </p>
-                  </div>
-                </div>
-              )}
-
-              <h2 class="list-title">Try It</h2>
-              <div class="list">
-                <div class="cell acct-desk-row">
-                  <span class="cell-main">
-                    Your Button
-                    <small>Goes to the picker and back.</small>
-                  </span>
-                  <a
-                    href="/examples/atmosphere-login/start"
-                    data-atmosphere-login
-                    data-atmosphere-origin={pickerOrigin}
-                    data-atmosphere-theme="auto"
-                  >
-                    Login with Atmosphere
-                  </a>
-                </div>
-              </div>
-
-              <h2 class="list-title">What Happens Next</h2>
-              <ol class="list">
-                <li class="cell">
-                  <span class="cell-main">
-                    The Answer Is Checked
-                    <small>
-                      The callback makes sure the token is signed, fresh and
-                      meant for this app.
-                    </small>
-                  </span>
-                </li>
-                <li class="cell">
-                  <span class="cell-main">
-                    The App Signs In
-                    <small>
-                      It starts its own OAuth, with the chosen account as the
-                      hint.
-                    </small>
-                  </span>
-                </li>
-                <li>
-                  <a
-                    class="cell cell-go"
-                    href="/examples/atmosphere-login/callback?inspect=1"
-                  >
-                    <span class="cell-main">See the Callback Page</span>
-                  </a>
-                </li>
-                <li>
-                  <a
-                    class="cell cell-out"
-                    href="/examples/atmosphere-login/oauth/client-metadata.json"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    <span class="cell-main">
-                      OAuth Metadata
-                      <span class="sr-only">(opens in a new tab)</span>
-                    </span>
-                  </a>
-                </li>
-              </ol>
-
-              <h2 class="list-title">The Code</h2>
-              <div class="list">
-                <Snippet label="The Button" text={buttonSnippet} />
-                <Snippet label="Your Server" text={serverSnippet} />
-                <Snippet label="Starting Your OAuth" text={oauthSnippet} />
-              </div>
+        {notSignedIn && (
+          <p class="notice notice-bad" role="alert">
+            That didn’t finish. If you made an account, log in with it.
+          </p>
+        )}
+        {exampleSession && !notSignedIn && (
+          <div
+            class={exampleSession.oauthMode === "dev_simulated"
+              ? "notice"
+              : "notice notice-good"}
+            role="status"
+            data-example-result
+          >
+            <div>
+              <strong>
+                {exampleSession.oauthMode === "dev_simulated"
+                  ? "Local dev account selected:"
+                  : "Signed in to the example app as"}{" "}
+                <AtmosphereHandle handle={exampleSession.handle} />
+              </strong>
+              <p>
+                {exampleSession.oauthMode === "dev_simulated"
+                  ? "This .test account isn’t real, so the app made a pretend session to show you the last step."
+                  : "The picker only passed on your choice. This app then signed in by itself, with its own OAuth."}
+              </p>
             </div>
           </div>
-        </main>
-        <Footer variant="compact" />
-        <script src="/atmosphere-login.js" defer></script>
+        )}
+
+        <h2 class="list-title">Try It</h2>
+        <div class="list">
+          <div class="cell acct-desk-row">
+            <span class="cell-main">
+              Your Button
+              <small>Goes to the picker and back.</small>
+            </span>
+            <a
+              href="/examples/atmosphere-login/start"
+              data-atmosphere-login
+              data-atmosphere-origin={pickerOrigin}
+              data-atmosphere-theme="auto"
+            >
+              Login with Atmosphere
+            </a>
+          </div>
+          <div class="cell acct-desk-row">
+            <span class="cell-main">
+              For New People
+              <small>Goes to a host and back, with a new account.</small>
+            </span>
+            <a
+              href="/examples/atmosphere-login/start?create=1"
+              data-atmosphere-login="create"
+              data-atmosphere-origin={pickerOrigin}
+              data-atmosphere-theme="auto"
+            >
+              Create an Account
+            </a>
+          </div>
+        </div>
+
+        <h2 class="list-title">What Happens Next</h2>
+        <ol class="list">
+          <li class="cell">
+            <span class="cell-main">
+              The Answer Is Checked
+              <small>
+                The callback makes sure the token is signed, fresh and meant for
+                this app.
+              </small>
+            </span>
+          </li>
+          <li class="cell">
+            <span class="cell-main">
+              The App Signs In
+              <small>
+                It starts its own OAuth, with the chosen account as the hint.
+                For a new account, it asks the host they chose.
+              </small>
+            </span>
+          </li>
+          <li>
+            <a
+              class="cell cell-go"
+              href="/examples/atmosphere-login/callback?inspect=1"
+            >
+              <span class="cell-main">See the Callback Page</span>
+            </a>
+          </li>
+          <li>
+            <a
+              class="cell cell-out"
+              href="/examples/atmosphere-login/oauth/client-metadata.json"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <span class="cell-main">
+                OAuth Metadata
+                <span class="sr-only">(opens in a new tab)</span>
+              </span>
+            </a>
+          </li>
+        </ol>
+
+        <h2 class="list-title">The Code</h2>
+        <div class="list">
+          <Snippet label="The Button" text={buttonSnippet} />
+          <Snippet label="Your Server" text={serverSnippet} />
+          <Snippet label="Starting Your OAuth" text={oauthSnippet} />
+          <a class="cell cell-go" href="/docs/create-account">
+            <span class="cell-main">Adding Create an Account</span>
+          </a>
+        </div>
       </div>
-    </div>
+      <script src="/atmosphere-login.js" async></script>
+    </SkyScreen>
   );
 }
 

@@ -1,49 +1,45 @@
+import { HttpError } from "fresh";
 import { define } from "../../utils.ts";
-import Nav from "../../components/Nav.tsx";
-import Footer from "../../components/Footer.tsx";
-import DocsLayout from "../../components/DocsLayout.tsx";
-import { buildAccountMenuProps } from "../../lib/account-menu-props.ts";
-import { getDocsPage } from "../../lib/platform-docs.ts";
+import { docsPageResponse } from "../../components/DocsScreen.tsx";
+import {
+  defaultDocsSlug,
+  docsHref,
+  getDocsPage,
+  MOVED_DOCS,
+} from "../../lib/platform-docs.ts";
+import {
+  docsPageMarkdown,
+  markdownResponse,
+  missingDocsMarkdown,
+  prefersMarkdown,
+} from "../../lib/docs-markdown.ts";
+import { siteOrigin } from "../../lib/env.ts";
 
+/** A docs page, or its Markdown copy when the address ends in `.md`. */
 export const handler = define.handlers({
   GET(ctx) {
-    const slug = decodeURIComponent(ctx.params.slug);
-    const page = getDocsPage(slug);
-    if (!page) {
+    const [, slug, ending] = ctx.params.slug.match(/^(.*?)(\.md)?$/)!;
+    const moved = Object.hasOwn(MOVED_DOCS, slug)
+      ? MOVED_DOCS[slug]
+      : slug === defaultDocsSlug
+      ? docsHref(slug)
+      : null;
+    if (moved) {
       return new Response(null, {
-        status: 303,
-        headers: { location: "/docs" },
+        status: 308,
+        headers: { location: moved + (ending ?? "") },
       });
     }
-    ctx.state.pageMeta = {
-      title: `${page.title} — Atmosphere Account Docs`,
-      description: page.description,
-      canonicalUrl: new URL(`/docs/${page.slug}`, ctx.url.origin).href,
-    };
-    return ctx.render(
-      <DocsRoutePage
-        account={buildAccountMenuProps(ctx.state)}
-        page={page}
-        origin={ctx.url.origin}
-      />,
-    );
+    const page = getDocsPage(slug);
+    if (page && ending) {
+      return markdownResponse(docsPageMarkdown(page), {
+        canonical: siteOrigin() + docsHref(slug),
+      });
+    }
+    if (page) return docsPageResponse(ctx, page);
+    if (ending || prefersMarkdown(ctx.req.headers.get("accept"))) {
+      return markdownResponse(missingDocsMarkdown(), { status: 404 });
+    }
+    throw new HttpError(404);
   },
 });
-
-function DocsRoutePage(
-  { account, page, origin }: {
-    account: ReturnType<typeof buildAccountMenuProps>;
-    page: NonNullable<ReturnType<typeof getDocsPage>>;
-    origin: string;
-  },
-) {
-  return (
-    <div id="page-top">
-      <div class="content-layer">
-        <Nav account={account} />
-        <DocsLayout page={page} origin={origin} />
-        <Footer variant="compact" />
-      </div>
-    </div>
-  );
-}

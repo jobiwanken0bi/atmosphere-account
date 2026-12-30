@@ -57,7 +57,7 @@ globalThis.addEventListener("pagehide", () => {
 // If the back link leads to the list you came from, really go back. That
 // keeps your place, where following the link would start again from the top.
 document.addEventListener("click", (event) => {
-  const link = event.target.closest?.(".screen-bar > .back, .window-back");
+  const link = event.target.closest?.(".window-back");
   if (
     !["/hosts", "/signin"].includes(link?.pathname) ||
     event.button || event.metaKey ||

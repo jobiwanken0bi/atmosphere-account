@@ -1,6 +1,5 @@
 import type { ComponentChildren } from "preact";
-import Nav from "../../../components/Nav.tsx";
-import Footer from "../../../components/Footer.tsx";
+import SkyScreen from "../../../components/SkyScreen.tsx";
 import AtmosphereHandle from "../../../components/AtmosphereHandle.tsx";
 import ConfirmedActionForm from "../../../islands/ConfirmedActionForm.tsx";
 
@@ -24,7 +23,10 @@ import {
   rejectLargeRequest,
   RequestBodyTooLargeError,
 } from "../../../lib/security.ts";
-import { enforceDurableRateLimit } from "../../../lib/rate-limit.ts";
+import {
+  checkProxyAwareRateLimit,
+  enforceDurableRateLimit,
+} from "../../../lib/rate-limit.ts";
 import { type AccountHost } from "../../../lib/account-hosts.ts";
 import {
   type IdentityFields,
@@ -78,6 +80,8 @@ export const handler = define.handlers({
 
     const user = ctx.state.user;
     if (!user) return redirectToSignin(ctx.url);
+    const limited = await limitDeveloperPages(ctx.req, user.did);
+    if (limited) return limited;
 
     let profile: LoginAppProfile | null;
     try {
@@ -147,6 +151,7 @@ export const handler = define.handlers({
 
     const limited = await enforceDurableRateLimit(ctx.req, {
       scope: "developer-app-registration",
+      account: user.did,
       capacity: 12,
       refillMs: 60_000,
     });
@@ -305,34 +310,49 @@ function appviewUnavailable(): Response {
   });
 }
 
+/** Opening one reads a lot, and can ask the app's own website too. */
+export async function limitDeveloperPages(
+  req: Request,
+  account: string,
+): Promise<Response | null> {
+  const limited = await checkProxyAwareRateLimit(req, {
+    scope: "developer-pages",
+    account,
+    capacity: 60,
+    refillMs: 60_000,
+  });
+  return limited.ok ? null : new Response(
+    "You’ve opened this a lot in the last minute. Wait a moment, then try again.",
+    {
+      status: 429,
+      headers: {
+        "cache-control": "no-store",
+        "content-type": "text/plain; charset=utf-8",
+        "retry-after": String(limited.retryAfter),
+      },
+    },
+  );
+}
+
 /** Every developer page is one screen with the way back on its left. */
 export function DeveloperScreen(
-  { account, back, backLabel, title, action, children }: {
+  { account, back, backLabel, action, children }: {
     account: ReturnType<typeof buildAccountMenuProps>;
     back: string;
     backLabel: string;
-    title: string;
     action?: ComponentChildren;
     children: ComponentChildren;
   },
 ) {
   return (
-    <div id="page-top">
-      <div class="content-layer">
-        <Nav account={account} />
-        <main id="main-content" class="page page-screen">
-          <div class="screen acct-developer">
-            <div class="screen-bar">
-              <a href={back} class="back">{backLabel}</a>
-              <span class="screen-title" aria-hidden="true">{title}</span>
-              {action}
-            </div>
-            <div class="screen-body">{children}</div>
-          </div>
-        </main>
-        <Footer variant="compact" />
-      </div>
-    </div>
+    <SkyScreen
+      account={account}
+      back={{ href: back, text: backLabel }}
+      actions={action}
+      class="acct-developer"
+    >
+      <div class="screen-body">{children}</div>
+    </SkyScreen>
   );
 }
 
@@ -362,11 +382,10 @@ export function DeveloperAppsPage(
       account={account}
       back="/account"
       backLabel="Manage"
-      title="Your App"
       action={
         <a
           href="/account/developer/apps?identity=edit"
-          class="gel gel-slate gel-sm"
+          class="gel gel-silver gel-sm"
           aria-label="Edit Login Identity"
         >
           Edit
@@ -426,7 +445,7 @@ export function DeveloperAppsPage(
       {!error && form}
 
       <div class="list acct-apart">
-        <a class="cell cell-go" href="/docs/atmosphere-login#register-app">
+        <a class="cell cell-go" href="/docs/register-app">
           <span class="cell-main">Read the Integration Guide</span>
         </a>
       </div>
@@ -489,7 +508,7 @@ export function ReturnUrlsField({ value }: { value: string }) {
         id="return-urls"
         name="allowed_return_uris"
         rows={5}
-        placeholder={`https://app.example.com/auth/atmosphere/selected\nhttps://app.example.com/oauth/callback`}
+        placeholder="https://app.example.com/login/callback"
         spellcheck={false}
         aria-describedby="return-urls-hint"
         required
@@ -517,7 +536,6 @@ export function DeveloperAccessRecovery(
       account={account}
       back="/account"
       backLabel="Manage"
-      title="Your App"
     >
       <header class="screen-hero">
         <EnvironmentMark />
@@ -724,7 +742,6 @@ export function LoginIdentityEditor(
       account={account}
       back={editing ? "/account/developer/apps" : "/account"}
       backLabel={editing ? "Back" : "Manage"}
-      title={editing ? "Identity" : "Your App"}
     >
       <header class="screen-hero">
         {profile && <AppProfileMark profile={profile} />}
@@ -830,7 +847,7 @@ export function LoginIdentityEditor(
             <AtmosphereHandle handle={handle} />
           </span>
         </a>
-        <a class="cell cell-go" href="/docs/atmosphere-login#register-app">
+        <a class="cell cell-go" href="/docs/register-app">
           <span class="cell-main">Read the Integration Guide</span>
         </a>
       </div>

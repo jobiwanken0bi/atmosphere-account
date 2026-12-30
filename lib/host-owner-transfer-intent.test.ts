@@ -4,6 +4,7 @@ import {
   readHostOwnerTransferIntent,
   resolveHostOwnerTransferIntent,
 } from "./host-owner-transfer-intent.ts";
+import { withEnv } from "./test-env.ts";
 
 function assert(
   condition: unknown,
@@ -176,4 +177,20 @@ Deno.test("transfer tokens reject expiry, tampering, and oversized input", async
     }),
     { ok: false, reason: "invalid" },
   );
+});
+
+Deno.test("transfer links outlive the secret that signed them", async () => {
+  await withEnv({ SESSION_SECRET: "old" }, async () => {
+    const created = await createHostOwnerTransferIntent(
+      { host: "pds.example", authenticatedOwnerDid: ownerDid },
+      { now, loadClaim: claimLoader(ownerDid) },
+    );
+    assert(created.ok);
+    const { token } = created.value;
+    Deno.env.set("SESSION_SECRET", "new");
+    assert(!(await readHostOwnerTransferIntent(token, { now })).ok);
+    await withEnv({ SESSION_SECRET_PREVIOUS: "old" }, async () => {
+      assert((await readHostOwnerTransferIntent(token, { now })).ok);
+    });
+  });
 });

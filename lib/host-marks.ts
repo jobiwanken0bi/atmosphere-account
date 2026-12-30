@@ -54,6 +54,14 @@ export const HOST_MARKS: ReadonlyMap<string, string> = new Map([
   ["pds.oso.social", "hosts/oso.webp"],
   ["pds.radial.fan", "hosts/radial.webp"],
   ["pds.wsocial.network", "hosts/wsocial.webp"],
+  // Their own logos, from their websites on 22 December 2026.
+  ["gh1.host.atmo.garden", "hosts/atmogarden.webp"],
+  ["pds1.host.atmo.social", "hosts/atmosocial.webp"],
+  ["pds.chicago.com", "hosts/chicago.webp"],
+  ["greenhouse.lgbt", "hosts/greenhouse.webp"],
+  ["pds.kakuna.garden", "hosts/kakuna.webp"],
+  ["arc.shxre.one", "hosts/shxre.webp"],
+  ["sparknexus.tech", "hosts/sparknexus.webp"],
 ]);
 
 export function bundledHostMark(domain: string): string | undefined {

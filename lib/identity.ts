@@ -5,6 +5,7 @@ import {
   readResponseTextWithLimit,
 } from "./security.ts";
 import { fetchPinnedPublicHttps } from "./pinned-public-https.ts";
+import { shortMemory, within } from "./short-memory.ts";
 
 /**
  * atproto identity helpers: resolve handles to DIDs, fetch DID documents,
@@ -20,8 +21,9 @@ const ATMOSPHERE_ACCOUNT_DID = "did:plc:ab7uvkn4kyf7l7prl26pz4r2";
 const MAX_DID_LENGTH = 2_048;
 const MAX_DNS_JSON_BYTES = 64 * 1024;
 const MAX_WELL_KNOWN_DID_BYTES = 4 * 1024;
-const MAX_IDENTITY_JSON_BYTES = 256 * 1024;
+const MAX_IDENTITY_JSON_BYTES = 64 * 1024;
 const DNS_RESOLUTION_TIMEOUT_MS = 3_000;
+const DNS_ASK_AGAIN_MS = 1_000;
 const RESERVED_HANDLE_SUFFIXES = [
   ".localhost",
   ".local",
@@ -46,7 +48,9 @@ export interface ResolvedIdentity {
   did: string;
   handle: string;
   pdsUrl: string;
-  doc: DidDocument;
+  /** Their name according to their identity, when nobody could tell us just
+   * now whether it still works. `handle` is the DID then. */
+  uncheckedHandle?: string;
 }
 
 export interface IdentityResolutionOptions {
@@ -217,7 +221,8 @@ export async function resolveHandle(
       signal: AbortSignal.timeout(4000),
     },
   );
-  if (!r.ok) throw new Error(`could not resolve handle: ${handle}`);
+  if (r.status === 400) throw new Error(`could not resolve handle: ${handle}`);
+  if (!r.ok) throw new HandleLookupFailedError(`HTTP ${r.status}`);
   const json = await readBoundedJson(r, MAX_IDENTITY_JSON_BYTES) as {
     did: string;
   };
@@ -390,15 +395,27 @@ export async function assertPublicDnsHostname(
   if (isReservedHandle(hostname) || isPrivateOrLocalHostname(hostname)) {
     throw new Error("hostname is private or special-use");
   }
-  const lookups = await Promise.allSettled([
-    resolveWithTimeout(resolve, hostname, "A"),
-    resolveWithTimeout(resolve, hostname, "AAAA"),
-  ]);
-  const addresses = lookups.flatMap((result) =>
-    result.status === "fulfilled" ? result.value : []
+  const addresses: string[] = [];
+  let nobodyAnswered = false;
+  const lookups = (["A", "AAAA"] as const).map((type) =>
+    resolveWithTimeout(resolve, hostname, type).then((found) => {
+      addresses.push(...found);
+    }, (error) => {
+      if (!(error instanceof Deno.errors.NotFound)) nobodyAnswered = true;
+    })
   );
+  const both = Promise.all(lookups);
+  await Promise.race(lookups);
+  // Some hosts never say whether they have the other kind of address.
+  if (addresses.length > 0) {
+    await within(both, DNS_ASK_AGAIN_MS + 500).catch(() => {});
+  } else await both;
   if (addresses.length === 0) {
-    throw new Error("hostname has no public address records");
+    throw new Error(
+      nobodyAnswered
+        ? "DNS lookup failed"
+        : "hostname has no public address records",
+    );
   }
   if (addresses.some((address) => isPrivateNetworkHostname(address))) {
     throw new Error("hostname resolves to a private or special-use address");
@@ -410,21 +427,41 @@ async function resolveWithTimeout(
   hostname: string,
   type: AddressRecordType,
 ): Promise<string[]> {
-  let timeout: ReturnType<typeof setTimeout> | undefined;
+  const timers: ReturnType<typeof setTimeout>[] = [];
   try {
-    return await Promise.race([
-      resolve(hostname, type),
-      new Promise<string[]>((_, reject) => {
-        timeout = setTimeout(
-          () => reject(new Error("DNS resolution timed out")),
-          DNS_RESOLUTION_TIMEOUT_MS,
-        );
-      }),
-    ]);
+    return await new Promise((done, failed) => {
+      const ask = () => resolve(hostname, type).then(done, failed);
+      ask();
+      // A question or its answer can get lost on the way.
+      timers.push(setTimeout(ask, DNS_ASK_AGAIN_MS));
+      timers.push(setTimeout(
+        () => failed(new Error("DNS resolution timed out")),
+        DNS_RESOLUTION_TIMEOUT_MS,
+      ));
+    });
   } finally {
-    if (timeout !== undefined) clearTimeout(timeout);
+    timers.forEach(clearTimeout);
   }
 }
+
+/** Every login makes several requests to the same host, and most people share a
+ * few hosts. A resolver would keep the answer about this long too. */
+const recentlyChecked = shortMemory(
+  (hostname) => assertPublicDnsHostname(hostname),
+  60_000,
+);
+
+/** Out in the world, a host that someone else chose has to be a public one. */
+export async function assertPublicHost(url: string): Promise<void> {
+  if (!IS_DEV) await recentlyChecked(new URL(url).hostname);
+}
+
+/** Fetch from a host that someone else chose. Its name can start pointing
+ * somewhere private at any time, so checking it once isn't enough. */
+export const hostFetch: typeof fetch = async (input, init) => {
+  await assertPublicHost(String(input));
+  return await fetch(input, init);
+};
 
 export async function assertPublicDnsHostnameForTest(
   hostname: string,
@@ -513,16 +550,29 @@ export function authoritativeHandleFromDidDocument(
   return null;
 }
 
+/** Nobody could say, which isn't the same as a handle that doesn't work. */
+class HandleLookupFailedError extends Error {
+  constructor(why: string) {
+    super(`handle lookup failed: ${why}`);
+    this.name = "HandleLookupFailedError";
+  }
+}
+
 async function verifiedHandleForDid(
   did: string,
   doc: DidDocument,
-): Promise<string | null> {
+): Promise<Pick<ResolvedIdentity, "handle" | "uncheckedHandle">> {
   const handle = authoritativeHandleFromDidDocument(doc);
-  if (!handle) return null;
+  if (!handle) return { handle: did };
   try {
-    return await resolveHandle(handle) === did ? handle : null;
-  } catch {
-    return null;
+    return { handle: await resolveHandle(handle) === did ? handle : did };
+  } catch (error) {
+    const nobodyAnswered = error instanceof HandleLookupFailedError ||
+      error instanceof TypeError ||
+      error instanceof Error && error.name === "TimeoutError";
+    return nobodyAnswered
+      ? { handle: did, uncheckedHandle: handle }
+      : { handle: did };
   }
 }
 
@@ -536,12 +586,11 @@ export async function resolveIdentity(
 ): Promise<ResolvedIdentity> {
   const id = identifier.startsWith("@") ? identifier.slice(1) : identifier;
   let did: string;
-  let handle: string;
   if (isDid(id)) {
     did = id;
     const doc = await resolveDidDocument(did);
-    handle = await verifiedHandleForDid(did, doc) ?? did;
-    return { did, handle, pdsUrl: findPdsEndpoint(doc), doc };
+    const pdsUrl = findPdsEndpoint(doc);
+    return { did, ...await verifiedHandleForDid(did, doc), pdsUrl };
   }
   did = await resolveHandle(id);
   const doc = await resolveDidDocument(did);
@@ -549,8 +598,8 @@ export async function resolveIdentity(
   if (authoritativeHandle !== id.toLowerCase()) {
     throw new Error(`handle ${id} does not match DID document for ${did}`);
   }
-  handle = id.toLowerCase();
-  return { did, handle, pdsUrl: findPdsEndpoint(doc), doc };
+  const handle = id.toLowerCase();
+  return { did, handle, pdsUrl: findPdsEndpoint(doc) };
 }
 
 export interface AuthServerMetadata {
@@ -560,8 +609,7 @@ export interface AuthServerMetadata {
   pushed_authorization_request_endpoint: string;
   /** Where to give a login back. Not every host has one. */
   revocation_endpoint?: string;
-  scopes_supported?: string[];
-  dpop_signing_alg_values_supported?: string[];
+  /** Only the ones we use. */
   prompt_values_supported?: string[];
 }
 
@@ -588,6 +636,8 @@ function normalizeAuthServerUrl(raw: string, field: string): string {
   try {
     const url = parseSafeEndpointUrl(raw);
     if (url.hash) throw new Error("endpoint must not contain a fragment");
+    // Escaping can make it several times longer than what the host sent.
+    if (url.href.length > 2_048) throw new Error("endpoint is too long");
     return url.pathname === "/" && !url.search ? url.origin : url.toString();
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
@@ -599,7 +649,7 @@ function requireMetadataValues(
   record: Record<string, unknown>,
   field: string,
   required: readonly string[],
-): string[] {
+): void {
   const values = record[field];
   if (
     !Array.isArray(values) ||
@@ -612,7 +662,6 @@ function requireMetadataValues(
       }`,
     );
   }
-  return values;
 }
 
 function requireMetadataTrue(
@@ -673,14 +722,10 @@ function parseAuthServerMetadata(
     "token_endpoint_auth_signing_alg_values_supported",
     ["ES256"],
   );
-  const scopesSupported = requireMetadataValues(record, "scopes_supported", [
-    "atproto",
+  requireMetadataValues(record, "scopes_supported", ["atproto"]);
+  requireMetadataValues(record, "dpop_signing_alg_values_supported", [
+    "ES256",
   ]);
-  const dpopAlgorithms = requireMetadataValues(
-    record,
-    "dpop_signing_alg_values_supported",
-    ["ES256"],
-  );
   requireMetadataTrue(record, "authorization_response_iss_parameter_supported");
   requireMetadataTrue(record, "require_pushed_authorization_requests");
   requireMetadataTrue(record, "client_id_metadata_document_supported");
@@ -728,32 +773,21 @@ function parseAuthServerMetadata(
     token_endpoint: tokenEndpoint,
     pushed_authorization_request_endpoint: parEndpoint,
     revocation_endpoint: revocationEndpoint(record, issuerOrigin),
-    scopes_supported: scopesSupported,
-    dpop_signing_alg_values_supported: dpopAlgorithms,
-    prompt_values_supported: Array.isArray(record.prompt_values_supported)
-      ? record.prompt_values_supported.filter((v): v is string =>
-        typeof v === "string"
-      )
+    // A host can list as many as it likes, and all of this gets saved.
+    prompt_values_supported: Array.isArray(record.prompt_values_supported) &&
+        record.prompt_values_supported.includes("create")
+      ? ["create"]
       : undefined,
   };
 }
 
-/** Host-first signup supports PDS and entryway origins; production probes are IP-pinned. */
+/** Host-first signup supports PDS and entryway origins. */
 export function discoverAccountCreationAuthServer(
   hostUrl: string,
   options: { fetchImpl?: typeof fetch; signal?: AbortSignal } = {},
 ): Promise<AuthServerMetadata> {
-  const fetchImpl = options.fetchImpl ??
-    (IS_DEV
-      ? fetch
-      : ((input, init) =>
-        fetchPinnedPublicHttps(String(input), init, {
-          maxBodyBytes: MAX_IDENTITY_JSON_BYTES,
-          timeoutMs: 6000,
-        })));
   return discoverAuthServer(hostUrl, {
     ...options,
-    fetchImpl,
     allowAuthorizationServer: true,
   });
 }
@@ -772,12 +806,11 @@ export async function discoverAuthServer(
   } = {},
 ): Promise<AuthServerMetadata> {
   const pdsOrigin = new URL(normalizeServiceEndpoint(pdsUrl)).origin;
-  const fetchImpl = options.fetchImpl ?? fetch;
+  const fetchImpl = options.fetchImpl ?? hostFetch;
   const signal = () =>
     options.signal
       ? AbortSignal.any([options.signal, AbortSignal.timeout(6000)])
       : AbortSignal.timeout(6000);
-  if (!IS_DEV) await assertPublicDnsHostname(new URL(pdsOrigin).hostname);
   const prRes = await fetchImpl(
     `${pdsOrigin}/.well-known/oauth-protected-resource`,
     {
@@ -835,7 +868,6 @@ export async function discoverAuthServer(
   if (asEndpoint !== asOrigin) {
     throw new Error("authorization server identifier must be an origin");
   }
-  if (!IS_DEV) await assertPublicDnsHostname(new URL(asOrigin).hostname);
   const asRes = await fetchImpl(
     `${asOrigin}/.well-known/oauth-authorization-server`,
     {

@@ -515,10 +515,27 @@ export async function getBskyProfile(
   if (!rec) return null;
   const v = rec.value as Record<string, unknown>;
   return {
-    displayName: typeof v.displayName === "string" ? v.displayName : undefined,
-    description: typeof v.description === "string" ? v.description : undefined,
-    avatar: v.avatar as BlobRef | undefined,
+    displayName: shortText(v.displayName, 640),
+    description: shortText(v.description, 2_560),
+    avatar: pictureRef(v.avatar),
   };
+}
+
+/** We save these, and a host can send anything. The limits are Bluesky's. */
+function shortText(value: unknown, most: number): string | undefined {
+  return typeof value === "string"
+    ? value.slice(0, most).toWellFormed()
+    : undefined;
+}
+
+function pictureRef(value: unknown): BlobRef | undefined {
+  const picture = value as Partial<BlobRef> | null | undefined;
+  const cid = picture?.ref?.$link;
+  const mimeType = picture?.mimeType;
+  return typeof cid === "string" && /^[a-z0-9]{40,100}$/i.test(cid) &&
+      typeof mimeType === "string" && mimeType.length <= 100
+    ? value as BlobRef
+    : undefined;
 }
 
 export async function fetchBlobPublic(

@@ -62,6 +62,19 @@ Deno.test("the text faces are decorative reactions below the hero", () => {
   }
 });
 
+Deno.test("the first screen offers an account before it explains one", () => {
+  const { hero } = getMessages("en");
+  const links = [
+    ...renderToString(<Hero />).matchAll(
+      /<a [^>]*href="([^"]+)"[^>]*>([^<]+)/g,
+    ),
+  ].map(([, href, text]) => [href, text]);
+  assertEquals(links, [
+    ["/signin?mode=create", hero.create],
+    ["#about", hero.learn],
+  ]);
+});
+
 Deno.test("nothing carries its own pause button and the account total remains a link", () => {
   const hero = renderToString(<Hero />);
   assertStringIncludes(hero, 'class="music-note" aria-hidden="true"');

@@ -86,5 +86,5 @@ Deno.test("host claim lab has a way back to the hosts", async () => {
   const source = await Deno.readTextFile(
     new URL("./host-claim.tsx", import.meta.url),
   );
-  assertStringIncludes(source, '<a href="/hosts" class="back">Hosts</a>');
+  assertStringIncludes(source, 'back={{ href: "/hosts", text: "Hosts" }}');
 });
