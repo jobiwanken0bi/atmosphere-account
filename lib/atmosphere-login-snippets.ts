@@ -32,10 +32,16 @@ function loginScriptSnippet(atmosphereOrigin = LOGIN_ORIGIN): string {
 
 /** For an app without a server. The script keeps the state in the browser. */
 export function browserOnlyButtonSnippet(
-  options: { clientId: string; returnUri: string; atmosphereOrigin?: string },
+  options: {
+    clientId: string;
+    returnUri: string;
+    atmosphereOrigin?: string;
+    /** For making a new account, in an app that starts signups itself. */
+    create?: boolean;
+  },
 ): string {
   return `<button
-  data-atmosphere-login
+  data-atmosphere-login${options.create ? '="create"\n  data-signup' : ""}
   data-client-id="${htmlAttr(options.clientId)}"
   data-return-uri="${htmlAttr(options.returnUri)}"
 ></button>
@@ -79,7 +85,7 @@ function startLogin() {
 // GET ${callbackPath}
 async function finishLogin(request) {
   const result = await atmosphere.finish(request);
-  // Set result.cookie either way. It keeps Back working for 15 more minutes.
+  // Set result.cookie either way. It keeps Back working for another hour.
   if (!result.ok) return backToLogin(result.cookie);
 
   // They chose this account. Your own OAuth proves that it's theirs.

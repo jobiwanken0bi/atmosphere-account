@@ -44,6 +44,7 @@ const clientMetadata = local
 const picker = createAtmosphereLogin({
   clientId: clientMetadata.client_id,
   returnUri,
+  signup: true, // startSignup() can ask a host for a new account
   // On more than one server, add a `replayStore` they all share.
 });
 
@@ -79,6 +80,7 @@ const routes = {
         ? `<p>Logged in as ${person.handle}</p>
 <form method="post" action="/logout"><button>Log Out</button></form>`
         : `<a href="/login" data-atmosphere-login>Login with Atmosphere</a>
+<a href="/signup" data-atmosphere-login="create" data-atmosphere-theme="light">Create an Account</a>
 <form action="/login/handle">
   <label>Or enter your handle <input name="handle" autocomplete="username" spellcheck="false" required></label>
   <button>Log In</button>
@@ -97,6 +99,11 @@ const routes = {
     const { url, cookie } = picker.start();
     return redirect(url, cookie);
   },
+  // The same, for someone who needs an account first.
+  "GET /signup": () => {
+    const { url, cookie } = picker.start({ create: true });
+    return redirect(url, cookie);
+  },
 
   // 2. They chose an account. Now ask their host whether it’s theirs.
   "GET /login/callback": async (req) => {
@@ -105,6 +112,8 @@ const routes = {
       if (!result.cancelled) console.warn("Login failed:", result.code);
       return redirect("/", result.cookie);
     }
+    // Or they want a new one, at the host they chose.
+    if (result.signupHost) return startSignup(result.signupHost, result.cookie);
     return startOAuth(result.account, result.cookie);
   },
 
@@ -121,14 +130,16 @@ const routes = {
   "GET /oauth/callback": async (req) => {
     const params = new URL(req.url, origin).searchParams;
     const { session, state } = await oauth.callback(params);
-    const [attempt, did, handle] = state.split(" ");
-    // The same browser that started, and the account they chose.
-    if (attempt !== readCookie(req, "attempt") || did !== session.did) {
+    const { did } = session;
+    const [attempt, chosen, handle] = state.split(" ");
+    // The same browser that started, and the account they chose, unless it’s new.
+    const sameBrowser = attempt === readCookie(req, "attempt");
+    if (!sameBrowser || (chosen && chosen !== did)) {
       await session.signOut();
       return redirect("/", cookie("attempt", "", 0));
     }
     const id = randomUUID();
-    sessions.set(id, { did, handle });
+    sessions.set(id, { did, handle: handle ?? await findHandle(did) });
     return redirect(
       "/",
       cookie("session", id, 60 * 60 * 24 * 30),
@@ -165,6 +176,23 @@ async function startOAuth({ did, handle }, ...cookies) {
   const state = [attempt, did, handle].join(" ");
   const url = await oauth.authorize(did, { scope, state });
   return redirect(url, ...cookies, cookie("attempt", attempt, 900));
+}
+
+/** Ask this host for a new account. Nobody knows its DID yet. */
+async function startSignup(host, ...cookies) {
+  const attempt = randomUUID();
+  const url = await oauth.authorize(host, {
+    scope,
+    state: attempt,
+    prompt: "create",
+  });
+  return redirect(url, ...cookies, cookie("attempt", attempt, 3600));
+}
+
+/** What to call a new account. The DID will do if its handle doesn’t work. */
+async function findHandle(did) {
+  const { handle } = await oauth.identityResolver.resolve(did);
+  return handle === "handle.invalid" ? did : handle;
 }
 
 const page = (body) => ({

@@ -1,7 +1,8 @@
 # Login with Atmosphere in Next.js
 
-A whole login for the App Router: the picker, your own AT Protocol OAuth, a
-session and logging out. It runs on your computer with nothing to register.
+A whole login for the App Router: the picker, new accounts, your own AT Protocol
+OAuth, a session and logging out. It runs on your computer with nothing to
+register.
 
 1. Copy `app` and `lib` into your project. If your project keeps `app` inside
    `src`, put `lib` there too.
@@ -23,8 +24,9 @@ session and logging out. It runs on your computer with nothing to register.
 
 | File                                      | What it does                                         |
 | ----------------------------------------- | ---------------------------------------------------- |
-| `app/page.tsx`                            | The button, or who's logged in                       |
+| `app/page.tsx`                            | The buttons, or who's logged in                      |
 | `app/login/route.ts`                      | Remembers this browser and opens the picker          |
+| `app/signup/route.ts`                     | The same, for making a new account                   |
 | `app/login/callback/route.ts`             | Checks who they chose and starts your OAuth          |
 | `app/login/handle/route.ts`               | Starts your OAuth from a handle, without the picker  |
 | `app/oauth/callback/route.ts`             | Finishes your OAuth. The only place anyone logs in   |

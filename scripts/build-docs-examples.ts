@@ -5,6 +5,7 @@ const FILES = [
   "nextjs-atmosphere-login/lib/oauth.ts",
   "nextjs-atmosphere-login/lib/atmosphere.ts",
   "nextjs-atmosphere-login/app/login/route.ts",
+  "nextjs-atmosphere-login/app/signup/route.ts",
   "nextjs-atmosphere-login/app/login/callback/route.ts",
   "nextjs-atmosphere-login/app/login/handle/route.ts",
   "nextjs-atmosphere-login/app/oauth/callback/route.ts",

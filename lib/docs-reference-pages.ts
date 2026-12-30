@@ -53,6 +53,10 @@ export function referenceDocsPages({ login }: DocsOrigins): DocsPage[] {
                   "Required. The registered address where you call `finish()`.",
                 ],
                 [
+                  "`signup`",
+                  "`true` if your app can [ask a host for a new account](/docs/create-account) itself. An answer can then be a host instead of an account.",
+                ],
+                [
                   "`replayStore`",
                   "Needed on more than one server. An object with `consume(id, expiresAtSec)`, which saves the ID and returns `false` if it was already there.",
                 ],
@@ -68,15 +72,19 @@ export function referenceDocsPages({ login }: DocsOrigins): DocsPage[] {
               rows: [
                 [
                   "`start()`",
-                  "Returns `{ url, cookie, state }`. Redirect to `url`, and set `cookie` on the same response.",
+                  "Returns `{ url, cookie, state }`. Redirect to `url`, and set `cookie` on the same response. `start({ create: true })` opens it on Create an Account.",
                 ],
                 [
                   "`await finish(request)`",
-                  "Takes a web `Request`, or a Node one. Returns `{ ok: true, account, claims, cookie }` or `{ ok: false, code, error, cancelled, cookie, cause }`. Set `cookie` when there is one. It renews the one from `start()`, so people can go Back from their host and choose another account.",
+                  "Takes a web `Request`, or a Node one. Returns `{ ok: true, account, signupHost, claims, cookie }` or `{ ok: false, code, error, cancelled, cookie, cause }`. Set `cookie` when there is one. It renews the one from `start()`, so people can go Back from their host and choose another account.",
                 ],
                 [
                   "`result.account`",
                   "`{ did, handle, pdsUrl }`. `pdsUrl` can be `null`.",
+                ],
+                [
+                  "`result.signupHost`",
+                  "The address of the host they chose for a new account, and `result.account` is `null`. It’s the other way round for a login, and always without `signup`.",
                 ],
               ],
             },
@@ -99,7 +107,7 @@ if (result.ok) startOAuth(result.claims.sub);`,
             {
               type: "paragraph",
               body:
-                "[Troubleshooting](/docs/troubleshooting#callback-errors) lists every `result.code`.",
+                "It takes `signup: true` as well, and the host is then in `result.claims.signup_host`. [Troubleshooting](/docs/troubleshooting#callback-errors) lists every `result.code`.",
             },
           ],
         },
@@ -116,6 +124,10 @@ if (result.ok) startOAuth(result.claims.sub);`,
                   "Makes this link or button a Login with Atmosphere button.",
                 ],
                 [
+                  '`data-atmosphere-login="create"`',
+                  "The same, for [Create an Account](/docs/create-account).",
+                ],
+                [
                   "`data-atmosphere-theme`",
                   "`dark` (the default), `light`, `auto` or `none`.",
                 ],
@@ -126,6 +138,10 @@ if (result.ok) startOAuth(result.claims.sub);`,
                 [
                   "`data-return-uri`",
                   "Only without a server: the exact address people come back to.",
+                ],
+                [
+                  "`data-signup`",
+                  "Only without a server: your app can ask a host for a new account itself.",
                 ],
                 [
                   "`data-state`",
@@ -143,7 +159,7 @@ if (result.ok) startOAuth(result.claims.sub);`,
               rows: [
                 [
                   "`AtmosphereLogin.continue(options)`",
-                  "Opens the picker from your own code.",
+                  "Opens the picker from your own code. Takes `clientId` and `returnUri`, and can take `create: true` and `signup: true`.",
                 ],
                 [
                   "`AtmosphereLogin.buildUrl(options)`",
@@ -151,7 +167,7 @@ if (result.ok) startOAuth(result.claims.sub);`,
                 ],
                 [
                   "`AtmosphereLogin.consumeSelection(options)`",
-                  "Reads the answer on your return page, once, then clears it from the address bar. It throws if the login didn’t start in this browser. Pass `clientId`, `onCancel` for when they change their mind, `expectedState` if you kept the `state` yourself, or `clearUrl: false` to leave the address alone.",
+                  "Reads the answer on your return page, once, then clears it from the address bar. Returns their `did` and `handle`, or `signupHost` for a new account if the button has `data-signup`. It throws if the login didn’t start in this browser. Pass `clientId`, `onCancel` for when they change their mind, `expectedState` if you kept the `state` yourself, or `clearUrl: false` to leave the address alone.",
                 ],
                 [
                   "`AtmosphereLogin.refresh()`",

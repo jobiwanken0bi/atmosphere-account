@@ -139,6 +139,56 @@ Deno.test("the shared store in the guide accepts each login once", async () => {
   assertEquals(await consume("two", 0), true);
 });
 
+Deno.test("the guide to new accounts asks the host they chose for one", async () => {
+  const code = page("create-account").sections
+    .flatMap(({ blocks }) => blocks)
+    .flatMap((block) => block.type === "code" ? [block.code] : [])
+    .find((one) => one.includes("// GET /signup"))!;
+  let answer: Record<string, unknown> = {};
+  let signsUp: unknown;
+  const { signup, loginCallback } = new Function(
+    "createAtmosphereLogin",
+    "oauth",
+    "redirect",
+    "backToLogin",
+    `const clientId = "", returnUri = "", state = "ours";
+    ${code}
+    return { signup, loginCallback };`,
+  )(
+    (options: Record<string, unknown>) => {
+      signsUp = options.signup;
+      return {
+        start: (how: unknown) => ({ url: how, cookie: "new" }),
+        finish: () => answer,
+      };
+    },
+    { authorize: (...asked: unknown[]) => asked },
+    (...to: unknown[]) => to,
+    (cookie: unknown) => ["back", cookie],
+  );
+  assertEquals(signsUp, true);
+  assertEquals(signup(), [{ create: true }, "new"]);
+  const come = (back: Record<string, unknown>) => {
+    answer = {
+      ok: true,
+      account: null,
+      signupHost: null,
+      cookie: "c",
+      ...back,
+    };
+    return loginCallback();
+  };
+  assertEquals(await come({ signupHost: "https://host.example" }), [
+    ["https://host.example", { state: "ours", prompt: "create" }],
+    "c",
+  ]);
+  assertEquals(await come({ account: { did: "did:plc:alice" } }), [
+    ["did:plc:alice", { state: "ours" }],
+    "c",
+  ]);
+  assertEquals(await come({ ok: false }), ["back", "c"]);
+});
+
 Deno.test("the guide to staying logged in shows a client hosts will trust", () => {
   const code = page("stay-logged-in").sections.flatMap(({ blocks }) => blocks)
     .filter((block) => block.type === "code");
@@ -205,6 +255,12 @@ Deno.test("Markdown keeps everything, with addresses that work anywhere", () => 
     assertEquals(words.includes("```"), false, `${one.slug} has an open fence`);
     assertEquals(/\]\(\//.test(words), false, `${one.slug} has a bare path`);
     assertEquals(/undefined|\[object/.test(words), false, one.slug);
+    // Code inside bold would show its backticks on the page.
+    assertEquals(
+      (words.match(/\*\*.+?\*\*/g) ?? []).filter((bold) => bold.includes("`")),
+      [],
+      one.slug,
+    );
   }
   assertStringIncludes(
     docsPageMarkdown(page("atmosphere-login"), SITE),

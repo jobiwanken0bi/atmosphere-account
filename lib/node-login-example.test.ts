@@ -2,7 +2,8 @@ import { assert, assertEquals, assertStringIncludes } from "jsr:@std/assert@1";
 import { exampleCode } from "./docs-login-pages.ts";
 import { b64uEncode } from "./jose.ts";
 
-/** Stands in for the OAuth library: whoever `did` names is who comes back. */
+/** Stands in for the OAuth library: whoever `did` names is who comes back.
+ * `signup` is the host that was asked for a new account. */
 const FAKE_OAUTH = `
 export const requestLocalLock = undefined;
 export const JoseKey = {};
@@ -10,13 +11,16 @@ export const atprotoLoopbackClientMetadata = (client_id) => ({ client_id });
 export class NodeOAuthClient {
   constructor({ clientMetadata }) { this.clientMetadata = clientMetadata; this.jwks = { keys: [] }; }
   identityResolver = {
-    resolve(handle) {
-      if (handle !== "alice.example") throw new Error("no such handle");
-      return { did: "did:plc:alice", handle };
+    async resolve(name) {
+      if (name === "did:plc:new") return { did: name, handle: "new.example" };
+      if (name === "did:plc:broken") return { did: name, handle: "handle.invalid" };
+      if (name !== "alice.example") throw new Error("no such handle");
+      return { did: "did:plc:alice", handle: name };
     },
   };
-  authorize(did, { state }) {
-    return new URL("https://host.example/authorize?" + new URLSearchParams({ did, state }));
+  authorize(who, { state, prompt }) {
+    const asked = prompt === "create" ? { signup: who } : { did: who };
+    return new URL("https://host.example/authorize?" + new URLSearchParams({ ...asked, state }));
   }
   callback(params) {
     if (!params.has("did")) throw new Error("unknown login");
@@ -101,20 +105,21 @@ Deno.test("the example server logs people in, and only the right ones", async ()
       },
     };
   };
-  const choose = async (location: string, did: string) => {
+  /** An account, or the address of a host to make one at. */
+  const choose = async (location: string, chosen: string) => {
     const query = new URL(location).searchParams;
     const [aud, return_uri, state] = ["client_id", "return_uri", "state"]
       .map((name) => query.get(name)!);
     const now = Math.floor(Date.now() / 1000);
     const part = (value: unknown) => b64uEncode(JSON.stringify(value));
-    const signed = `${
-      part({ alg: "ES256", typ: "atmosphere-login+jwt", kid: "now" })
-    }.${
+    const [typ, answer] = chosen.startsWith("did:")
+      ? ["atmosphere-login+jwt", { sub: chosen, handle: "alice.example" }]
+      : ["atmosphere-signup+jwt", { signup_host: chosen }];
+    const signed = `${part({ alg: "ES256", typ, kid: "now" })}.${
       part({
         iss: login,
         aud,
-        sub: did,
-        handle: "alice.example",
+        ...answer,
         return_uri,
         state,
         app_name: "Example",
@@ -146,6 +151,25 @@ Deno.test("the example server logs people in, and only the right ones", async ()
     host.searchParams.set("did", did);
     return `/oauth/callback${host.search}`;
   };
+  /** As far as the host they chose, where they make `did`. */
+  const reachSignup = async (
+    { go }: ReturnType<typeof browser>,
+    did = "did:plc:new",
+  ) => {
+    const { to } = await go("/signup");
+    const asked = new URL(to).searchParams;
+    assertEquals([asked.get("prompt"), asked.get("signup")], [
+      "create",
+      "host",
+    ]);
+    const host = new URL(
+      (await go(await choose(to, "https://new.example"))).to,
+    );
+    assertEquals(host.searchParams.get("signup"), "https://new.example");
+    assertEquals(host.searchParams.has("did"), false);
+    host.searchParams.set("did", did);
+    return `/oauth/callback${host.search}`;
+  };
 
   try {
     await waitFor("Open ");
@@ -165,6 +189,24 @@ Deno.test("the example server logs people in, and only the right ones", async ()
     await switched.go(await reachHost(switched, "did:plc:mallory"));
     assertEquals(switched.jar.has("session"), false);
     await waitFor("signed out did:plc:mallory");
+
+    // A new account gets its name from the host.
+    const newcomer = browser();
+    assertStringIncludes(
+      (await newcomer.go("/")).text,
+      'data-atmosphere-login="create"',
+    );
+    const made = await reachSignup(newcomer);
+    assertEquals(newcomer.jar.has("session"), false, "logged in by the picker");
+    await newcomer.go(made);
+    assertStringIncludes((await newcomer.go("/")).text, "as new.example");
+    await newcomer.go(await reachSignup(newcomer, "did:plc:broken"));
+    assertStringIncludes((await newcomer.go("/")).text, "as did:plc:broken");
+    // Somebody else's signup isn't yours either.
+    const lured = browser();
+    await lured.go(await reachSignup(browser()));
+    assertEquals(lured.jar.has("session"), false);
+    await waitFor("signed out did:plc:new");
 
     for (
       const path of ["/login/callback?state=made-up", "/oauth/callback?code=x"]

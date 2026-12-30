@@ -17,10 +17,20 @@ export default async function Page(
   return (
     <main>
       {login === "failed" && (
-        <p role="alert">That login didn’t work. Please try again.</p>
+        <p role="alert">
+          That didn’t work. Please try again. If you made an account, log in
+          with it.
+        </p>
       )}
-      {/* A plain link, so it works before any script has loaded. */}
+      {/* Plain links, so they work before any script has loaded. */}
       <a href="/login" data-atmosphere-login>Login with Atmosphere</a>
+      <a
+        href="/signup"
+        data-atmosphere-login="create"
+        data-atmosphere-theme="light"
+      >
+        Create an Account
+      </a>
       {/* This one skips the picker, so people can log in when it’s down. */}
       <form action="/login/handle">
         <label>
