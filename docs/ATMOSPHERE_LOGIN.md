@@ -18,10 +18,10 @@ the file we published:
 
 ```sh
 curl -o atmosphere-login-server.js \
-  https://login.atmosphereaccount.com/sdk/1.0.1/atmosphere-login-server.js
+  https://login.atmosphereaccount.com/sdk/1.1.0/atmosphere-login-server.js
 # Prints this value back if it is
 openssl dgst -sha384 -binary atmosphere-login-server.js | openssl base64 -A |
-  grep -xF +qubCndfA649HswoNnFWZiT6BABKQq2ndabOycSWjjw+WyhxnbVIu5KfC871awYB
+  grep -xF fIoXLSyJBmuBI6he1hSLQJEoA39+C7/Luwm5S6q3llhNviqgSExOHBysN01QcFjg
 ```
 
 ```js
@@ -46,8 +46,8 @@ look, so logging in doesn't depend on it:
 ```html
 <a href="/login" data-atmosphere-login>Login with Atmosphere</a>
 <script
-  src="https://login.atmosphereaccount.com/sdk/1.0.1/atmosphere-login.js"
-  integrity="sha384-XcAltYo0WjRJpehHslQOEKu+3/WG8a208KrYpW4S9As8buWkUJqAjrV3LLAH1ucc"
+  src="https://login.atmosphereaccount.com/sdk/1.1.0/atmosphere-login.js"
+  integrity="sha384-w9DpH8bVBXYCGoLyIJYxZdbjkpOp71285Zq+i0tNnj5AnY9C9FxWcZsYRr4rlDed"
   crossorigin="anonymous"
   async
 ></script>

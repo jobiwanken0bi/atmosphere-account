@@ -84,8 +84,8 @@ const routes = {
   <button>Log In</button>
 </form>
 <script
-  src="https://login.atmosphereaccount.com/sdk/1.0.1/atmosphere-login.js"
-  integrity="sha384-XcAltYo0WjRJpehHslQOEKu+3/WG8a208KrYpW4S9As8buWkUJqAjrV3LLAH1ucc"
+  src="https://login.atmosphereaccount.com/sdk/1.1.0/atmosphere-login.js"
+  integrity="sha384-w9DpH8bVBXYCGoLyIJYxZdbjkpOp71285Zq+i0tNnj5AnY9C9FxWcZsYRr4rlDed"
   crossorigin="anonymous"
   async
 ></script>`,

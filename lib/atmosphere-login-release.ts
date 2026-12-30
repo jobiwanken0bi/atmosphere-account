@@ -1,12 +1,12 @@
 /** Written by `deno task login:release`. A released version never changes, so
  * an app can pin one and check its contents with the integrity value. */
 export const LOGIN_SDK_RELEASE = {
-  version: "1.0.1",
+  version: "1.1.0",
   integrity: {
     "atmosphere-login.js":
-      "sha384-XcAltYo0WjRJpehHslQOEKu+3/WG8a208KrYpW4S9As8buWkUJqAjrV3LLAH1ucc",
+      "sha384-w9DpH8bVBXYCGoLyIJYxZdbjkpOp71285Zq+i0tNnj5AnY9C9FxWcZsYRr4rlDed",
     "atmosphere-login-server.js":
-      "sha384-+qubCndfA649HswoNnFWZiT6BABKQq2ndabOycSWjjw+WyhxnbVIu5KfC871awYB",
+      "sha384-fIoXLSyJBmuBI6he1hSLQJEoA39+C7/Luwm5S6q3llhNviqgSExOHBysN01QcFjg",
   },
 } as const;
 

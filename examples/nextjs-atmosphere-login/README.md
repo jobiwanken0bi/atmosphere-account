@@ -10,10 +10,10 @@ session and logging out. It runs on your computer with nothing to register.
    ```sh
    npm install @atproto/oauth-client-node
    curl -o lib/atmosphere-login-server.js \
-     https://login.atmosphereaccount.com/sdk/1.0.1/atmosphere-login-server.js
+     https://login.atmosphereaccount.com/sdk/1.1.0/atmosphere-login-server.js
    # Prints this value back if it's the file we published
    openssl dgst -sha384 -binary lib/atmosphere-login-server.js | openssl base64 -A |
-     grep -xF +qubCndfA649HswoNnFWZiT6BABKQq2ndabOycSWjjw+WyhxnbVIu5KfC871awYB
+     grep -xF fIoXLSyJBmuBI6he1hSLQJEoA39+C7/Luwm5S6q3llhNviqgSExOHBysN01QcFjg
    ```
 3. Start it, then open `http://127.0.0.1:3000`, not `localhost`:
 

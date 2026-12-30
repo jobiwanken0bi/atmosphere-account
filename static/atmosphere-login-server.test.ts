@@ -17,7 +17,8 @@ interface FinishResult {
   cancelled?: boolean;
   cookie: string | null;
   cause?: unknown;
-  account?: { did: string };
+  account?: { did: string } | null;
+  signupHost?: string | null;
 }
 
 type StaticServerHelperModule = {
@@ -25,10 +26,13 @@ type StaticServerHelperModule = {
   createAtmosphereLogin: (options: {
     clientId: string;
     returnUri: string;
+    signup?: boolean;
     replayStore?: { consume(id: string, expiresAtSec: number): unknown };
     fetchImpl?: typeof fetch;
   }) => {
-    start(): { url: string; cookie: string; state: string };
+    start(
+      how?: { create?: boolean },
+    ): { url: string; cookie: string; state: string };
     finish(
       request: { url: string; headers: { cookie: string } },
     ): Promise<FinishResult>;
@@ -370,6 +374,7 @@ Deno.test("static server helper times out a stalled JWKS body", async () => {
 async function loginRig(
   options: {
     clientId?: string;
+    signup?: boolean;
     replayStore?: { consume(id: string, expiresAtSec: number): unknown };
   } = {},
 ) {
@@ -421,6 +426,7 @@ async function loginRig(
   const app = helper.createAtmosphereLogin({
     clientId: options.clientId ?? VERIFY_BASE.expectedClientId,
     returnUri: VERIFY_BASE.expectedReturnUri,
+    signup: options.signup,
     replayStore: options.replayStore,
     fetchImpl: () => {
       rig.downloads++;
@@ -485,13 +491,71 @@ Deno.test("each failure has its own code and the same words every time", async (
   ) {
     const result = await rig.login(change);
     assertEquals(result.code, code);
-    assertEquals(result.cookie?.includes("Max-Age=900"), true);
+    assertEquals(result.cookie?.includes("Max-Age=3600"), true);
   }
   // A clock can be a little out.
   assertEquals((await rig.login({ iat: now + 20 })).ok, true);
   const jti = "used-only-once";
   assertEquals((await rig.login({ jti })).ok, true);
   assertEquals((await rig.login({ jti })).code, "replayed");
+});
+
+Deno.test("an app can offer a new account, and start the signup itself", async () => {
+  const helper = await serverHelper();
+  const asks = (signup?: boolean, create?: boolean) => {
+    const { url } = helper.createAtmosphereLogin({
+      clientId: VERIFY_BASE.expectedClientId,
+      returnUri: VERIFY_BASE.expectedReturnUri,
+      signup,
+    }).start(create === undefined ? undefined : { create });
+    const asked = new URL(url).searchParams;
+    return `${asked.get("prompt")} ${asked.get("signup")}`;
+  };
+  assertEquals(asks(), "null null");
+  assertEquals(asks(false, false), "null null");
+  assertEquals(asks(false, true), "create null");
+  assertEquals(asks(true), "null host");
+  assertEquals(asks(true, true), "create host");
+
+  const newAccount = {
+    sub: undefined,
+    handle: undefined,
+    signup_host: "https://host.example",
+  };
+  const kind = { typ: "atmosphere-signup+jwt" };
+  const rig = await loginRig({ signup: true });
+  const chosen = await rig.login(newAccount, kind);
+  assertEquals(chosen.ok, true);
+  assertEquals(chosen.signupHost, "https://host.example");
+  assertEquals(chosen.account, null);
+  assertEquals(chosen.cookie?.includes("Max-Age=3600"), true);
+  // Someone who has an account can still choose it.
+  const login = await rig.login();
+  assertEquals(login.account?.did, "did:plc:alice");
+  assertEquals(login.signupHost, null);
+
+  // It's checked as closely as a login.
+  const jti = "signed-up-only-once";
+  assertEquals((await rig.login({ ...newAccount, jti }, kind)).ok, true);
+  for (
+    const [change, code] of [
+      [{ jti }, "replayed"],
+      [{ aud: "https://other.example/" }, "wrong_client"],
+      [{ return_uri: "https://app.example/other" }, "wrong_return_uri"],
+      [{ state: "another" }, "not_started"],
+      [{ signup_host: undefined }, "invalid_token"],
+      [{ signup_host: "http://host.example" }, "invalid_token"],
+      [{ signup_host: "host.example" }, "invalid_token"],
+    ] as const
+  ) {
+    const result = await rig.login({ ...newAccount, ...change }, kind);
+    assertEquals(result.code, code);
+  }
+  // Neither kind passes for the other, and nobody gets one without asking.
+  assertEquals((await rig.login(newAccount)).code, "invalid_token");
+  assertEquals((await rig.login({}, kind)).code, "invalid_token");
+  const plain = await loginRig();
+  assertEquals((await plain.login(newAccount, kind)).code, "invalid_token");
 });
 
 Deno.test("a broken store is told apart from a reused login", async () => {
