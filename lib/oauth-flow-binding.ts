@@ -1,8 +1,13 @@
 import { IS_DEV } from "./env.ts";
 
-const OAUTH_FLOW_COOKIE_TTL_SEC = 10 * 60;
 const STATE_PATTERN = /^[A-Za-z0-9_-]{32}$/;
 const BINDING_PATTERN = /^[A-Za-z0-9_-]{43}$/;
+
+/** How long someone has to come back from their host. Making an account can mean
+ * finding an invite code or waiting for an email. */
+export function oauthFlowTtlSec({ signup = false } = {}): number {
+  return (signup ? 60 : 10) * 60;
+}
 
 function cookieName(state: string): string | null {
   if (!STATE_PATTERN.test(state)) return null;
@@ -29,14 +34,13 @@ function cookieFlags(maxAge: number): string[] {
 export function buildOAuthFlowBindingCookie(
   state: string,
   binding: string,
+  flow: { signup?: boolean } = {},
 ): string {
   const name = cookieName(state);
   if (!name || !BINDING_PATTERN.test(binding)) {
     throw new Error("invalid OAuth browser binding");
   }
-  return `${name}=${binding}; ${
-    cookieFlags(OAUTH_FLOW_COOKIE_TTL_SEC).join("; ")
-  }`;
+  return `${name}=${binding}; ${cookieFlags(oauthFlowTtlSec(flow)).join("; ")}`;
 }
 
 export function clearOAuthFlowBindingCookie(state: string): string | null {
@@ -63,8 +67,4 @@ export function readOAuthFlowBindingCookie(
   }
   if (values.length !== 1 || !BINDING_PATTERN.test(values[0])) return null;
   return values[0];
-}
-
-export function oauthFlowCookieTtlSecForTest(): number {
-  return OAUTH_FLOW_COOKIE_TTL_SEC;
 }

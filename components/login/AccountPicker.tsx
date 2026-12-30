@@ -105,7 +105,7 @@ export function AppHeader(
           </>
         )}
       </header>
-      {unverified && !children && (
+      {unverified && (
         <p class="say warn">
           We haven’t reviewed this app. It calls itself{" "}
           <bdi>“{app.name}”</bdi>. Only continue if you trust{" "}

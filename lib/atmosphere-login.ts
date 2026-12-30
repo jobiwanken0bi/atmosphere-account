@@ -8,6 +8,7 @@ import {
   type AtmosphereSelectionClaims,
   type AtmosphereSelectionReplayStore,
   type AtmosphereSelectionVerificationResult,
+  type AtmosphereSignupClaims,
   verifyAtmosphereSelectionToken,
 } from "./atmosphere-login-sdk.ts";
 import {
@@ -74,6 +75,8 @@ export interface LoginRequest {
   returnUri: string;
   state: string;
   scope: string | null;
+  /** The app starts signups itself, so it only needs the host's address. */
+  signup?: "host";
 }
 
 export interface LoginApp {
@@ -488,6 +491,7 @@ export function readLoginRequest(url: URL): LoginRequest {
   const returnUri = (returnUriValue ?? redirectUriValue)?.trim();
   const state = singleLoginRequestValue(url, "state")?.trim();
   const scope = singleLoginRequestValue(url, "scope")?.trim() || null;
+  const signup = singleLoginRequestValue(url, "signup");
   if (!clientId) throw new LoginRequestError("missing client_id");
   if (!returnUri) throw new LoginRequestError("missing return_uri");
   if (!state) throw new LoginRequestError("missing state");
@@ -503,7 +507,10 @@ export function readLoginRequest(url: URL): LoginRequest {
   if (scope && scope.length > MAX_SCOPE_LEN) {
     throw new LoginRequestError("scope is too long");
   }
-  return { clientId, returnUri, state, scope };
+  if (signup !== null && signup !== "host") {
+    throw new LoginRequestError("signup can only be host");
+  }
+  return { clientId, returnUri, state, scope, ...(signup && { signup }) };
 }
 
 function singleLoginRequestValue(url: URL, key: string): string | null {
@@ -521,6 +528,7 @@ export function loginRequestToPath(req: LoginRequest): string {
     state: req.state,
   });
   if (req.scope) params.set("scope", req.scope);
+  if (req.signup) params.set("signup", req.signup);
   return `/login/select?${params.toString()}`;
 }
 
@@ -3014,16 +3022,39 @@ export function selectionSigner() {
     : null;
 }
 
-export async function signLoginSelection(input: {
+interface LoginAnswer {
   app: LoginApp;
-  did: string;
-  handle: string;
   issuer?: string;
-  pdsUrl?: string | null;
   returnUri: string;
   state: string;
   scope?: string | null;
-}): Promise<{ token: string; payload: LoginSelectionPayload }> {
+}
+
+/** The account someone chose. */
+export async function signLoginSelection(
+  input: LoginAnswer & { did: string; handle: string; pdsUrl?: string | null },
+): Promise<{ token: string; payload: LoginSelectionPayload }> {
+  return await signForApp("atmosphere-login+jwt", input, {
+    sub: input.did,
+    handle: input.handle,
+    ...(input.pdsUrl && { pds_url: input.pdsUrl }),
+  });
+}
+
+/** The host someone chose for a new account. */
+export async function signSignupHost(
+  input: LoginAnswer & { signupHost: string },
+): Promise<{ token: string; payload: AtmosphereSignupClaims }> {
+  return await signForApp("atmosphere-signup+jwt", input, {
+    signup_host: input.signupHost,
+  });
+}
+
+async function signForApp<Chosen extends Record<string, string>>(
+  typ: string,
+  input: LoginAnswer,
+  chosen: Chosen,
+) {
   if (
     !input.app.identityAvailable ||
     input.app.loginAvailability !== "available" ||
@@ -3045,24 +3076,21 @@ export async function signLoginSelection(input: {
     );
   }
   const now = Math.floor(Date.now() / 1000);
-  const issuer = input.issuer ?? siteOrigin();
-  const payload: LoginSelectionPayload = {
-    iss: issuer,
+  const payload = {
+    iss: input.issuer ?? siteOrigin(),
     aud: input.app.clientId,
-    sub: input.did,
-    handle: input.handle,
+    ...chosen,
     return_uri: input.returnUri,
     state: input.state,
     app_name: input.app.appName,
     iat: now,
     exp: now + SELECTION_TOKEN_TTL_SEC,
     jti: randomB64u(16),
+    ...(input.scope && { scope: input.scope }),
   };
-  if (input.scope) payload.scope = input.scope;
-  if (input.pdsUrl) payload.pds_url = input.pdsUrl;
   const token = await signEs256({
-    header: { typ: "atmosphere-login+jwt", kid: signer.kid },
-    payload: payload as unknown as Record<string, unknown>,
+    header: { typ, kid: signer.kid },
+    payload,
     privateKey: await loadSigningKey(signer.varName, signer.jwk),
   });
   return { token, payload };
@@ -3142,20 +3170,24 @@ export async function verifyLoginSelectionTokenDetailed(
   return result;
 }
 
-export function appendSelectionToReturnUri(input: {
-  returnUri: URL;
-  clientId: string;
-  did: string;
-  handle: string;
-  issuer?: string;
-  state: string;
-  token: string;
-}): string {
+export function appendSelectionToReturnUri(
+  input: {
+    returnUri: URL;
+    clientId: string;
+    issuer?: string;
+    state: string;
+    token: string;
+  } & ({ did: string; handle: string } | { signupHost: string }),
+): string {
   const url = new URL(input.returnUri);
   url.searchParams.set("iss", input.issuer ?? siteOrigin());
   url.searchParams.set("client_id", input.clientId);
-  url.searchParams.set("did", input.did);
-  url.searchParams.set("handle", input.handle);
+  if ("signupHost" in input) {
+    url.searchParams.set("signup_host", input.signupHost);
+  } else {
+    url.searchParams.set("did", input.did);
+    url.searchParams.set("handle", input.handle);
+  }
   url.searchParams.set("state", input.state);
   url.searchParams.set("selection_token", input.token);
   return url.toString();

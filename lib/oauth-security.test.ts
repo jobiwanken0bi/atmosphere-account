@@ -26,6 +26,7 @@ Deno.test("OAuth flow cookies bind a state to exactly one browser secret", () =>
   assertStringIncludes(setCookie, "Path=/");
   assertStringIncludes(setCookie, "HttpOnly");
   assertStringIncludes(setCookie, "SameSite=Lax");
+  assertStringIncludes(setCookie, "Max-Age=600;");
 
   assertEquals(
     readOAuthFlowBindingCookie(

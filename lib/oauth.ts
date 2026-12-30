@@ -58,6 +58,7 @@ import {
 } from "./oauth-scopes.ts";
 import type { OAuthAction } from "./oauth-action.ts";
 import { hasValidLoginSelectionContinuationBinding } from "./oauth-continuation.ts";
+import { oauthFlowTtlSec } from "./oauth-flow-binding.ts";
 import { readResponseTextWithLimit } from "./security.ts";
 import { OAuthStateCleanup } from "./oauth-state-cleanup.ts";
 import { openFromStorage, sealForStorage } from "./secret-storage.ts";
@@ -68,7 +69,6 @@ import {
 } from "./oauth-failure.ts";
 import { releaseWorkerLease, tryAcquireWorkerLease } from "./worker-lease.ts";
 
-const STATE_TTL_MS = 10 * 60 * 1000;
 const ACCESS_TOKEN_REFRESH_THRESHOLD_MS = 60 * 1000;
 const IDENTITY_RECHECK_INTERVAL_MS = 10 * 60 * 1000;
 const MAX_OAUTH_SERVER_RESPONSE_BYTES = 64 * 1024;
@@ -384,10 +384,12 @@ async function saveFlowState(state: FlowState): Promise<void> {
   if (sealed.length > MAX_STORED_FLOW_CHARS) {
     throw new Error("PAR response left too much to save");
   }
+  const expiresAt = Date.now() +
+    oauthFlowTtlSec({ signup: state.prompt === "create" }) * 1000;
   await withDb(async (c) => {
     await c.execute({
       sql: `INSERT INTO oauth_state (key, value, expires_at) VALUES (?, ?, ?)`,
-      args: [state.state, sealed, Date.now() + STATE_TTL_MS],
+      args: [state.state, sealed, expiresAt],
     });
     await oauthStateCleanup.run(c);
   });
@@ -880,6 +882,28 @@ export class OAuthAccountCreationUnsupportedError extends Error {
   }
 }
 
+async function discoverSignup(serviceEndpoint: string, deadline: Deadline) {
+  const pdsUrl = normalizeServiceEndpoint(serviceEndpoint);
+  const asMeta = await Promise.race([
+    discoverAccountCreationAuthServer(pdsUrl, { signal: deadline.signal }),
+    deadline.late,
+  ]).catch((error) => {
+    throw atHost(error, pdsUrl);
+  });
+  if (!asMeta.prompt_values_supported?.includes("create")) {
+    throw new OAuthAccountCreationUnsupportedError(new URL(pdsUrl).hostname);
+  }
+  return { pdsUrl, asMeta };
+}
+
+/** Where an app can send someone to sign up, once the host has said it's up and
+ * takes them. The app starts OAuth there itself. */
+export async function hostSignupAddress(
+  serviceEndpoint: string,
+): Promise<string> {
+  return (await discoverSignup(serviceEndpoint, startDeadline())).pdsUrl;
+}
+
 /**
  * Start OAuth from a host rather than an existing handle. Hosts that advertise
  * the optional OAuth `prompt=create` capability can create the account inside
@@ -912,19 +936,8 @@ export async function startHostAccountCreation(
     DEFAULT_OAUTH_SCOPE;
   assertCurrentOAuthScope(requestedScope);
   const config = oauthClientConfig({ ...options, scope: requestedScope });
-  const pdsUrl = normalizeServiceEndpoint(serviceEndpoint);
   const deadline = startDeadline();
-  const asMeta = await Promise.race([
-    discoverAccountCreationAuthServer(pdsUrl, { signal: deadline.signal }),
-    deadline.late,
-  ]).catch((error) => {
-    throw atHost(error, pdsUrl);
-  });
-  if (!asMeta.prompt_values_supported?.includes("create")) {
-    throw new OAuthAccountCreationUnsupportedError(
-      new URL(pdsUrl).hostname,
-    );
-  }
+  const { pdsUrl, asMeta } = await discoverSignup(serviceEndpoint, deadline);
   const clientId = oauthClientId(config);
   const dpop = await generateEs256KeyPair();
   const state = randomB64u(24);

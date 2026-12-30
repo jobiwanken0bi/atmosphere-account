@@ -131,6 +131,53 @@ Deno.test("opening the picker saves its accounts under our new secret", async ()
   });
 });
 
+Deno.test("an app can open the picker on creating an account", async () => {
+  const app = {
+    client_id: "http://127.0.0.1:3000/client.json",
+    return_uri: "http://127.0.0.1:3000/callback",
+    state: "a",
+  };
+  const show = (more: Record<string, string>) =>
+    open(`?${new URLSearchParams({ ...app, ...more })}`, {
+      rememberedAccounts: remembered,
+    });
+  await withEnv({
+    ATMOSPHERE_DB_BACKEND: "turso",
+    TURSO_DATABASE_URL: "file::memory:",
+  }, async () => {
+    const ways: Record<string, string>[] = [{}, { signup: "host" }];
+    for (const how of ways) {
+      const response = await show({ ...how, prompt: "create" });
+      assertEquals(response.status, 303);
+      const next = new URL(
+        response.headers.get("location")!,
+        "https://login.atmosphereaccount.com",
+      );
+      assertEquals(next.pathname, "/signin");
+      assertEquals(next.searchParams.get("mode"), "create");
+      assertEquals(next.searchParams.get("continuation"), "login_selection");
+      // Without the prompt, or "Log In" would only lead back here.
+      assertEquals(
+        next.searchParams.get("next"),
+        `/login/select?${new URLSearchParams({ ...app, ...how })}`,
+      );
+    }
+    const other = await show({ prompt: "login" });
+    assertStringIncludes(await other.text(), "Choose an Account");
+
+    // An app that's set up wrong says so here, as it does without the prompt.
+    const wrong = await show({
+      prompt: "create",
+      client_id: "https://unknown.example.com/client.json",
+    });
+    assertEquals(wrong.status, 403);
+    assertStringIncludes(await wrong.text(), "isn’t registered");
+    const typo = await show({ prompt: "create", signup: "yes" });
+    assertEquals(typo.status, 400);
+    assertStringIncludes(await typo.text(), "signup can only be host");
+  });
+});
+
 Deno.test("a link only works in a browser that has the account", async () => {
   const link = await createLoginSelectionIntent(request, "did:plc:someone");
   const response = await open(`?selection=${encodeURIComponent(link)}`, {

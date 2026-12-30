@@ -1120,18 +1120,19 @@ Deno.test("media redirects preserve only allowlisted signed object URLs", () => 
   );
 });
 
-Deno.test("AppView preserves local callbacks only on the validated picker route", () => {
+Deno.test("AppView preserves local callbacks only where the picker answers an app", () => {
   const remote = "https://appview.internal";
+  const answers = ["/login/select", "/oauth/create"].map((path) =>
+    new URL(`https://login.atmosphereaccount.com${path}`)
+  );
   for (const host of ["localhost", "127.0.0.1", "[::1]"]) {
     const callback = `http://${host}:5173/selected?state=one`;
-    assertEquals(
-      rewriteAppviewUrlForTest(
+    for (const current of answers) {
+      assertEquals(
+        rewriteAppviewUrlForTest(callback, remote, current),
         callback,
-        remote,
-        new URL("https://login.atmosphereaccount.com/login/select"),
-      ),
-      callback,
-    );
+      );
+    }
     for (const path of ["/oauth/callback", "/api/media/blob", "/account"]) {
       assertEquals(
         rewriteAppviewUrlForTest(
@@ -1150,14 +1151,9 @@ Deno.test("AppView preserves local callbacks only on the validated picker route"
       "https://127.0.0.1/",
     ]
   ) {
-    assertEquals(
-      rewriteAppviewUrlForTest(
-        callback,
-        remote,
-        new URL("https://login.atmosphereaccount.com/login/select"),
-      ),
-      null,
-    );
+    for (const current of answers) {
+      assertEquals(rewriteAppviewUrlForTest(callback, remote, current), null);
+    }
   }
 });
 
